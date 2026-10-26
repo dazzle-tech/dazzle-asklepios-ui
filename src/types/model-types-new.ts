@@ -7410,6 +7410,55 @@ export interface ClaimSettlementRowResponse {
   visitType?: string | null;
 }
 
+export interface ClaimSettlementGroupSummary {
+  id: number;
+  settlementNo: string;
+  status?: string | null;
+  payorId?: number | null;
+  payerNphiesId?: string | null;
+  payerName?: string | null;
+  claimType?: string | null;
+  claimSubType?: string | null;
+  invoiceCount?: number | null;
+  releasedCount?: number | null;
+  unlinkedCount?: number | null;
+  totalInvoiceAmount?: number | null;
+  totalClaimAmount?: number | null;
+  createdDate?: string | null;
+  createdBy?: string | null;
+  submittable?: boolean | null;
+}
+
+export interface ClaimSettlementInvoiceLine {
+  financialDocumentId?: number | null;
+  invoiceNumber?: string | null;
+  patientId?: number | null;
+  patientName?: string | null;
+  visitNumber?: string | null;
+  visitType?: string | null;
+  claimId?: number | null;
+  claimStatus?: string | null;
+  claimReference?: string | null;
+  invoiceAmount?: number | null;
+  claimAmount?: number | null;
+  membershipStatus?: string | null;
+  releaseReason?: string | null;
+  releasedAt?: string | null;
+}
+
+export interface ClaimSettlementGroupDetail {
+  statement: ClaimSettlementGroupSummary;
+  invoices?: ClaimSettlementInvoiceLine[] | null;
+}
+
+export interface ClaimSettlementSubmitResult {
+  statement: ClaimSettlementGroupSummary;
+  submittedCount?: number | null;
+  releasedThisSubmit?: number | null;
+  message?: string | null;
+  claims?: ClaimSubmissionResponse[] | null;
+}
+
 export interface InsurancePayerReceivablesSummaryResponse {
   payerId?: number | null;
   payerName?: string | null;

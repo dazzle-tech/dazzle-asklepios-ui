@@ -19,7 +19,7 @@ import { notify, showSystemLoader, hideSystemLoader } from '@/utils/uiReducerAct
 
 import ClaimFilters from './ClaimFilters';
 import ClaimPreview from './ClaimPreview';
-import ClaimBatchPanel from './ClaimBatchPanel';
+import SettlementGroupsPanel from './SettlementGroupsPanel';
 import ClaimUploadSummaryModal from './ClaimUploadSummaryModal';
 import { getClaimColumns } from './claimColumns';
 import { canReturnClaimForResubmit } from './utils';
@@ -335,7 +335,7 @@ const ClaimsWorkspace: React.FC = () => {
 
       <div className="bc-body">
         <main className="bc-main">
-          <ClaimBatchPanel onSubmitted={() => refetch()} />
+          <SettlementGroupsPanel onSubmitted={() => refetch()} />
 
           <div className="bc-card">
             <div className="bc-card__head">
