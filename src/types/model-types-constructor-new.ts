@@ -758,10 +758,14 @@ export const newVaccineBrand: modelTypes.VaccineBrand = {
   id: undefined,
   vaccineId: undefined,
   name: '',
+  code: '',
   manufacture: '',
   volume: 0,
   unit: '',
   marketingAuthorizationHolder: '',
+  facilityId: null,
+  price: null,
+  currency: null,
   isActive: true,
   createdBy: '',
   createdDate: null,
@@ -4102,11 +4106,13 @@ export const newMobileAppConfigResponseVM: modelTypes.MobileAppConfigResponseVM 
   id: undefined,
   configKey: '',
   configType: '',
-  configValue: ''
+  configValue: '',
+  description: ''
 };
 
 export const newMobileAppConfigCreateDTO: modelTypes.MobileAppConfigCreateDTO = {
   configKey: '',
   configType: '',
-  configValue: ''
+  configValue: '',
+  description: ''
 };

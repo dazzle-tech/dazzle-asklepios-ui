@@ -250,15 +250,8 @@ export const MODULES: Module[] =
         { name: "Questionnaire Setup", code: "QUESTIONNAIRE_SETUP", description: "", icon: "FaClipboardQuestion", viewOrder: 5, navPath: "questionnaire-setup" },
         { name: "Medication Schedule Setup", code: "MEDICATION_SCHEDULE_SETUP", description: "", icon: "FaPlay", viewOrder: 9, navPath: "medication-schedule" },
         { name: "Visit Duration", code: "VISIT_DURATION", description: "", icon: "FaClock", viewOrder: 9, navPath: "visit-duration-setup" },
+        { name: "Tasks & Activities Setup", code: "ACTIVITY_SETUP", description: "Activity types, categories, due rules and teams", icon: "FaListCheck", viewOrder: 9, navPath: "activity-setup" },
         { name: "AI Services", code: "AI_SERVICES", description: "Setup for AI services", icon: "FaRobot", viewOrder: 9.5, navPath: "ai-services" },
-        {
-          name: "Patient Satisfaction Survey Responses",
-          code: "PATIENT_SATISFACTION_SURVEY_RESPONSES",
-          description: "View submitted patient satisfaction survey responses",
-          icon: "FaClipboardQuestion",
-          viewOrder: 6,
-          navPath: "patient-satisfaction-survey-responses"
-        },
         { name: "Language setup", code: "LANGUAGE_SETUP", description: "", icon: "FaClock", viewOrder: 20, navPath: "language-setup" },
         { name: "Clinical Protocols Setup", code: "CLINICAL_PROTOCOLS_SETUP", description: "where to define clinical protocols dynamically", icon: "FaStethoscope", viewOrder: 1, navPath: "" },
         { name: "Shift Setup", code: "SHIFT_SETUP", description: "", icon: "FaClock", viewOrder: 13, navPath: "shift-setup" },
@@ -393,6 +386,31 @@ export const MODULES: Module[] =
       ],
     },
     {
+      name: "Patient Survey and Complaints",
+      description: "Patient satisfaction survey and patient complaints",
+      icon: "FaClipboardQuestion",
+      viewOrder: 0.7,
+      screens: [
+        { name: "Survey Questions Setup", code: "SURVEY_QUESTIONS_SETUP", description: "Survey sections, questions and page texts", icon: "FaListCheck", viewOrder: 0, navPath: "survey-questions-setup" },
+        {
+          name: "Patient Satisfaction Survey Responses",
+          code: "PATIENT_SATISFACTION_SURVEY_RESPONSES",
+          description: "View submitted patient satisfaction survey responses",
+          icon: "FaClipboardQuestion",
+          viewOrder: 1,
+          navPath: "patient-satisfaction-survey-responses"
+        },
+        {
+          name: "Patient Complaints",
+          code: "PATIENT_COMPLAINTS",
+          description: "Register, assign, and resolve patient complaints",
+          icon: "FaComments",
+          viewOrder: 2,
+          navPath: "patient-complaints",
+        },
+      ],
+    },
+    {
       name: "Coding Module",
       description: "Coding Module",
       icon: "FaCodepen",
@@ -403,6 +421,17 @@ export const MODULES: Module[] =
         { name: "LOINC", code: "LOINC", description: "", icon: "FaDebian", viewOrder: 0, navPath: "loinc-setup" },
         { name: "CDT CODES", code: "CDT_CODES", description: "International dental procedures codes", icon: "FaTooth", viewOrder: 1, navPath: "cdt-setup" },
         { name: "Enums", code: "SNOMED_CT", description: "", icon: "FaDigitalOcean", viewOrder: 0, navPath: "enums" },
+      ],
+    },
+    {
+      name: "Tasks",
+      description: "Follow-up tasks across patients: yours, your team's and everyone's",
+      icon: "FaListCheck",
+      viewOrder: 2,
+      screens: [
+        { name: "My Tasks", code: "MY_TASKS", description: "Tasks assigned to you", icon: "FaUserCheck", viewOrder: 1, navPath: "my-tasks" },
+        { name: "Team Tasks", code: "TEAM_TASKS", description: "Tasks for your job role", icon: "FaUsers", viewOrder: 2, navPath: "team-tasks" },
+        { name: "All Tasks", code: "ALL_TASKS", description: "Every task, for supervisors", icon: "FaListCheck", viewOrder: 3, navPath: "all-tasks" },
       ],
     },
     {
