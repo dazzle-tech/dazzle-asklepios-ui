@@ -52,7 +52,7 @@ const ClaimBatchPanel: React.FC<ClaimBatchPanelProps> = ({ onSubmitted }) => {
   const dispatch = useAppDispatch();
   const [payerNphiesId, setPayerNphiesId] = useState<string | null>(null);
   const [claimType, setClaimType] = useState<string | null>('PROFESSIONAL');
-  const [claimSubType, setClaimSubType] = useState<string | null>('OUTPATIENT');
+  const [claimSubType, setClaimSubType] = useState<string | null>(null);
   const [dateRange, setDateRange] = useState<[Date, Date] | null>(currentMonthToTodayRange);
   const [encounterDateRange, setEncounterDateRange] = useState<[Date, Date] | null>(null);
   const [appliedPayorId, setAppliedPayorId] = useState<number | null>(null);
@@ -86,8 +86,7 @@ const ClaimBatchPanel: React.FC<ClaimBatchPanelProps> = ({ onSubmitted }) => {
     {
       skip:
         (appliedPayorId == null && !appliedPayerNphiesId) ||
-        !appliedClaimType ||
-        !appliedClaimSubType
+        !appliedClaimType
     }
   );
 
@@ -157,7 +156,7 @@ const ClaimBatchPanel: React.FC<ClaimBatchPanelProps> = ({ onSubmitted }) => {
       return;
     }
 
-    setSelectedInvoiceIds(current => [...new Set([...current, ...selectableInvoiceIds])]);
+    setSelectedInvoiceIds(current => Array.from(new Set([...current, ...selectableInvoiceIds])));
   };
 
   const handleSearch = () => {
@@ -170,11 +169,6 @@ const ClaimBatchPanel: React.FC<ClaimBatchPanelProps> = ({ onSubmitted }) => {
 
     if (!claimType) {
       dispatch(notify({ msg: 'Select a claim type before searching invoices.', sev: 'warning' }));
-      return;
-    }
-
-    if (!claimSubType) {
-      dispatch(notify({ msg: 'Select a claim sub type before searching invoices.', sev: 'warning' }));
       return;
     }
 
@@ -196,8 +190,8 @@ const ClaimBatchPanel: React.FC<ClaimBatchPanelProps> = ({ onSubmitted }) => {
       return;
     }
 
-    if (!appliedClaimType || !appliedClaimSubType) {
-      dispatch(notify({ msg: 'Search invoices with a claim type and sub type first.', sev: 'warning' }));
+    if (!appliedClaimType) {
+      dispatch(notify({ msg: 'Search invoices with a claim type first.', sev: 'warning' }));
       return;
     }
 
@@ -519,8 +513,9 @@ const ClaimBatchPanel: React.FC<ClaimBatchPanelProps> = ({ onSubmitted }) => {
               setRecord={(value: { claimSubType: string | null }) =>
                 setClaimSubType(value.claimSubType)
               }
+              placeholder="All"
               searchable={false}
-              cleanable={false}
+              cleanable
               disabled={!isProfessionalClaimType(claimType)}
             />
           </div>

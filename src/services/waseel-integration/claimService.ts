@@ -28,6 +28,12 @@ export type ClaimTrackingQuery = PagedParams & {
   preAuthRefNo?: string | null;
   encounterId?: string | null;
   patientId?: string | null;
+  encounterNumber?: string | null;
+  medicalRecordNumber?: string | null;
+  submittedFrom?: string | null;
+  submittedTo?: string | null;
+  payorId?: number | null;
+  payerNphiesId?: string | null;
 };
 
 type PagedResult<T> = {

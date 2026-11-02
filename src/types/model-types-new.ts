@@ -7842,13 +7842,14 @@ export interface ClaimSettlementInvoiceLine {
   invoiceNumber?: string | null;
   patientId?: number | null;
   patientName?: string | null;
+  medicalRecordNumber?: string | null;
   visitNumber?: string | null;
   visitType?: string | null;
   claimId?: number | null;
   claimStatus?: string | null;
   claimReference?: string | null;
-  invoiceAmount?: number | null;
-  claimAmount?: number | null;
+  claimShare?: number | null;
+  patientShare?: number | null;
   membershipStatus?: string | null;
   releaseReason?: string | null;
   releasedAt?: string | null;
@@ -7857,6 +7858,19 @@ export interface ClaimSettlementInvoiceLine {
 export interface ClaimSettlementGroupDetail {
   statement: ClaimSettlementGroupSummary;
   invoices?: ClaimSettlementInvoiceLine[] | null;
+}
+
+export interface ClaimSettlementLogEntry {
+  id: number;
+  settlementId?: number | null;
+  settlementNo?: string | null;
+  financialDocumentId?: number | null;
+  claimRequestId?: number | null;
+  action?: 'ADDED' | 'CLAIM_LINKED' | 'RELEASED' | 'RESTORED' | null;
+  claimStatus?: string | null;
+  note?: string | null;
+  createdDate?: string | null;
+  createdBy?: string | null;
 }
 
 export interface ClaimSettlementSubmitResult {

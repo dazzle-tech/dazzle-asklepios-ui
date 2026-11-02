@@ -13,17 +13,27 @@ import {
 import { useLazyGetEncountersByIdsQuery } from '@/services/encounters/patientEncounterService';
 import { useLazyGetUserByLoginQuery } from '@/services/userService';
 import { useGetBulkPatientBasicInfoMutation } from '@/services/patient/patientService';
+import { useGetAllActivePayorsQuery } from '@/services/setup/payer/PayorService';
+import { useGetAllNphiesPayersQuery } from '@/services/setup/payer/NphiesPayerSetupService';
 import type { ClaimTrackingResponse, WaseelClaimUploadResponse } from '@/types/model-types-new';
 import { useAppDispatch } from '@/hooks';
 import { notify, showSystemLoader, hideSystemLoader } from '@/utils/uiReducerActions';
 
 import ClaimFilters from './ClaimFilters';
 import ClaimPreview from './ClaimPreview';
+import ClaimSettlementLogModal from './ClaimSettlementLogModal';
 import SettlementGroupsPanel from './SettlementGroupsPanel';
 import ClaimUploadSummaryModal from './ClaimUploadSummaryModal';
 import { getClaimColumns } from './claimColumns';
-import { canReturnClaimForResubmit } from './utils';
-import { initialFilters, type Filters } from './types';
+import {
+  canReturnClaimForResubmit,
+  formatPayorOptionLabel,
+  resolveLocalPayorId,
+  toClaimTrackingFilterParams,
+  type ClaimTrackingFilterParams,
+  type PayorOption
+} from './utils';
+import { createInitialFilters, type ExtraFilterKey, type Filters } from './types';
 
 const ClaimsWorkspace: React.FC = () => {
   const dispatch = useAppDispatch();
@@ -38,17 +48,15 @@ const ClaimsWorkspace: React.FC = () => {
 
   const canReturnClaims = Boolean(userByLogin?.canReturnClaimForResubmit);
 
-  const [filters, setFilters] = useState<Filters>({ ...initialFilters });
-  const [appliedSearch, setAppliedSearch] = useState<{
-    field: keyof Filters | null;
-    value: string;
-    token: number;
-  }>({ field: null, value: '', token: 0 });
+  const [filters, setFilters] = useState<Filters>(createInitialFilters);
+  const [appliedFilters, setAppliedFilters] = useState<ClaimTrackingFilterParams | null>(null);
+  const [searchToken, setSearchToken] = useState(0);
   const [filtersKey, setFiltersKey] = useState(0);
-  const [selectedFilter, setSelectedFilter] = useState<string | null>(null);
+  const [selectedFilter, setSelectedFilter] = useState<ExtraFilterKey | null>(null);
 
   const [selectedRow, setSelectedRow] = useState<ClaimTrackingResponse | null>(null);
   const [openPreview, setOpenPreview] = useState(false);
+  const [logClaim, setLogClaim] = useState<ClaimTrackingResponse | null>(null);
   const [uploadSummary, setUploadSummary] = useState<WaseelClaimUploadResponse | null>(null);
   const [openUploadSummary, setOpenUploadSummary] = useState(false);
 
@@ -56,20 +64,52 @@ const ClaimsWorkspace: React.FC = () => {
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [selectedClaimIds, setSelectedClaimIds] = useState<number[]>([]);
 
-  const trackingQuery = useMemo<ClaimTrackingQuery>(() => {
-    const query: ClaimTrackingQuery = {
+  const trackingQuery = useMemo<ClaimTrackingQuery>(
+    () => ({
+      ...appliedFilters,
       page,
       size: rowsPerPage,
       sort: 'id,desc',
-      timestamp: appliedSearch.token
-    };
-    if (appliedSearch.field && appliedSearch.value) {
-      query[appliedSearch.field] = appliedSearch.value;
-    }
-    return query;
-  }, [appliedSearch, page, rowsPerPage]);
+      timestamp: searchToken
+    }),
+    [appliedFilters, page, rowsPerPage, searchToken]
+  );
 
-  const { data, refetch, isLoading, isFetching } = useGetClaimTrackingQuery(trackingQuery);
+  const {
+    data,
+    refetch: refetchClaims,
+    isLoading,
+    isFetching
+  } = useGetClaimTrackingQuery(trackingQuery, { skip: appliedFilters == null });
+
+  /** The registry loads only after a payor search, so there is nothing to refetch before that. */
+  const refetch = useCallback(() => {
+    if (appliedFilters != null) {
+      refetchClaims();
+    }
+  }, [appliedFilters, refetchClaims]);
+
+  const { data: nphiesPayerListResponse, isFetching: payorsLoading } = useGetAllNphiesPayersQuery({
+    page: 0,
+    size: 2000,
+    sort: 'nameEn,asc'
+  });
+  const { data: localPayorListResponse } = useGetAllActivePayorsQuery({
+    page: 0,
+    size: 2000,
+    sort: 'id,asc'
+  });
+
+  const payorOptions = useMemo<PayorOption[]>(
+    () =>
+      (nphiesPayerListResponse?.data ?? [])
+        .filter(payer => payer?.nphiesId && payer.isActive !== false)
+        .map(payer => ({
+          nphiesId: String(payer.nphiesId).trim(),
+          label: formatPayorOptionLabel(payer.nameEn, payer.nphiesId)
+        })),
+    [nphiesPayerListResponse]
+  );
 
   const [returnClaimsForResubmit, { isLoading: returningClaims }] =
     useReturnClaimsForResubmitMutation();
@@ -255,7 +295,11 @@ const ClaimsWorkspace: React.FC = () => {
   const columns = useMemo(
     () =>
       getClaimColumns({
-        handlers: { onPreview: handlePreview, onRefreshUpload: handleRefreshUpload },
+        handlers: {
+          onPreview: handlePreview,
+          onRefreshUpload: handleRefreshUpload,
+          onShowLog: setLogClaim
+        },
         encounterMap,
         patientMap,
         canSelect: canReturnClaims,
@@ -277,21 +321,37 @@ const ClaimsWorkspace: React.FC = () => {
     ]
   );
 
-  const onSearch = () => {
-    const field = selectedFilter as keyof Filters | null;
-    const value = field ? String(filters[field] ?? '').trim() : '';
-    setAppliedSearch({
-      field: field && value ? field : null,
-      value,
-      token: Date.now()
-    });
+  const onSelectedFilterChange = (value: ExtraFilterKey | null) => {
+    if (selectedFilter && selectedFilter !== value) {
+      setFilters(current => ({ ...current, [selectedFilter]: null }));
+    }
+    setSelectedFilter(value);
+  };
+
+  const applyFilters = (next: Filters, nextSelectedFilter: ExtraFilterKey | null) => {
+    const payerNphiesId = next.payerNphiesId?.trim();
+    if (!payerNphiesId) {
+      dispatch(notify({ msg: 'Select a payor before searching claims.', sev: 'warning' }));
+      return;
+    }
+    const payorId = resolveLocalPayorId(payerNphiesId, localPayorListResponse?.data);
+    setAppliedFilters(toClaimTrackingFilterParams(next, nextSelectedFilter, payorId));
+    setSearchToken(Date.now());
     setSelectedClaimIds([]);
     setPage(0);
   };
 
+  const onSearch = () => applyFilters(filters, selectedFilter);
+
+  /** Back to the defaults. The chosen payor stays so the registry keeps showing its claims. */
   const onReset = () => {
-    setFilters({ ...initialFilters });
-    setAppliedSearch({ field: null, value: '', token: Date.now() });
+    const defaults = { ...createInitialFilters(), payerNphiesId: filters.payerNphiesId };
+    setFilters(defaults);
+    if (defaults.payerNphiesId) {
+      applyFilters(defaults, null);
+    } else {
+      setAppliedFilters(null);
+    }
     setSelectedFilter(null);
     setFiltersKey(key => key + 1);
     setSelectedClaimIds([]);
@@ -325,8 +385,8 @@ const ClaimsWorkspace: React.FC = () => {
         <button
           type="button"
           className="bc-toolbar__refresh"
-          disabled={tableLoading}
-          onClick={() => refetch()}
+          disabled={tableLoading || appliedFilters == null}
+          onClick={refetch}
         >
           <FaArrowsRotate size={13} />
           Refresh
@@ -342,9 +402,11 @@ const ClaimsWorkspace: React.FC = () => {
               <div>
                 <h2 className="bc-card__head-title">Claims registry</h2>
                 <div className="bc-card__head-meta">
-                  {tableLoading
-                    ? 'Loading…'
-                    : `${claimRows.length} on this page · ${totalCount} matching`}
+                  {appliedFilters == null
+                    ? 'Select a payor and search to load claims'
+                    : tableLoading
+                      ? 'Loading…'
+                      : `${claimRows.length} on this page · ${totalCount} matching`}
                 </div>
               </div>
               {canReturnClaims && (
@@ -366,10 +428,12 @@ const ClaimsWorkspace: React.FC = () => {
             <div className="bc-filters">
               <ClaimFilters
                 filtersKey={filtersKey}
+                payorOptions={payorOptions}
+                payorsLoading={payorsLoading}
                 filters={filters}
                 selectedFilter={selectedFilter}
                 onFiltersChange={setFilters}
-                onSelectedFilterChange={setSelectedFilter}
+                onSelectedFilterChange={onSelectedFilterChange}
                 onSearch={onSearch}
                 onReset={onReset}
               />
@@ -412,6 +476,8 @@ const ClaimsWorkspace: React.FC = () => {
           onClose={closePreview}
         />
       )}
+
+      {logClaim && <ClaimSettlementLogModal claim={logClaim} onClose={() => setLogClaim(null)} />}
 
       <ClaimUploadSummaryModal
         open={openUploadSummary}

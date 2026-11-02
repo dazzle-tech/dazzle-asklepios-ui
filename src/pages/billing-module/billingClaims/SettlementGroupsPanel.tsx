@@ -20,6 +20,15 @@ import type {
 import { formatDateWithoutSeconds, formatEnumString } from '@/utils';
 import { notify, showSystemLoader, hideSystemLoader } from '@/utils/uiReducerActions';
 
+import SettlementClaimPreview from './SettlementClaimPreview';
+import StatusDot from './StatusDot';
+import {
+  formatPayorOptionLabel,
+  getMembershipStatusColor,
+  getStatusColor,
+  resolveLocalPayorId
+} from './utils';
+
 type SettlementGroupsPanelProps = {
   onSubmitted?: () => void;
 };
@@ -59,15 +68,19 @@ const SettlementGroupsPanel: React.FC<SettlementGroupsPanelProps> = ({ onSubmitt
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [openStatementId, setOpenStatementId] = useState<number | null>(null);
+  const [previewClaimId, setPreviewClaimId] = useState<number | null>(null);
 
-  const { data: groupsPage, isFetching } = useGetSettlementGroupsQuery({
-    payorId: appliedPayorId,
-    payerNphiesId: appliedPayerNphiesId,
-    settlementNo: appliedSettlementNo,
-    submittableOnly: appliedSubmittableOnly,
-    page,
-    size: rowsPerPage
-  });
+  const { data: groupsPage, isFetching } = useGetSettlementGroupsQuery(
+    {
+      payorId: appliedPayorId,
+      payerNphiesId: appliedPayerNphiesId,
+      settlementNo: appliedSettlementNo,
+      submittableOnly: appliedSubmittableOnly,
+      page,
+      size: rowsPerPage
+    },
+    { skip: !appliedPayerNphiesId }
+  );
   const { data: statementDetail, isFetching: detailLoading } = useGetSettlementGroupQuery(
     openStatementId ?? 0,
     { skip: openStatementId == null }
@@ -93,16 +106,18 @@ const SettlementGroupsPanel: React.FC<SettlementGroupsPanelProps> = ({ onSubmitt
     [nphiesPayerListResponse]
   );
 
-  const rows = groupsPage?.content ?? [];
-  const totalCount = groupsPage?.totalElements ?? 0;
+  const rows = appliedPayerNphiesId ? groupsPage?.content ?? [] : [];
+  const totalCount = appliedPayerNphiesId ? groupsPage?.totalElements ?? 0 : 0;
   const openStatement = statementDetail?.statement;
 
   const handleSearch = () => {
     const selectedNphiesId = payerNphiesId?.trim() || null;
+    if (!selectedNphiesId) {
+      dispatch(notify({ msg: 'Select a payor before searching statements.', sev: 'warning' }));
+      return;
+    }
     setAppliedPayerNphiesId(selectedNphiesId);
-    setAppliedPayorId(
-      selectedNphiesId ? resolveLocalPayorId(selectedNphiesId, localPayorListResponse?.data) : null
-    );
+    setAppliedPayorId(resolveLocalPayorId(selectedNphiesId, localPayorListResponse?.data));
     setAppliedSettlementNo(settlementNo.trim());
     setAppliedSubmittableOnly(submittableOnly);
     setPage(0);
@@ -218,7 +233,7 @@ const SettlementGroupsPanel: React.FC<SettlementGroupsPanelProps> = ({ onSubmitt
     {
       key: 'invoiceNumber',
       title: 'Invoice',
-      width: 130,
+      width: 210,
       render: (row: ClaimSettlementInvoiceLine) => row.invoiceNumber || '-'
     },
     {
@@ -228,36 +243,82 @@ const SettlementGroupsPanel: React.FC<SettlementGroupsPanelProps> = ({ onSubmitt
       render: (row: ClaimSettlementInvoiceLine) => row.patientName || '-'
     },
     {
+      key: 'medicalRecordNumber',
+      title: 'MRN',
+      width: 100,
+      render: (row: ClaimSettlementInvoiceLine) => row.medicalRecordNumber || '-'
+    },
+    {
       key: 'visitNumber',
       title: 'Visit',
-      width: 120,
+      width: 100,
       render: (row: ClaimSettlementInvoiceLine) => row.visitNumber || '-'
+    },
+    {
+      key: 'visitType',
+      title: 'Visit type',
+      width: 110,
+      render: (row: ClaimSettlementInvoiceLine) => formatEnumString(row.visitType || '') || '-'
     },
     {
       key: 'membershipStatus',
       title: 'In statement',
-      width: 120,
-      render: (row: ClaimSettlementInvoiceLine) => formatEnumString(row.membershipStatus || '') || '-'
+      width: 110,
+      render: (row: ClaimSettlementInvoiceLine) => (
+        <StatusDot
+          status={row.membershipStatus}
+          color={getMembershipStatusColor(row.membershipStatus)}
+        />
+      )
     },
     {
       key: 'claimStatus',
       title: 'Claim',
-      width: 130,
-      render: (row: ClaimSettlementInvoiceLine) => formatEnumString(row.claimStatus || '') || '-'
+      width: 110,
+      render: (row: ClaimSettlementInvoiceLine) => (
+        <StatusDot status={row.claimStatus} color={getStatusColor(row.claimStatus)} />
+      )
     },
     {
-      key: 'invoiceAmount',
-      title: 'Amount',
+      key: 'claimReference',
+      title: 'Claim reference',
+      width: 200,
+      render: (row: ClaimSettlementInvoiceLine) => row.claimReference || '-'
+    },
+    {
+      key: 'claimShare',
+      title: 'Claim share',
       width: 120,
-      render: (row: ClaimSettlementInvoiceLine) => money(row.invoiceAmount)
+      render: (row: ClaimSettlementInvoiceLine) => money(row.claimShare)
+    },
+    {
+      key: 'patientShare',
+      title: 'Patient share',
+      width: 120,
+      render: (row: ClaimSettlementInvoiceLine) => money(row.patientShare)
     },
     {
       key: 'releaseReason',
       title: 'Left because',
       width: 240,
       render: (row: ClaimSettlementInvoiceLine) => row.releaseReason || '-'
+    },
+    {
+      key: 'releasedAt',
+      title: 'Left at',
+      width: 150,
+      render: (row: ClaimSettlementInvoiceLine) =>
+        row.releasedAt ? formatDateWithoutSeconds(row.releasedAt) : '-'
     }
   ];
+
+  const openLineClaim = (row: ClaimSettlementInvoiceLine) => {
+    if (row.claimId == null) {
+      dispatch(notify({ msg: 'This invoice has no claim yet. Submit the statement first.', sev: 'warning' }));
+      return;
+    }
+    setPreviewClaimId(row.claimId);
+  };
 
   return (
     <div className="bc-card bc-card--batch">
@@ -291,6 +352,7 @@ const SettlementGroupsPanel: React.FC<SettlementGroupsPanelProps> = ({ onSubmitt
                 )
               }
               cleanable
+              required
               loading={isNphiesPayersLoading}
             />
           </div>
@@ -346,15 +408,21 @@ const SettlementGroupsPanel: React.FC<SettlementGroupsPanelProps> = ({ onSubmitt
         title={openStatement?.settlementNo || 'Statement'}
         size="90vw"
         content={
-          <MyTable
-            columns={invoiceColumns}
-            data={statementDetail?.invoices ?? []}
-            loading={detailLoading}
-            height={360}
-            page={0}
-            rowsPerPage={statementDetail?.invoices?.length || 10}
-            totalCount={statementDetail?.invoices?.length ?? 0}
-          />
+          <>
+            <div className="bc-card__head-meta">
+              Click an invoice to open its full claim: items, patient share, payer share and statement history.
+            </div>
+            <MyTable
+              columns={invoiceColumns}
+              data={statementDetail?.invoices ?? []}
+              loading={detailLoading}
+              height={360}
+              page={0}
+              rowsPerPage={statementDetail?.invoices?.length || 10}
+              totalCount={statementDetail?.invoices?.length ?? 0}
+              onRowClick={openLineClaim}
+            />
+          </>
         }
         actionButtonLoading={submitting}
         actionButtonLabel={openStatement?.submittable ? 'Submit' : 'Close'}
@@ -367,28 +435,12 @@ const SettlementGroupsPanel: React.FC<SettlementGroupsPanelProps> = ({ onSubmitt
         }}
         cancelButtonLabel="Cancel"
       />
+
+      {previewClaimId != null && (
+        <SettlementClaimPreview claimId={previewClaimId} onClose={() => setPreviewClaimId(null)} />
+      )}
     </div>
   );
-};
-
-const formatPayorOptionLabel = (nameEn?: string | null, nphiesId?: string | null) => {
-  const name = nameEn?.trim();
-  const code = nphiesId?.trim();
-  if (name && code) {
-    return `${name} (${code})`;
-  }
-  return name || code || '-';
-};
-
-const resolveLocalPayorId = (
-  nphiesId: string,
-  localPayors?: Array<{ id?: number | null; nphiesId?: string | null }> | null
-) => {
-  const normalized = nphiesId.trim().toLowerCase();
-  const match = (localPayors ?? []).find(
-    payor => String(payor?.nphiesId ?? '').trim().toLowerCase() === normalized
-  );
-  return match?.id != null ? Number(match.id) : null;
 };
 
 export default SettlementGroupsPanel;

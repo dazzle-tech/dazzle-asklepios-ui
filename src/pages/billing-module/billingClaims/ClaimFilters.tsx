@@ -1,23 +1,34 @@
 import React from 'react';
-import { Form } from 'rsuite';
+import { DateRangePicker, Form } from 'rsuite';
 
 import MyInput from '@/components/MyInput';
+import MyLabel from '@/components/MyLabel';
 import AdvancedSearchFilters from '@/components/AdvancedSearchFilters';
 
-import { filterOptions, type FilterOption, type Filters } from './types';
+import {
+  CLAIM_STATUS_OPTIONS,
+  filterOptions,
+  type ExtraFilterKey,
+  type Filters
+} from './types';
+import type { PayorOption } from './utils';
 
 type ClaimFiltersProps = {
   filtersKey: number;
+  payorOptions: PayorOption[];
+  payorsLoading?: boolean;
   filters: Filters;
-  selectedFilter: string | null;
+  selectedFilter: ExtraFilterKey | null;
   onFiltersChange: React.Dispatch<React.SetStateAction<Filters>>;
-  onSelectedFilterChange: (value: string | null) => void;
+  onSelectedFilterChange: (value: ExtraFilterKey | null) => void;
   onSearch: () => void;
   onReset: () => void;
 };
 
 const ClaimFilters: React.FC<ClaimFiltersProps> = ({
   filtersKey,
+  payorOptions,
+  payorsLoading,
   filters,
   selectedFilter,
   onFiltersChange,
@@ -31,6 +42,69 @@ const ClaimFilters: React.FC<ClaimFiltersProps> = ({
     <Form fluid className="claims-filters-form" key={filtersKey}>
       <div className="claims-filters-row">
         <MyInput
+          fieldLabel="Payor"
+          fieldName="payerNphiesId"
+          fieldType="select"
+          selectData={payorOptions}
+          selectDataLabel="label"
+          selectDataValue="nphiesId"
+          record={filters}
+          setRecord={onFiltersChange}
+          loading={payorsLoading}
+          required
+          cleanable
+          width="200px"
+        />
+
+        <Form.Group className="my-input-container light">
+          <Form.ControlLabel>
+            <MyLabel label="Submitted (From - To)" color="var(--black)" />
+          </Form.ControlLabel>
+          <DateRangePicker
+            value={filters.submittedRange}
+            onChange={value =>
+              onFiltersChange(current => ({ ...current, submittedRange: value ?? null }))
+            }
+            placement="bottomStart"
+            cleanable
+            style={{ width: '220px' }}
+            container={() => document.body}
+          />
+        </Form.Group>
+
+        <MyInput
+          fieldLabel="Status"
+          fieldName="status"
+          fieldType="select"
+          selectData={CLAIM_STATUS_OPTIONS}
+          selectDataLabel="label"
+          selectDataValue="value"
+          searchable={false}
+          cleanable
+          record={filters}
+          setRecord={onFiltersChange}
+          width="140px"
+        />
+
+        <MyInput
+          fieldLabel="Encounter Number"
+          fieldName="encounterNumber"
+          fieldType="text"
+          record={filters}
+          setRecord={onFiltersChange}
+          width="150px"
+        />
+
+        <MyInput
+          fieldLabel="Patient MRN"
+          fieldName="medicalRecordNumber"
+          fieldType="text"
+          record={filters}
+          setRecord={onFiltersChange}
+          width="150px"
+        />
+
+        <MyInput
           fieldLabel="Filter By"
           fieldName="selectedFilter"
           fieldType="select"
@@ -39,36 +113,36 @@ const ClaimFilters: React.FC<ClaimFiltersProps> = ({
           selectDataValue="value"
           searchable={false}
           record={{ selectedFilter }}
-          setRecord={(value: { selectedFilter: string | null }) =>
+          setRecord={(value: { selectedFilter: ExtraFilterKey | null }) =>
             onSelectedFilterChange(value.selectedFilter)
           }
-          width="250px"
+          width="160px"
         />
 
         {selectedFilterConfig?.type === 'text' && (
           <MyInput
-            fieldName={selectedFilter as keyof Filters}
+            fieldName={selectedFilterConfig.value}
             fieldLabel={selectedFilterConfig.label}
             fieldType="text"
             record={filters}
             setRecord={onFiltersChange}
-            width="250px"
+            width="170px"
           />
         )}
 
         {selectedFilterConfig?.type === 'select' && (
           <MyInput
-            fieldName={selectedFilter as keyof Filters}
+            fieldName={selectedFilterConfig.value}
             fieldLabel={selectedFilterConfig.label}
             fieldType="select"
             record={filters}
             setRecord={onFiltersChange}
-            selectData={(selectedFilterConfig as FilterOption).data ?? []}
+            selectData={selectedFilterConfig.data ?? []}
             selectDataLabel="label"
             selectDataValue="value"
             searchable
             cleanable
-            width="250px"
+            width="170px"
           />
         )}
 

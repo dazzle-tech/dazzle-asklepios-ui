@@ -204,7 +204,7 @@ export const getClaimColumns = ({
   {
     key: 'actions',
     title: <Translate>Actions</Translate>,
-    width: 96,
+    width: 130,
     render: (row: ClaimTrackingResponse) => (
       <ClaimRowActions row={row} {...handlers} />
     )

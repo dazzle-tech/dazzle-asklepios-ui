@@ -19,6 +19,7 @@ import type {
 import { calculateAgeFormat, formatDate, formatDateWithoutSeconds, formatEnumString } from '@/utils';
 
 import ClaimErrorsPanel from './ClaimErrorsPanel';
+import ClaimSettlementHistory from './ClaimSettlementHistory';
 import { formatMoney, getClaimItems, getStatusColor } from './utils';
 
 type ClaimPreviewProps = {
@@ -331,6 +332,8 @@ const ClaimPreview: React.FC<ClaimPreviewProps> = ({ claim, patient, encounter, 
             }
           />
         </div>
+
+        <ClaimSettlementHistory financialDocumentId={claim.financialDocumentId} />
         </div>
       }
     />

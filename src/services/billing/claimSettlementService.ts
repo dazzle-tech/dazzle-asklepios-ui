@@ -4,6 +4,7 @@ import { claimApi } from '@/services/waseel-integration/claimService';
 import type {
   ClaimSettlementGroupDetail,
   ClaimSettlementGroupSummary,
+  ClaimSettlementLogEntry,
   ClaimSettlementRowResponse,
   ClaimSettlementSubmitResult,
   PendingClaimInvoiceResponse
@@ -112,7 +113,8 @@ export type SettlementGroupPage = {
 export type CreateSettlementGroupRequest = {
   financialDocumentIds: number[];
   claimType: string;
-  claimSubType: string;
+  /** Empty means every sub type of the claim type. */
+  claimSubType?: string | null;
 };
 
 const definedParams = (params: object) =>
@@ -297,6 +299,14 @@ export const claimSettlementApi = createApi({
       providesTags: (_result, _error, id) => [{ type: 'ClaimSettlements', id }]
     }),
 
+    getSettlementInvoiceLog: builder.query<ClaimSettlementLogEntry[], number>({
+      query: financialDocumentId => ({
+        url: `/api/patient/billing/claim-settlements/invoices/${financialDocumentId}/log`,
+        method: 'GET'
+      }),
+      providesTags: ['ClaimSettlements']
+    }),
+
     submitSettlementGroup: builder.mutation<ClaimSettlementSubmitResult, number>({
       query: id => ({
         url: `/api/patient/billing/claim-settlements/groups/${id}/submit`,
@@ -363,6 +373,7 @@ export const {
   useCreateSettlementGroupMutation,
   useGetSettlementGroupsQuery,
   useGetSettlementGroupQuery,
+  useGetSettlementInvoiceLogQuery,
   useSubmitSettlementGroupMutation,
   useGenerateSettlementPdfMutation,
   useGenerateSettlementPdfWithoutPatientAndClaimMutation

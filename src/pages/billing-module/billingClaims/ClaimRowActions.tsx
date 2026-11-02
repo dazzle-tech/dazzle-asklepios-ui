@@ -1,6 +1,6 @@
 import React from 'react';
 import { Tooltip, Whisper } from 'rsuite';
-import { FaEye, FaRotate } from 'react-icons/fa6';
+import { FaClockRotateLeft, FaEye, FaRotate } from 'react-icons/fa6';
 
 import type { ClaimTrackingResponse } from '@/types/model-types-new';
 import type { ClaimRowHandlers } from './types';
@@ -12,7 +12,8 @@ type ClaimRowActionsProps = ClaimRowHandlers & {
 const ClaimRowActions: React.FC<ClaimRowActionsProps> = ({
   row,
   onPreview,
-  onRefreshUpload
+  onRefreshUpload,
+  onShowLog
 }) => {
   const canRefresh = row.canRefreshUpload === true && !!row.uploadId;
 
@@ -33,6 +34,18 @@ const ClaimRowActions: React.FC<ClaimRowActionsProps> = ({
           aria-label="Refresh upload"
         >
           <FaRotate size={13} />
+        </button>
+      </Whisper>
+
+      <Whisper placement="top" trigger="hover" speaker={<Tooltip>Statement log</Tooltip>}>
+        <button
+          type="button"
+          className="bc-action"
+          disabled={row.financialDocumentId == null}
+          onClick={() => onShowLog(row)}
+          aria-label="Statement log"
+        >
+          <FaClockRotateLeft size={13} />
         </button>
       </Whisper>
     </div>

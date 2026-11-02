@@ -302,7 +302,20 @@
 }
 
 .bc-filters .claims-filters-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
   margin-bottom: 0;
+
+  .rs-form-group {
+    margin-bottom: 0;
+  }
+
+  .bt-right-group {
+    margin-left: auto;
+    gap: 8px;
+  }
 }
 
 .bc-table-wrap {
@@ -873,6 +886,19 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.bc-status-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bc-status-dot__mark {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
 }
 
 .claims-batch-filters__label {
