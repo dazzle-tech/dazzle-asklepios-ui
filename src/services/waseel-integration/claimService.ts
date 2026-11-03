@@ -34,7 +34,20 @@ export type ClaimTrackingQuery = PagedParams & {
   submittedTo?: string | null;
   payorId?: number | null;
   payerNphiesId?: string | null;
+  waseelStatus?: string | null;
+  latestPerEncounter?: boolean;
 };
+
+export type ClaimTrackingSyncResponse = {
+  checked: number;
+  updated: number;
+};
+
+/** Only filled filters are sent, so an empty field never narrows the search. */
+const filledParams = (filters: Record<string, unknown>) =>
+  Object.fromEntries(
+    Object.entries(filters).filter(([, value]) => value != null && String(value).trim() !== '')
+  );
 
 type PagedResult<T> = {
   data: T[];
@@ -81,13 +94,27 @@ export const claimApi = createApi({
           page,
           size,
           sort,
-          ...Object.fromEntries(
-            Object.entries(filters).filter(([, value]) => value != null && String(value).trim() !== '')
-          )
+          ...filledParams(filters)
         }
       }),
       transformResponse: mapPaged<ClaimTrackingResponse>,
       providesTags: ['ClaimTracking']
+    }),
+
+    /** Refreshes the open claims of a registry search from Waseel; the status filter is not sent. */
+    syncClaimTracking: builder.mutation<
+      ClaimTrackingSyncResponse,
+      Omit<
+        ClaimTrackingQuery,
+        'page' | 'size' | 'sort' | 'timestamp' | 'status' | 'waseelStatus' | 'latestPerEncounter'
+      >
+    >({
+      query: filters => ({
+        url: '/api/patient/internal/waseel/claims/tracking/sync',
+        method: 'POST',
+        params: filledParams(filters)
+      }),
+      invalidatesTags: ['ClaimTracking']
     }),
 
     getClaimTrackingById: builder.query<ClaimTrackingResponse, number>({
@@ -266,6 +293,8 @@ export const claimApi = createApi({
 
 export const {
   useGetClaimTrackingQuery,
+  useLazyGetClaimTrackingQuery,
+  useSyncClaimTrackingMutation,
   useGetClaimTrackingByIdQuery,
   useLazyGetClaimTrackingByIdQuery,
   useGetClaimByInvoiceQuery,

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Checkbox, Form, Tag } from 'rsuite';
+import { Checkbox, DateRangePicker, Form, Tag } from 'rsuite';
 
 import MyButton from '@/components/MyButton/MyButton';
 import MyInput from '@/components/MyInput';
@@ -22,11 +22,14 @@ import { notify, showSystemLoader, hideSystemLoader } from '@/utils/uiReducerAct
 
 import SettlementClaimPreview from './SettlementClaimPreview';
 import StatusDot from './StatusDot';
+import { SETTLEMENT_STATUS_OPTIONS } from './types';
 import {
   formatPayorOptionLabel,
   getMembershipStatusColor,
   getStatusColor,
-  resolveLocalPayorId
+  resolveLocalPayorId,
+  toExclusiveEndIso,
+  toStartOfDayIso
 } from './utils';
 
 type SettlementGroupsPanelProps = {
@@ -60,10 +63,15 @@ const SettlementGroupsPanel: React.FC<SettlementGroupsPanelProps> = ({ onSubmitt
   const dispatch = useAppDispatch();
   const [payerNphiesId, setPayerNphiesId] = useState<string | null>(null);
   const [settlementNo, setSettlementNo] = useState('');
+  const [status, setStatus] = useState<string | null>(null);
+  const [createdRange, setCreatedRange] = useState<[Date, Date] | null>(null);
   const [submittableOnly, setSubmittableOnly] = useState(true);
   const [appliedPayerNphiesId, setAppliedPayerNphiesId] = useState<string | null>(null);
   const [appliedPayorId, setAppliedPayorId] = useState<number | null>(null);
   const [appliedSettlementNo, setAppliedSettlementNo] = useState('');
+  const [appliedStatus, setAppliedStatus] = useState<string | null>(null);
+  const [appliedFromDate, setAppliedFromDate] = useState<string | null>(null);
+  const [appliedToDate, setAppliedToDate] = useState<string | null>(null);
   const [appliedSubmittableOnly, setAppliedSubmittableOnly] = useState(true);
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
@@ -75,6 +83,9 @@ const SettlementGroupsPanel: React.FC<SettlementGroupsPanelProps> = ({ onSubmitt
       payorId: appliedPayorId,
       payerNphiesId: appliedPayerNphiesId,
       settlementNo: appliedSettlementNo,
+      status: appliedStatus,
+      fromDate: appliedFromDate,
+      toDate: appliedToDate,
       submittableOnly: appliedSubmittableOnly,
       page,
       size: rowsPerPage
@@ -119,6 +130,9 @@ const SettlementGroupsPanel: React.FC<SettlementGroupsPanelProps> = ({ onSubmitt
     setAppliedPayerNphiesId(selectedNphiesId);
     setAppliedPayorId(resolveLocalPayorId(selectedNphiesId, localPayorListResponse?.data));
     setAppliedSettlementNo(settlementNo.trim());
+    setAppliedStatus(status);
+    setAppliedFromDate(toStartOfDayIso(createdRange?.[0]));
+    setAppliedToDate(toExclusiveEndIso(createdRange?.[1]));
     setAppliedSubmittableOnly(submittableOnly);
     setPage(0);
   };
@@ -365,6 +379,33 @@ const SettlementGroupsPanel: React.FC<SettlementGroupsPanelProps> = ({ onSubmitt
               setRecord={(value: { settlementNo?: string | null }) =>
                 setSettlementNo(value.settlementNo ?? '')
               }
+              width="100%"
+            />
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
+            <label className="claims-batch-filters__label">Statement Created (From - To)</label>
+            <DateRangePicker
+              value={createdRange}
+              onChange={value => setCreatedRange(value)}
+              placement="bottomStart"
+              cleanable
+              size="sm"
+              style={{ width: '220px' }}
+              container={() => document.body}
+            />
+          </div>
+          <div style={{ width: '220px' }}>
+            <MyInput
+              fieldLabel="Statement Status"
+              fieldName="status"
+              fieldType="select"
+              selectData={SETTLEMENT_STATUS_OPTIONS}
+              selectDataLabel="label"
+              selectDataValue="value"
+              searchable={false}
+              cleanable
+              record={{ status }}
+              setRecord={(value: { status?: string | null }) => setStatus(value.status || null)}
               width="100%"
             />
           </div>

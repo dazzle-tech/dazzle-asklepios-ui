@@ -7705,9 +7705,12 @@ export interface ClaimTrackingResponse {
   uploadId?: number | null;
   provClaimNo?: string | null;
   claimReference?: string | null;
+  settlementNo?: string | null;
   preAuthRefNo?: string | null;
   approvalResponseId?: number | null;
   totalNet?: number | null;
+  approvedAmount?: number | null;
+  waseelStatus?: string | null;
   status?: ClaimStatus | string | null;
   outcome?: string | null;
   message?: string | null;

@@ -37,13 +37,13 @@ const ClaimRowActions: React.FC<ClaimRowActionsProps> = ({
         </button>
       </Whisper>
 
-      <Whisper placement="top" trigger="hover" speaker={<Tooltip>Statement log</Tooltip>}>
+      <Whisper placement="top" trigger="hover" speaker={<Tooltip>Claim log</Tooltip>}>
         <button
           type="button"
           className="bc-action"
-          disabled={row.financialDocumentId == null}
+          disabled={row.encounterId == null && row.financialDocumentId == null}
           onClick={() => onShowLog(row)}
-          aria-label="Statement log"
+          aria-label="Claim log"
         >
           <FaClockRotateLeft size={13} />
         </button>

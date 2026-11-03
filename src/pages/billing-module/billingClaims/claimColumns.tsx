@@ -8,7 +8,14 @@ import type { ClaimTrackingResponse } from '@/types/model-types-new';
 import { calculateAgeFormat, formatDateWithoutSeconds, formatEnumString } from '@/utils';
 
 import ClaimRowActions from './ClaimRowActions';
-import { canReturnClaimForResubmit, formatMoney, getClaimItems, getStatusColor } from './utils';
+import {
+  canReturnClaimForResubmit,
+  formatMoney,
+  formatPatientName,
+  getClaimItems,
+  getStatusColor,
+  getWaseelStatusColor
+} from './utils';
 import type { ClaimRowHandlers } from './types';
 
 type GetClaimColumnsParams = {
@@ -93,6 +100,12 @@ export const getClaimColumns = ({
     )
   },
   {
+    key: 'settlementNo',
+    title: <Translate>Statement</Translate>,
+    flexGrow: 2,
+    render: (row: ClaimTrackingResponse) => row.settlementNo || '-'
+  },
+  {
     key: 'uploadName',
     title: <Translate>Upload Name</Translate>,
     flexGrow: 3,
@@ -108,24 +121,16 @@ export const getClaimColumns = ({
   {
     key: 'patientId',
     title: <Translate>Patient</Translate>,
-    flexGrow: 4,
+    flexGrow: 3,
     fullText: true,
     render: (row: ClaimTrackingResponse) => {
       const patient = patientMap.get(String(row.patientId));
-      const firstName = String(patient?.firstName ?? '').trim();
-      const secondName = String(patient?.secondName ?? '').trim();
-      const thirdName = String(patient?.thirdName ?? '').trim();
-      const lastName = String(patient?.lastName ?? '').trim();
-      const fullName =
-        [firstName, secondName, thirdName, lastName].filter(Boolean).join(' ') || '-';
-      const mrn = patient?.medicalRecordNumber ?? '-';
       const dob = patient?.dateOfBirth ?? null;
       const age = dob ? calculateAgeFormat(dob) : '-';
       const gender = formatEnumString(patient?.sexAtBirth) || patient?.sexAtBirth || '-';
 
       const speaker = (
         <Tooltip>
-          <div>MRN: {mrn}</div>
           <div>Age: {age}</div>
           <div>Gender: {gender}</div>
           <div>Patient ID: {row.patientId ?? '-'}</div>
@@ -134,12 +139,17 @@ export const getClaimColumns = ({
 
       return (
         <Whisper trigger="hover" placement="top" speaker={speaker}>
-          <div className="bc-cell-patient">
-            {mrn !== '-' ? `${fullName} — ${mrn}` : fullName}
-          </div>
+          <div className="bc-cell-patient">{formatPatientName(patient)}</div>
         </Whisper>
       );
     }
+  },
+  {
+    key: 'medicalRecordNumber',
+    title: <Translate>MRN</Translate>,
+    flexGrow: 2,
+    render: (row: ClaimTrackingResponse) =>
+      patientMap.get(String(row.patientId))?.medicalRecordNumber || '-'
   },
   {
     key: 'encounterId',
@@ -177,10 +187,18 @@ export const getClaimColumns = ({
   },
   {
     key: 'totalNet',
-    title: <Translate>Total Net</Translate>,
+    title: <Translate>Claim Share</Translate>,
     flexGrow: 2,
     render: (row: ClaimTrackingResponse) => (
       <span className="bc-cell-money">{formatMoney(row.totalNet)}</span>
+    )
+  },
+  {
+    key: 'approvedAmount',
+    title: <Translate>Approved from Insurance</Translate>,
+    flexGrow: 2,
+    render: (row: ClaimTrackingResponse) => (
+      <span className="bc-cell-money">{formatMoney(row.approvedAmount)}</span>
     )
   },
   {
@@ -193,6 +211,17 @@ export const getClaimColumns = ({
         color={getStatusColor(row.status)}
       />
     )
+  },
+  {
+    key: 'waseelStatus',
+    title: <Translate>Waseel Status</Translate>,
+    flexGrow: 2,
+    render: (row: ClaimTrackingResponse) =>
+      row.waseelStatus ? (
+        <MyBadgeStatus contant={row.waseelStatus} color={getWaseelStatusColor(row.waseelStatus)} />
+      ) : (
+        '-'
+      )
   },
   {
     key: 'submittedAt',

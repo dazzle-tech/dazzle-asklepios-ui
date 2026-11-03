@@ -60,6 +60,7 @@ export const toClaimTrackingFilterParams = (
     submittedFrom: toStartOfDayIso(filters.submittedRange?.[0]),
     submittedTo: toExclusiveEndIso(filters.submittedRange?.[1]),
     status: filters.status,
+    waseelStatus: filters.waseelStatus,
     encounterNumber: trimmed(filters.encounterNumber),
     medicalRecordNumber: trimmed(filters.medicalRecordNumber)
   };
@@ -67,6 +68,22 @@ export const toClaimTrackingFilterParams = (
     params[selectedFilter] = trimmed(filters[selectedFilter]);
   }
   return params;
+};
+
+/** Colour of a Waseel payer decision, from the same palette as the claim status. */
+export const getWaseelStatusColor = (status?: string | null) => {
+  switch (String(status ?? '').toUpperCase()) {
+    case 'APPROVED':
+      return getStatusColor('ACCEPTED');
+    case 'REJECTED':
+    case 'ERROR':
+      return getStatusColor('REJECTED');
+    case 'PENDED':
+    case 'QUEUED':
+      return getStatusColor('SUBMITTING');
+    default:
+      return getStatusColor(null);
+  }
 };
 
 export const getStatusColor = (status?: string | null) => {
@@ -86,6 +103,13 @@ export const getMembershipStatusColor = (status?: string | null) => {
   if (normalized === 'RELEASED') return getStatusColor('REJECTED');
   return getStatusColor(null);
 };
+
+/** Full name from the patient basic info, '-' when nothing is known. */
+export const formatPatientName = (patient?: any) =>
+  [patient?.firstName, patient?.secondName, patient?.thirdName, patient?.lastName]
+    .map(part => String(part ?? '').trim())
+    .filter(Boolean)
+    .join(' ') || '-';
 
 export const formatMoney = (value: unknown) => {
   if (value == null || value === '') return '-';

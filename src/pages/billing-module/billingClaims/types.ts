@@ -2,6 +2,7 @@ export type Filters = {
   payerNphiesId: string | null;
   submittedRange: [Date, Date] | null;
   status: string | null;
+  waseelStatus: string | null;
   encounterNumber: string | null;
   medicalRecordNumber: string | null;
   claimType: string | null;
@@ -23,6 +24,7 @@ export const createInitialFilters = (): Filters => ({
   payerNphiesId: null,
   submittedRange: currentMonthToToday(),
   status: 'ACCEPTED',
+  waseelStatus: null,
   encounterNumber: null,
   medicalRecordNumber: null,
   claimType: null,
@@ -56,6 +58,25 @@ export const CLAIM_STATUS_OPTIONS = [
   { label: 'Accepted', value: 'ACCEPTED' },
   { label: 'Rejected', value: 'REJECTED' },
   { label: 'Failed', value: 'FAILED' }
+];
+
+export const SETTLEMENT_STATUS_OPTIONS = [
+  { label: 'Ready for submission', value: 'READY_FOR_SUBMISSION' },
+  { label: 'Partially submitted', value: 'PARTIALLY_SUBMITTED' },
+  { label: 'Invoices successfully submitted', value: 'INVOICES_SUCCESSFULLY_SUBMITTED' },
+  { label: 'Requires action', value: 'REQUIRES_ACTION' }
+];
+
+/** Payer decisions reported by Waseel's claim search; mirrors the backend WaseelClaimStatus enum. */
+export const WASEEL_STATUS_OPTIONS = [
+  { label: 'Pended', value: 'PENDED' },
+  { label: 'Queued', value: 'QUEUED' },
+  { label: 'Approved', value: 'APPROVED' },
+  { label: 'Partially approved', value: 'PARTIALLY_APPROVED' },
+  { label: 'Rejected', value: 'REJECTED' },
+  { label: 'Cancelled', value: 'CANCELLED' },
+  { label: 'Error', value: 'ERROR' },
+  { label: 'Unknown', value: 'UNKNOWN' }
 ];
 
 export const WASEEL_CLAIM_TYPE_OPTIONS = [

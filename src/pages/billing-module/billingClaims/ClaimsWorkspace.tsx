@@ -8,6 +8,7 @@ import {
   useRefreshClaimStatusMutation,
   useRefreshClaimUploadSummaryMutation,
   useReturnClaimsForResubmitMutation,
+  useSyncClaimTrackingMutation,
   type ClaimTrackingQuery
 } from '@/services/waseel-integration/claimService';
 import { useLazyGetEncountersByIdsQuery } from '@/services/encounters/patientEncounterService';
@@ -19,6 +20,7 @@ import type { ClaimTrackingResponse, WaseelClaimUploadResponse } from '@/types/m
 import { useAppDispatch } from '@/hooks';
 import { notify, showSystemLoader, hideSystemLoader } from '@/utils/uiReducerActions';
 
+import ClaimExportButton from './ClaimExportButton';
 import ClaimFilters from './ClaimFilters';
 import ClaimPreview from './ClaimPreview';
 import ClaimSettlementLogModal from './ClaimSettlementLogModal';
@@ -67,6 +69,7 @@ const ClaimsWorkspace: React.FC = () => {
   const trackingQuery = useMemo<ClaimTrackingQuery>(
     () => ({
       ...appliedFilters,
+      latestPerEncounter: true,
       page,
       size: rowsPerPage,
       sort: 'id,desc',
@@ -115,6 +118,7 @@ const ClaimsWorkspace: React.FC = () => {
     useReturnClaimsForResubmitMutation();
   const [refreshUploadSummary] = useRefreshClaimUploadSummaryMutation();
   const [refreshClaimStatus] = useRefreshClaimStatusMutation();
+  const [syncClaimTracking] = useSyncClaimTrackingMutation();
 
   const [getEncountersByIds, { data: encountersData }] = useLazyGetEncountersByIdsQuery();
   const patientBulkIdsRef = useRef<string[]>([]);
@@ -328,20 +332,56 @@ const ClaimsWorkspace: React.FC = () => {
     setSelectedFilter(value);
   };
 
-  const applyFilters = (next: Filters, nextSelectedFilter: ExtraFilterKey | null) => {
+  /** Registry search for the filters, or null (with a warning) when no payor is chosen. */
+  const buildSearchParams = (next: Filters, nextSelectedFilter: ExtraFilterKey | null) => {
     const payerNphiesId = next.payerNphiesId?.trim();
     if (!payerNphiesId) {
       dispatch(notify({ msg: 'Select a payor before searching claims.', sev: 'warning' }));
-      return;
+      return null;
     }
     const payorId = resolveLocalPayorId(payerNphiesId, localPayorListResponse?.data);
-    setAppliedFilters(toClaimTrackingFilterParams(next, nextSelectedFilter, payorId));
+    return toClaimTrackingFilterParams(next, nextSelectedFilter, payorId);
+  };
+
+  const showParams = (params: ClaimTrackingFilterParams) => {
+    setAppliedFilters(params);
     setSearchToken(Date.now());
     setSelectedClaimIds([]);
     setPage(0);
   };
 
-  const onSearch = () => applyFilters(filters, selectedFilter);
+  const applyFilters = (next: Filters, nextSelectedFilter: ExtraFilterKey | null) => {
+    const params = buildSearchParams(next, nextSelectedFilter);
+    if (params) {
+      showParams(params);
+    }
+  };
+
+  /**
+   * Refreshes the matching open claims from Waseel first, then loads the registry.
+   * When Waseel cannot be reached the registry still loads with the stored statuses.
+   */
+  const onSearch = async () => {
+    const params = buildSearchParams(filters, selectedFilter);
+    if (!params) return;
+    const {
+      status: _status,
+      waseelStatus: _waseelStatus,
+      latestPerEncounter: _latest,
+      ...syncFilters
+    } = params;
+    try {
+      dispatch(showSystemLoader());
+      await syncClaimTracking(syncFilters).unwrap();
+    } catch {
+      dispatch(
+        notify({ msg: 'Could not refresh from Waseel. Showing the last saved statuses.', sev: 'warning' })
+      );
+    } finally {
+      dispatch(hideSystemLoader());
+    }
+    showParams(params);
+  };
 
   /** Back to the defaults. The chosen payor stays so the registry keeps showing its claims. */
   const onReset = () => {
@@ -409,20 +449,23 @@ const ClaimsWorkspace: React.FC = () => {
                       : `${claimRows.length} on this page · ${totalCount} matching`}
                 </div>
               </div>
-              {canReturnClaims && (
-                <button
-                  type="button"
-                  className="bc-return-btn"
-                  disabled={!selectedClaimIds.length || returningClaims}
-                  onClick={() => {
-                    void handleReturnForResubmit();
-                  }}
-                >
-                  <FaArrowRotateLeft size={13} />
-                  <span>{returningClaims ? 'Returning…' : 'Return for resubmit'}</span>
-                  <span className="bc-return-btn__count">{selectedClaimIds.length}</span>
-                </button>
-              )}
+              <div className="bc-card__head-actions">
+                <ClaimExportButton filters={appliedFilters} />
+                {canReturnClaims && (
+                  <button
+                    type="button"
+                    className="bc-return-btn"
+                    disabled={!selectedClaimIds.length || returningClaims}
+                    onClick={() => {
+                      void handleReturnForResubmit();
+                    }}
+                  >
+                    <FaArrowRotateLeft size={13} />
+                    <span>{returningClaims ? 'Returning…' : 'Return for resubmit'}</span>
+                    <span className="bc-return-btn__count">{selectedClaimIds.length}</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="bc-filters">
@@ -434,7 +477,9 @@ const ClaimsWorkspace: React.FC = () => {
                 selectedFilter={selectedFilter}
                 onFiltersChange={setFilters}
                 onSelectedFilterChange={onSelectedFilterChange}
-                onSearch={onSearch}
+                onSearch={() => {
+                  void onSearch();
+                }}
                 onReset={onReset}
               />
             </div>

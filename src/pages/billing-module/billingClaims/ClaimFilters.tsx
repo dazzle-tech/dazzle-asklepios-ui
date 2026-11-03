@@ -7,6 +7,7 @@ import AdvancedSearchFilters from '@/components/AdvancedSearchFilters';
 
 import {
   CLAIM_STATUS_OPTIONS,
+  WASEEL_STATUS_OPTIONS,
   filterOptions,
   type ExtraFilterKey,
   type Filters
@@ -77,6 +78,20 @@ const ClaimFilters: React.FC<ClaimFiltersProps> = ({
           fieldName="status"
           fieldType="select"
           selectData={CLAIM_STATUS_OPTIONS}
+          selectDataLabel="label"
+          selectDataValue="value"
+          searchable={false}
+          cleanable
+          record={filters}
+          setRecord={onFiltersChange}
+          width="140px"
+        />
+
+        <MyInput
+          fieldLabel="Waseel Status"
+          fieldName="waseelStatus"
+          fieldType="select"
+          selectData={WASEEL_STATUS_OPTIONS}
           selectDataLabel="label"
           selectDataValue="value"
           searchable={false}
