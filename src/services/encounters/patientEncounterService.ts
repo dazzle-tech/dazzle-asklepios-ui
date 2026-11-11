@@ -259,12 +259,16 @@ export const patientEncounterService = createApi({
       PagedResult<PatientEncounter>,
       {
         departmentId: Id;
+        departmentIds?: Id[];
         fromDate?: string;
         toDate?: string;
         statuses?: string | string[];
         statusIn?: string[];
         patientName?: string;
         mrn?: string;
+        primaryMobileNumber?: string;
+        documentNumber?: string;
+        dateOfBirth?: string;
         encounterReasons?: string[];
         chiefComplaint?: string;
         priorities?: string[];
@@ -277,12 +281,16 @@ export const patientEncounterService = createApi({
     >({
       query: ({
         departmentId,
+        departmentIds,
         fromDate,
         toDate,
         statuses,
         statusIn,
         patientName,
         mrn,
+        primaryMobileNumber,
+        documentNumber,
+        dateOfBirth,
         encounterReasons,
         chiefComplaint,
         priorities,
@@ -303,11 +311,15 @@ export const patientEncounterService = createApi({
           method: 'GET',
           params: {
             departmentId,
+            departmentIds,
             fromDate,
             toDate,
             statuses: statusesCsv,
             patientName,
             mrn,
+            primaryMobileNumber,
+            documentNumber,
+            dateOfBirth,
             encounterReasons,
             chiefComplaint,
             priorities,
@@ -343,6 +355,9 @@ export const patientEncounterService = createApi({
         statusIn?: string[];
         patientName?: string;
         mrn?: string;
+        primaryMobileNumber?: string;
+        documentNumber?: string;
+        dateOfBirth?: string;
         encounterNumber?: string;
         encounterReasons?: string[];
         chiefComplaint?: string;
@@ -361,6 +376,9 @@ export const patientEncounterService = createApi({
         statusIn,
         patientName,
         mrn,
+        primaryMobileNumber,
+        documentNumber,
+        dateOfBirth,
         encounterNumber,
         encounterReasons,
         chiefComplaint,
@@ -389,6 +407,9 @@ export const patientEncounterService = createApi({
             statuses: statusesCsv,
             patientName,
             mrn,
+            primaryMobileNumber,
+            documentNumber,
+            dateOfBirth,
             encounterNumber,
             encounterReasons,
             chiefComplaint,
@@ -434,6 +455,9 @@ export const patientEncounterService = createApi({
         statusIn?: string[];
         patientName?: string;
         mrn?: string;
+        primaryMobileNumber?: string;
+        documentNumber?: string;
+        dateOfBirth?: string;
         encounterNumber?: string;
         encounterReasons?: string[];
         chiefComplaint?: string;
@@ -449,6 +473,9 @@ export const patientEncounterService = createApi({
         statusIn,
         patientName,
         mrn,
+        primaryMobileNumber,
+        documentNumber,
+        dateOfBirth,
         encounterNumber,
         encounterReasons,
         chiefComplaint,
@@ -474,6 +501,9 @@ export const patientEncounterService = createApi({
             statuses: statusesCsv,
             patientName,
             mrn,
+            primaryMobileNumber,
+            documentNumber,
+            dateOfBirth,
             encounterNumber,
             encounterReasons,
             chiefComplaint,
@@ -521,6 +551,7 @@ export const patientEncounterService = createApi({
         documentType?: string;
         documentNumber?: string;
         primaryMobileNumber?: string;
+        dateOfBirth?: string;
         encounterType?: string;
         encounterNumber?: string;
         departmentId?: Id;
@@ -552,6 +583,7 @@ export const patientEncounterService = createApi({
         documentType,
         documentNumber,
         primaryMobileNumber,
+        dateOfBirth,
         encounterType,
         encounterNumber,
         departmentId,
@@ -587,6 +619,7 @@ export const patientEncounterService = createApi({
           documentType,
           documentNumber,
           primaryMobileNumber,
+          dateOfBirth,
           encounterType,
           encounterNumber,
           departmentId,
@@ -661,6 +694,9 @@ export const patientEncounterService = createApi({
         statusIn?: string[];
         patientName?: string;
         mrn?: string;
+        primaryMobileNumber?: string;
+        documentNumber?: string;
+        dateOfBirth?: string;
         encounterNumber?: string;
         encounterReasons?: string[];
         chiefComplaint?: string;
@@ -677,6 +713,9 @@ export const patientEncounterService = createApi({
         statusIn,
         patientName,
         mrn,
+        primaryMobileNumber,
+        documentNumber,
+        dateOfBirth,
         encounterNumber,
         encounterReasons,
         chiefComplaint,
@@ -703,6 +742,9 @@ export const patientEncounterService = createApi({
             statuses: statusesCsv,
             patientName,
             mrn,
+            primaryMobileNumber,
+            documentNumber,
+            dateOfBirth,
             encounterNumber,
             encounterReasons,
             chiefComplaint,
@@ -777,6 +819,18 @@ export const patientEncounterService = createApi({
         method: 'GET'
       }),
       providesTags: ['PatientEncounter']
+    }),
+
+    /** Whether the visit is locked until pre-authorization (nurse station has no start endpoint). */
+    getEncounterPreAuthorizationLock: builder.query<
+      { locked: boolean; message: string | null },
+      Id
+    >({
+      query: id => ({
+        url: `/api/patient/encounter/${id}/pre-authorization-lock`,
+        method: 'GET'
+      }),
+      keepUnusedDataFor: 0
     }),
 
     startEncounter: builder.mutation<PatientEncounter, { id: Id }>({
@@ -1169,6 +1223,7 @@ export const {
   useLazyGetPreviousEncountersSameDepartmentQuery,
 
   useStartEncounterMutation,
+  useLazyGetEncounterPreAuthorizationLockQuery,
   useCancelEncounterMutation,
   useDischargeEncounterMutation,
   useCompleteEncounterMutation,

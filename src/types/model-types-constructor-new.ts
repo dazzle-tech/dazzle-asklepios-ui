@@ -94,6 +94,7 @@ export const newFacility: modelTypes.Facility = {
   districtId: null,
   streetAddress: null,
   postalCode: null,
+  defaultPhoneCountry: null,
 };
 
 // ------------------- Create Facility -------------------
@@ -116,6 +117,7 @@ export const newCreateFacility: modelTypes.CreateFacility = {
   districtId: null,
   streetAddress: null,
   postalCode: null,
+  defaultPhoneCountry: null,
 };
 
 // ------------------- Role -------------------
@@ -236,6 +238,15 @@ export const newService: modelTypes.Service = {
 };
 
 // ------------------- Service Item -------------------
+export const newProcedureItem: modelTypes.ProcedureItem = {
+  id: undefined,
+  type: 'DEPARTMENTS',
+  sourceId: 0,
+  specialty: undefined,
+  procedureId: undefined,
+  isActive: true
+};
+
 export const newServiceItem: modelTypes.ServiceItem = {
   id: undefined,
   type: 'DEPARTMENTS',
@@ -736,6 +747,7 @@ export const newVaccine: modelTypes.Vaccine = {
   id: undefined,
   name: '',
   atcCode: '',
+  code: '',
   type: '',
   roa: '',
   siteOfAdministration: '',
@@ -1523,10 +1535,64 @@ export const newNphiesPayer: modelTypes.NphiesPayer = {
   nphiesId: '',
   nameEn: '',
   nameAr: null,
+  shortName: null,
+
+  facilityId: null,
+  facilityName: null,
+
+  insuranceAuthorityLicenseNo: null,
+  commercialRegistrationNo: null,
+  vatRegistrationNo: null,
+  unifiedNationalNo: null,
+
+  headOfficeAddress: null,
+  countryId: null,
+  countryName: null,
+  cityId: null,
+  cityName: null,
+  postalCode: null,
+  contactPerson: null,
+  phone: null,
+  mobile: null,
+  email: null,
+  website: null,
 
   isActive: true,
 
+  approvalCoverageCompany: null,
+  validFrom: null,
+  validTo: null,
+
+  tpaIds: [],
+  tpas: [],
+
   createdDate: null,
+  lastModifiedDate: null
+};
+
+export const newTpaDefinition: modelTypes.TpaDefinition = {
+  id: undefined,
+  tpaCode: '',
+  nphiesId: null,
+  name: '',
+  guarantorType: 'TPA',
+  activationDate: null,
+  isActive: true,
+  approvalCoverageCompany: null,
+  taxRegistrationNo: null,
+  countryId: null,
+  countryName: null,
+  cityId: null,
+  cityName: null,
+  address: null,
+  phone: null,
+  email: null,
+  insuranceCompanyIds: [],
+  insuranceCompanies: [],
+  linkedInsuranceCount: 0,
+  createdBy: null,
+  createdDate: null,
+  lastModifiedBy: null,
   lastModifiedDate: null
 };
 
@@ -1876,6 +1942,8 @@ export const newPatientInsurance: modelTypes.PatientInsurance = {
 
   payerName: null,
   payerNphiesId: null,
+  tpaNphiesId: null,
+  tpaName: null,
 
   policyHolderId: null,
 
@@ -2924,7 +2992,6 @@ export const newVitalSigns: modelTypes.VitalSigns = {
   temperature: null,
   oxygenSaturation: null,
   respiratoryRate: null,
-  fastingBloodGlucose: null,
 
   fluidStatus: null,
   edema: null,
@@ -2938,6 +3005,16 @@ export const newVitalSigns: modelTypes.VitalSigns = {
   createdDate: null,
   lastModifiedDate: null
 };
+export const newRandomBloodSugar: modelTypes.RandomBloodSugar = {
+  id: undefined,
+  patientId: 0,
+  encounterId: 0,
+  randomBloodGlucose: null,
+  isActive: true,
+  createdDate: null,
+  lastModifiedDate: null
+};
+
 export const newBodyMeasurements: modelTypes.BodyMeasurements = {
   id: undefined,
 
@@ -3089,6 +3166,44 @@ export const newReferralRequest: modelTypes.ReferralRequest = {
 
   acceptedDate: null,
   acceptedBy: null
+};
+
+export const newConfigurationCreateVM: modelTypes.ConfigurationCreateVM = {
+  facilityId: undefined,
+  userId: undefined,
+  userIds: [],
+  key: '',
+  value: '',
+  valueType: '',
+  referenceType: '',
+  description: '',
+  isActive: true
+};
+
+export const newConfigurationUpdateVM: modelTypes.ConfigurationUpdateVM = {
+  id: undefined,
+  facilityId: undefined,
+  userId: undefined,
+  userIds: [],
+  key: '',
+  value: '',
+  valueType: '',
+  referenceType: '',
+  description: '',
+  isActive: undefined
+};
+
+export const newConfiguration: modelTypes.Configuration = {
+  id: undefined,
+  scopeType: undefined,
+  facility: undefined,
+  users: [],
+  key: '',
+  value: '',
+  valueType: '',
+  referenceType: '',
+  description: '',
+  isActive: undefined
 };
 
 export const newPolicyDefinition: modelTypes.PolicyDefinition = {
@@ -3290,7 +3405,7 @@ export const newPatientUccMedicationOrder: modelTypes.PatientUccMedicationOrder 
 export const newDentalProcedure: modelTypes.DentalProcedureCreateDTO = {
   patientId: undefined,
   encounterId: undefined,
-  toothNumber: undefined,
+  toothNumbers: [],
   surface: '',
   anesthesiaUsed: null,
   dose: null,
@@ -3299,6 +3414,8 @@ export const newDentalProcedure: modelTypes.DentalProcedureCreateDTO = {
   serviceId: undefined,
   cdtCodeId: null,
   notes: null,
+  informedConsentObtained: false,
+  treatmentOutcome: null
 };
 export const newGlasgowComaScaleAssessment: modelTypes.GlasgowComaScaleAssessment = {
   id: undefined,
@@ -3551,8 +3668,11 @@ export const newPriceListSetup: modelTypes.PriceListSetup = {
 
   payerId: undefined,
   payerName: undefined,
+  nphiesPayerId: undefined,
+  nphiesPayerName: undefined,
 
   name: undefined,
+  shortName: undefined,
   description: undefined,
 
   versionNumber: 1,
@@ -3863,9 +3983,10 @@ export const newBillingCancellationRequest: modelTypes.BillingCancellationReques
 export const newBillingRefundRequest: modelTypes.BillingRefundRequest = {
   patientId: 0,
   encounterId: null,
+  facilityId: null,
   originalPaymentId: null,
   originalPaymentTransactionId: null,
-  refundSourceType: 'AVAILABLE_WALLET',
+  refundSourceType: 'WALLET_AVAILABLE',
   requestedAmount: 0,
   refundMethodCode: '',
   refundMethodId: 0,
@@ -4107,6 +4228,7 @@ export const newMobileAppConfigResponseVM: modelTypes.MobileAppConfigResponseVM 
   configKey: '',
   configType: '',
   configValue: '',
+  configValues: [],
   description: ''
 };
 
@@ -4115,4 +4237,16 @@ export const newMobileAppConfigCreateDTO: modelTypes.MobileAppConfigCreateDTO = 
   configType: '',
   configValue: '',
   description: ''
+};
+
+// ------------------- External Results (Scan Document) -------------------
+
+export const newExternalLabResultEntry: modelTypes.ExternalLabResultEntry = {
+  testName: '',
+  resultDate: null,
+  resultValue: null,
+  unit: null,
+  normalRangeValue: null,
+  marker: 'UNKNOWN',
+  physicianName: null
 };

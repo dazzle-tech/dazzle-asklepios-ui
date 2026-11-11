@@ -19,6 +19,7 @@ import ClaimEncounterProgressNotes from './ClaimEncounterProgressNotes';
 import MyButton from '@/components/MyButton/MyButton';
 import PatientHistory from './PatientHistory';
 import ClaimEncounterCopyDiagnosticOrders from './ClaimEncounterCopyDiagnosticOrders';
+import ClaimEncounterCopyServiceProductTests from './ClaimEncounterCopyServiceProductTests';
 
 const EditEncounterDetailsModal = ({
     open,
@@ -29,7 +30,8 @@ const EditEncounterDetailsModal = ({
     const [record, setRecord] = useState({});
 
     const {
-        data: encounterCopy,
+        // currentData only holds this encounter's copy, never the previously opened one
+        currentData: encounterCopy,
         isLoading,
         isFetching
     } = useGetClaimEncounterCopyQuery(
@@ -45,9 +47,8 @@ const EditEncounterDetailsModal = ({
         useUpdateClaimEncounterCopyMutation();
 
     useEffect(() => {
-        if (encounterCopy) {
-            setRecord(encounterCopy);
-        }
+        // An encounter without a copy must open empty, not keep the last record
+        setRecord(encounterCopy ?? {});
     }, [encounterCopy]);
 
     const handleSave = async () => {
@@ -296,6 +297,15 @@ const EditEncounterDetailsModal = ({
                         title: 'Diagnostic Orders',
                         content: (
                             <ClaimEncounterCopyDiagnosticOrders
+                                claimEncounterCopyId={encounterCopy?.id}
+                                encounterId={encounter?.id}
+                            />
+                        )
+                    },
+                    {
+                        title: 'Service & Product Tests',
+                        content: (
+                            <ClaimEncounterCopyServiceProductTests
                                 claimEncounterCopyId={encounterCopy?.id}
                                 encounterId={encounter?.id}
                             />

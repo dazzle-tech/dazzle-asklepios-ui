@@ -848,7 +848,7 @@ const SubmitPatientComplaintPage: React.FC = () => {
       <header className="patient-complaint-public-header">
         <div className="patient-complaint-header-content">
           <div className="patient-complaint-logo">
-            <img src={branding?.logoUrl || Logo} alt="Asklepios" />
+            <img src={branding.logo || Logo} alt="Asklepios" />
           </div>
           <div className="patient-complaint-lang-toggle">
             <MyButton
@@ -1012,7 +1012,6 @@ const SubmitPatientComplaintPage: React.FC = () => {
                           record={formRecord}
                           setRecord={handleRecordChange}
                           required
-                          defaultCountry="sa"
                           width="100%"
                           resetKey={phoneResetKey}
                         />
