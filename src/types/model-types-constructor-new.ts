@@ -30,6 +30,9 @@ export const newApUser: modelTypes.ApUser = {
   canUnDischargeUrgentCare: false,
   canUnCompleteEncounter: false,
   canReturnClaimForResubmit: false,
+  canCancelServiceBeforeInvoice: false,
+  canEditSubmittedPrescription: false,
+  canCollectZeroPayment: false,
 };
 
 // ------------------- Candidate -------------------
@@ -65,6 +68,7 @@ export const newDepartment: modelTypes.Department = {
   requirePractitioner: true,
   requireBilling: false,
   requirePreAssessment: false,
+  assignPractitionerOnVisitStart: false,
   ageSpecific: false,
   fromAge: null,
   fromAgeUnit: null,
@@ -624,6 +628,26 @@ export const newDentalAction: modelTypes.DentalAction = {
   type: null, // Enum (mandatory)
   imageName: null, // Optional image file name
   isActive: true
+};
+
+export const newDentalChartAgeRule: modelTypes.DentalChartAgeRule = {
+  id: null,
+  name: '',
+  ageFrom: null,
+  ageTo: null,
+  chartType: null,
+  numberingSystem: 'UNIVERSAL',
+  numberingMethodId: null,
+  toothNumbers: [],
+  isActive: true
+};
+
+export const newDentalToothNumberingMethod: modelTypes.DentalToothNumberingMethod = {
+  id: null,
+  name: '',
+  description: '',
+  toothLabels: {},
+  isActive: false
 };
 
 // ------------------- Test Normal Range -------------------
@@ -3644,6 +3668,12 @@ export type WaseelSbsSearchParams = {
   search?: string;
   sort?: string;
   activeOnly?: boolean;
+  waseelItemType?: string;
+  sbsCode?: string;
+  shortDescription?: string;
+  longDescription?: string;
+  updateType?: string;
+  isActive?: string;
 };
 
 export type WaseelItemMappingSearchParams = {
@@ -3654,6 +3684,8 @@ export type WaseelItemMappingSearchParams = {
   itemName?: string;
   itemCode?: string;
   sbsCode?: string;
+  sbsDescription?: string;
+  isActive?: string;
   activeOnly?: boolean;
   refreshToken?: number;
 };
@@ -4235,7 +4267,7 @@ export const newMobileAppConfigResponseVM: modelTypes.MobileAppConfigResponseVM 
 export const newMobileAppConfigCreateDTO: modelTypes.MobileAppConfigCreateDTO = {
   configKey: '',
   configType: '',
-  configValue: '',
+  configValues: [''],
   description: ''
 };
 

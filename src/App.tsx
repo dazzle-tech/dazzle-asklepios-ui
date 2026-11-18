@@ -17,6 +17,7 @@ import enGB from 'rsuite/locales/en_GB';
 import Frame from './components/Frame';
 import SystemLoader from './components/Loaders/SystemLoader';
 import MyToast from './components/MyToast/MyToast';
+import PreAuthorizationMissingFieldsModal from './components/PreAuthorizationMissingFieldsModal/PreAuthorizationMissingFieldsModal';
 import ProtectedRoute from './components/ProtectedRoute/ProtectedRoute';
 import SessionExpiredBackdrop from './components/SessionExpiredBackdrop/SessionExpiredBackdrop';
 import IdleTimeoutManager from './components/IdleTimeoutManager/IdleTimeoutManager';
@@ -192,6 +193,8 @@ const Catalog = lazy (() => import ( './pages/setup/catalog-setup-new'));
 const CDTSetup = lazy (() => import ( './pages/setup/cdt-setup'));
 const CPTSetup = lazy (() => import ( './pages/setup/cpt-setup'));
 const DentalActions = lazy (() => import ( './pages/setup/dental-actions-new'));
+const DentalChartSetup = lazy (() => import ( './pages/setup/dental-chart-setup'));
+const DentalToothNumberingSetup = lazy (() => import ( './pages/setup/dental-tooth-numbering-setup'));
 const NewDepartments = lazy (() => import ( './pages/setup/departments-setup/Departments-new'));
 const Diagnostics = lazy (() => import ( './pages/setup/diagnostics-tests-definition-new'));
 const DVM = lazy (() => import ( './pages/setup/dvm-setup'));
@@ -264,6 +267,7 @@ const SubmitPatientComplaintPage = lazy(
 );
 const PatientComplaintsPage = lazy(() => import('./pages/patient-complaints/PatientComplaintsPage'));
 const SurveyPage = lazy(() => import('./pages/survey/SurveyPage'));
+const VerifyReportPage = lazy(() => import('./pages/verify-report/VerifyReportPage'));
 const IncidentPortal = lazy (() => import ( './pages/Incident/IncidentPortal'));
 const InventoryManagementDepartmentStock = lazy (() => import ( './pages/inventory-management/departmentStock'));
 const InventoryManagementTransaction = lazy (() => import ( './pages/inventory-management/inventory-transaction/inventory-transaction-new'));
@@ -651,6 +655,7 @@ const App = () => {
       </div>
 
       <MyToast />
+      <PreAuthorizationMissingFieldsModal />
       <SessionExpiredBackdrop />
       <IdleTimeoutManager />
 
@@ -994,6 +999,8 @@ const App = () => {
               <Route path="med-frequency-setup" element={<MedFrequencySetup />} />
               <Route path="brand-medications" element={<GenericMedications />} />
               <Route path="dental-actions" element={<DentalActions />} />
+              <Route path="dental-chart-setup" element={<DentalChartSetup />} />
+              <Route path="dental-tooth-numbering-setup" element={<DentalToothNumberingSetup />} />
               <Route path="cdt-setup" element={<CDTSetup />} />
               <Route path="icd10-setup" element={<ICD10Setup />} />
               <Route path="cpt-setup" element={<CPTSetup />} />
@@ -1091,6 +1098,7 @@ const App = () => {
           <Route path="create-patient-password" element={<CreatePatientPassword />} />
           <Route path="patient-satisfaction-survey" element={<SurveyPage />} />
           <Route path="submit-patient-complaint" element={<SubmitPatientComplaintPage />} />
+          <Route path="verify-report" element={<VerifyReportPage />} />
           <Route path="login" element={<SignInPage />} />
           <Route path="*" element={<Error404Page />} />
         </Routes>

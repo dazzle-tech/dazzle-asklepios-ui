@@ -29,6 +29,9 @@ export interface ApUser {
   canUnDischargeUrgentCare: boolean;
   canUnCompleteEncounter: boolean;
   canReturnClaimForResubmit: boolean;
+  canCancelServiceBeforeInvoice: boolean;
+  canEditSubmittedPrescription: boolean;
+  canCollectZeroPayment: boolean;
 }
 
 
@@ -72,6 +75,7 @@ export interface Department {
   requirePractitioner: boolean,
   requireBilling: boolean,
   requirePreAssessment: boolean,
+  assignPractitionerOnVisitStart: boolean,
   ageSpecific: boolean;
   fromAge?: number | null;
   fromAgeUnit?: string | null;
@@ -101,6 +105,7 @@ export interface DepartmentResponseVM {
   requirePractitioner?: boolean | null;
   requireBilling?: boolean | null;
   requirePreAssessment?: boolean | null;
+  assignPractitionerOnVisitStart?: boolean | null;
   ageSpecific?: boolean | null;
   fromAge?: number | null;
   fromAgeUnit?: string | null;
@@ -1288,6 +1293,35 @@ export interface DentalAction {
   type: string; // Enum (mandatory)
   imageName?: string | null; // Optional image file name
   isActive?: boolean; // Defaults true
+}
+
+/** Dental Chart Setup age-range configuration (setup-service). */
+export interface DentalChartAgeRule {
+  id?: number | null;
+  name: string;
+  /** Inclusive lower bound in completed years. */
+  ageFrom: number | null;
+  /** Exclusive upper bound in completed years; null/empty = open-ended. */
+  ageTo?: number | null;
+  /** Persisted as ADULT, CHILD, or MIXED. */
+  chartType: 'ADULT' | 'CHILD' | 'MIXED' | string | null;
+  /** Display numbering only; selection uses stable Tooth1–32 / ToothA–T ids. */
+  numberingSystem?: 'UNIVERSAL' | 'FDI' | 'PALMER' | string | null;
+  /** Optional custom Tooth Numbering method; null/absent keeps the legacy numberingSystem. */
+  numberingMethodId?: number | null;
+  /** Stable internal tooth identifiers for this rule's inventory. */
+  toothNumbers?: string[] | null;
+  isActive?: boolean;
+}
+
+/** Dental Tooth Numbering Setup method (setup-service): display labels keyed by stable tooth id. */
+export interface DentalToothNumberingMethod {
+  id?: number | null;
+  name: string;
+  description?: string | null;
+  /** Tooth1–Tooth32 / ToothA–ToothT -> display label. Display metadata only. */
+  toothLabels?: Record<string, string> | null;
+  isActive?: boolean;
 }
 
 export interface DiagnosticTestNormalRange {
@@ -6094,6 +6128,21 @@ export interface DentalProcedureResponseVM {
   cancelledBy?: string | null;
   cancelledDate?: string | null;
   cancellationReason?: string | null;
+  /** The insurance state of each tooth, from its billing line. */
+  toothApprovals?: DentalToothApproval[];
+}
+
+export type DentalToothApprovalStatus =
+  | 'NO_APPROVAL_NEEDED'
+  | 'PENDING_APPROVAL'
+  | 'APPROVED'
+  | 'PARTIALLY_APPROVED'
+  | 'REJECTED'
+  | 'CANCELLED';
+
+export interface DentalToothApproval {
+  toothNumber: string;
+  status: DentalToothApprovalStatus;
 }
 
 export interface DentalProcedureCreateDTO {
@@ -6194,6 +6243,9 @@ export interface EligibilityCheckResult {
   eligibilityResponseId?: string | null;
   eligibilityResponseUrl?: string | null;
   requestStatus?: string | null;
+  /** False when the payer answered that the patient is not eligible; null when the check did not tell. */
+  eligible?: boolean | null;
+  notEligibleReason?: string | null;
 }
 
 export interface EligibilityCheckResponse {
@@ -6204,6 +6256,8 @@ export interface EligibilityCheckResponse {
   eligibilityResponseId?: string | null;
   eligibilityResponseUrl?: string | null;
   requestStatus?: string | null;
+  eligible?: boolean | null;
+  notEligibleReason?: string | null;
 }
 
 // ------------------- Waseel Pre-Authorization -------------------
@@ -6564,6 +6618,42 @@ export type PriceListItemType =
   | 'SERVICE'
   | 'PROCEDURE'
   | 'VACCINE';
+
+// Item Price Dashboard, "Data checks" tab
+export type PriceListDataCheckKey =
+  | 'INACTIVE_SOURCE_ACTIVE_ITEM'
+  | 'MISSING_FROM_CASH'
+  | 'CASH_PRICE_DIFFERS'
+  | 'INSURANCE_WITHOUT_SBS'
+  | 'ZERO_PRICE'
+  | 'DUPLICATE_IN_LIST'
+  | 'ORPHAN_ITEM';
+
+export type PriceListDataCheckSummary = {
+  checks: { key: PriceListDataCheckKey; count: number }[];
+};
+
+export type PriceListDataCheckRow = {
+  itemType?: PriceListItemType | null;
+  sourceId?: number | null;
+  itemCode?: string | null;
+  itemName?: string | null;
+  priceListId?: number | null;
+  priceListName?: string | null;
+  priceListItemId?: number | null;
+  unitPrice?: number | null;
+  setupPrice?: number | null;
+  detail?: string | null;
+};
+
+export type PriceListDataCheckPage = {
+  key: PriceListDataCheckKey;
+  content: PriceListDataCheckRow[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+};
 
 export type PricingMethod =
   | 'FIXED_PRICE'
@@ -7473,6 +7563,7 @@ export type EncounterBillingItemSummary = {
   clinicalStatus?: string | null;
   patientTaxAmount?: number | null;
   insuranceTaxAmount?: number | null;
+  priceListName?: string | null;
 };
 
 export type WaseelBenefitDetail = {
@@ -7676,6 +7767,11 @@ export type BillingCancellationRequest = {
   cancelledBy: string;
   requestId: string;
   sourceChannel: BillingLedgerSourceChannel;
+};
+
+export type ServiceCancellationBeforeInvoiceRequest = {
+  patientServiceProductId: number;
+  reason: string;
 };
 
 export type BillingCancellationResult = {
@@ -9084,6 +9180,13 @@ export interface ClaimEncounterDiagnosis {
   type: string | null;
   suspected: boolean;
   major: boolean;
+  createdBy?: string | null;
+  createdDate?: string | null;
+  lastModifiedBy?: string | null;
+  lastModifiedDate?: string | null;
+  // Who wrote the original record (createdBy/createdDate are the copy's own)
+  originalCreatedBy?: string | null;
+  originalCreatedDate?: string | null;
 }
 
 export interface UpdateClaimEncounterDiagnosesRequest {
@@ -9110,6 +9213,9 @@ export interface ClaimEncounterProgressNote {
   createdDate: string | null;
   lastModifiedBy: string | null;
   lastModifiedDate: string | null;
+  // Who wrote the original record (createdBy/createdDate are the copy's own)
+  originalCreatedBy?: string | null;
+  originalCreatedDate?: string | null;
 }
 
 export interface ClaimEncounterCopySocialHistory {
@@ -9145,6 +9251,9 @@ export interface ClaimEncounterCopySocialHistory {
   cancelledBy?: string | null;
   cancelledDate?: string | null;
   cancellationReason?: string | null;
+  // Who wrote the original record (createdBy/createdDate are the copy's own)
+  originalCreatedBy?: string | null;
+  originalCreatedDate?: string | null;
 }
 
 export interface ClaimEncounterCopySurgicalHistory {
@@ -9173,6 +9282,9 @@ export interface ClaimEncounterCopySurgicalHistory {
   createdDate?: string | null;
   lastModifiedBy?: string | null;
   lastModifiedDate?: string | null;
+  // Who wrote the original record (createdBy/createdDate are the copy's own)
+  originalCreatedBy?: string | null;
+  originalCreatedDate?: string | null;
 }
 
 export interface DialysisFlowReadingCreateDTO {
@@ -9232,6 +9344,9 @@ export interface ClaimEncounterCopyPatientProblem {
   createdDate?: string | null;
   lastModifiedBy?: string | null;
   lastModifiedDate?: string | null;
+  // Who wrote the original record (createdBy/createdDate are the copy's own)
+  originalCreatedBy?: string | null;
+  originalCreatedDate?: string | null;
 }
 
 export interface DialysisMedicationCreateDTO {
@@ -9277,6 +9392,9 @@ export interface ClaimEncounterCopyFamilyHistory {
   createdDate?: string | null;
   lastModifiedBy?: string | null;
   lastModifiedDate?: string | null;
+  // Who wrote the original record (createdBy/createdDate are the copy's own)
+  originalCreatedBy?: string | null;
+  originalCreatedDate?: string | null;
 }
 
 export interface ClaimEncounterCopyHospitalization {
@@ -9300,6 +9418,9 @@ export interface ClaimEncounterCopyHospitalization {
   createdDate?: string | null;
   lastModifiedBy?: string | null;
   lastModifiedDate?: string | null;
+  // Who wrote the original record (createdBy/createdDate are the copy's own)
+  originalCreatedBy?: string | null;
+  originalCreatedDate?: string | null;
 }
 
 export interface ClaimEncounterCopyHospitalizationCreateDTO {
@@ -9341,6 +9462,13 @@ export interface ClaimEncounterCopyCurrentMedication {
   cancelledBy?: string;
   cancelledDate?: string;
   cancellationReason?: string;
+  createdBy?: string | null;
+  createdDate?: string | null;
+  lastModifiedBy?: string | null;
+  lastModifiedDate?: string | null;
+  // Who wrote the original record (createdBy/createdDate are the copy's own)
+  originalCreatedBy?: string | null;
+  originalCreatedDate?: string | null;
 }
 
 export interface ClaimEncounterCopyCurrentMedicationCreateDTO {
@@ -9389,6 +9517,9 @@ export interface ClaimEncounterCopyDiagnosticOrderTestResult {
   createdDate?: string | null;
   lastModifiedBy?: string | null;
   lastModifiedDate?: string | null;
+  // Who wrote the original record (createdBy/createdDate are the copy's own)
+  originalCreatedBy?: string | null;
+  originalCreatedDate?: string | null;
 }
 
 export interface ClaimEncounterCopyDiagnosticOrderTestResultCreateDTO {
@@ -9429,6 +9560,9 @@ export interface ClaimEncounterCopyDiagnosticOrderTestReport {
   createdDate?: string | null;
   lastModifiedBy?: string | null;
   lastModifiedDate?: string | null;
+  // Who wrote the original record (createdBy/createdDate are the copy's own)
+  originalCreatedBy?: string | null;
+  originalCreatedDate?: string | null;
 }
 
 export interface ClaimEncounterCopyDiagnosticOrderTestReportCreateDTO {
@@ -9475,6 +9609,14 @@ export type DentalChartStatus = string;
 
 export type PlannedTreatmentType = 'DRAFT' | 'CURRENT';
 
+export type PlannedTreatmentStatus = 'PENDING' | 'IN_PROGRESS' | 'COMPLETED';
+
+export type TreatmentScope =
+  | 'SPECIFIC_TOOTH'
+  | 'UPPER_ARCH'
+  | 'LOWER_ARCH'
+  | 'FULL_MOUTH';
+
 export type ToothActionOrServiceSource =
   | 'DENTAL_CHART_CDT_TREATMENT'
   | 'DENTAL_CHART_MANUAL_SERVICE'
@@ -9487,6 +9629,8 @@ export interface ToothActionDTO {
   note?: string | null;
   surface?: ToothSurface | null;
   existing?: boolean | null;
+  /** Patient-scoped Session Number (API property visitNumber) for Existing chart treatments. */
+  visitNumber?: number | null;
   imageName?: string | null;
   // Plain string, not the strict ToothNumber union: holds either a permanent
   // ("Tooth5") or primary/child ("ToothC") tooth identifier.
@@ -9497,6 +9641,11 @@ export interface ToothActionDTO {
   cancelledBy?: string | null;
   cancelledDate?: string | null;
   cancellationReason?: string | null;
+  /** Set when this existing finding was carried forward from an earlier chart (id of the original action). */
+  carriedFromActionId?: number | null;
+  /** Who/when the ORIGINAL finding was recorded (not the carry-forward). */
+  originalRecordedBy?: string | null;
+  originalRecordedAt?: string | null;
 }
 
 export interface ToothActionLogDTO {
@@ -9544,6 +9693,12 @@ export interface DentalChartToothDTO {
   history: ToothActionLogDTO[];
   services: ToothServiceDTO[];
   cdts: ToothCdtDTO[];
+  /** ACTIVE, REMOVED or REPLACED; only ACTIVE teeth form the chart inventory. */
+  inventoryStatus?: 'ACTIVE' | 'REMOVED' | 'REPLACED' | string | null;
+  /** Open (pending or in-progress) planned treatments on this tooth. */
+  pendingTreatments?: number | null;
+  /** Why this tooth cannot be removed or replaced (it has recorded work); null when it can. */
+  inventoryProtection?: string | null;
 }
 
 export interface DentalChartToothSummaryDTO {
@@ -9570,9 +9725,57 @@ export interface DentalChartResponseDTO {
   chartType?: DentalChartType | null;
   status?: DentalChartStatus | null;
   treatmentPlan?: string | null;
+  /** Snapshot from Setup at chart creation; display labels use this. */
+  numberingSystem?: 'UNIVERSAL' | 'FDI' | 'PALMER' | string | null;
+  /** Snapshot of the age rule that seeded this chart. */
+  ageRuleId?: number | null;
+  numberingMethodId?: number | null;
+  numberingLabels?: Record<string, string> | null;
+  /** Optimistic-lock version; send it back with an inventory save. */
+  version?: number | null;
   teeth: DentalChartToothDTO[];
+  /** Removed/replaced teeth, kept with their history. */
+  inactiveTeeth?: DentalChartToothDTO[];
   chartActions: ToothActionDTO[];
   historyCharts: DentalChartSummaryDTO[];
+}
+
+export interface ChartInventoryChangeDTO {
+  action: 'ADD' | 'REMOVE' | 'REPLACE';
+  toothNumber: string;
+  replacementToothNumber?: string | null;
+}
+
+export interface ChartInventoryUpdateDTO {
+  expectedVersion: number;
+  encounterId: number;
+  reason: string;
+  changes: ChartInventoryChangeDTO[];
+}
+
+export interface ChartInventoryWarningDTO {
+  toothNumber: string;
+  pendingTreatments: number;
+}
+
+export interface ChartInventoryResultDTO {
+  chart: DentalChartResponseDTO;
+  warnings: ChartInventoryWarningDTO[];
+}
+
+export interface ChartInventoryAuditDTO {
+  id: number;
+  batchId: string;
+  action: string;
+  toothNumber: string;
+  relatedToothNumber?: string | null;
+  statusBefore?: string | null;
+  statusAfter: string;
+  reason: string;
+  encounterId: number;
+  reopenSessionId?: number | null;
+  changedBy?: string | null;
+  changedAt?: string | null;
 }
 
 export interface ChartUpdateDTO {
@@ -9621,22 +9824,49 @@ export interface ProgressNoteSaveDTO {
 }
 
 export interface PlannedTreatmentDTO {
-  id: number;
+  /** Persisted plan id; null for chart-only Existing documentation rows. */
+  id?: number | null;
   patientId: number;
   encounterId: number;
   type: PlannedTreatmentType;
+  /** Session Number (label); stored/API property remains visitNumber. */
   visitNumber?: number | null;
   cdtCodeId?: number | null;
   toothId?: number | null;
+  treatmentScope?: TreatmentScope | null;
+  coveredToothIds?: number[] | null;
   note?: string | null;
   surface?: ToothSurface | null;
   insurance?: number | null;
+  serviceId?: number | null;
+  procedureId?: number | null;
+  price?: number | null;
+  quantity?: number | null;
+  discount?: number | null;
+  status?: PlannedTreatmentStatus | null;
+  patientServiceAndProductId?: number | null;
   source?: ToothActionOrServiceSource | null;
   toothActionId?: number | null;
   cancelled?: boolean | null;
   cancelledBy?: string | null;
   cancellationReason?: string | null;
   tooth?: DentalChartToothSummaryDTO | null;
+  /** True when row is a chart Existing treatment projected for documentation (not billable). */
+  existing?: boolean | null;
+  dentalActionDescription?: string | null;
+  /** Clinical snapshot (persisted in clinical_details JSON, not four columns). */
+  anesthesiaUsed?: string | null;
+  dose?: number | null;
+  unit?: string | null;
+  fillingMaterial?: string | null;
+  /** Authenticated login recorded at completion. Absent on older rows. */
+  completedBy?: string | null;
+  completedAt?: string | null;
+  treatmentPlanId?: number | null;
+  treatmentSessionId?: number | null;
+  executionEncounterId?: number | null;
+  /** Outcome of the chart visual effect, only present in the completion response. */
+  chartEffect?: string | null;
 }
 
 export interface PlannedTreatmentSaveDTO {
@@ -9646,9 +9876,121 @@ export interface PlannedTreatmentSaveDTO {
   visitNumber?: number | null;
   cdtCodeId?: number | null;
   toothId?: number | null;
+  treatmentScope?: TreatmentScope | null;
+  coveredToothIds?: number[] | null;
   note?: string | null;
   surface?: ToothSurface | null;
   insurance?: number | null;
+  serviceId?: number | null;
+  procedureId?: number | null;
+  price?: number | null;
+  quantity?: number | null;
+  discount?: number | null;
+  anesthesiaUsed?: string | null;
+  dose?: number | null;
+  unit?: string | null;
+  fillingMaterial?: string | null;
+  treatmentPlanId?: number | null;
+  treatmentSessionId?: number | null;
+  revisionReason?: string | null;
+}
+
+export interface PlannedTreatmentBatchSaveDTO {
+  patientId: number;
+  encounterId: number;
+  type: PlannedTreatmentType;
+  visitNumber?: number | null;
+  cdtCodeId: number;
+  toothIds: number[];
+  note?: string | null;
+  surface?: ToothSurface | null;
+  insurance?: number | null;
+  serviceId?: number | null;
+  procedureId?: number | null;
+  price?: number | null;
+  quantity?: number | null;
+  discount?: number | null;
+  anesthesiaUsed?: string | null;
+  dose?: number | null;
+  unit?: string | null;
+  fillingMaterial?: string | null;
+  treatmentPlanId?: number | null;
+  treatmentSessionId?: number | null;
+  revisionReason?: string | null;
+}
+
+export type DentalTreatmentPlanStatus =
+  | 'DRAFT'
+  | 'PROPOSED'
+  | 'ACCEPTED'
+  | 'IN_PROGRESS'
+  | 'ON_HOLD'
+  | 'COMPLETED'
+  | 'CANCELLED';
+
+export interface DentalTreatmentPlanSummaryDTO {
+  id: number;
+  planNumber: string;
+  patientId: number;
+  originEncounterId: number;
+  originEncounterNumber?: string | null;
+  title: string;
+  notes?: string | null;
+  practitionerId?: number | null;
+  status: DentalTreatmentPlanStatus;
+  resumeStatus?: DentalTreatmentPlanStatus | null;
+  holdReason?: string | null;
+  cancellationReason?: string | null;
+  createdDate?: string | null;
+  completedAt?: string | null;
+  completedBy?: string | null;
+  completedTreatments: number;
+  activeTreatments: number;
+}
+
+export interface DentalTreatmentPlanSaveDTO {
+  patientId: number;
+  originEncounterId: number;
+  title: string;
+  notes?: string | null;
+  practitionerId?: number | null;
+}
+
+export interface DentalTreatmentSessionDTO {
+  id: number;
+  treatmentPlanId: number;
+  sessionNumber: number;
+}
+
+export interface DentalTreatmentPlanStatusLogDTO {
+  id: number;
+  treatmentPlanId: number;
+  previousStatus?: DentalTreatmentPlanStatus | null;
+  newStatus: DentalTreatmentPlanStatus;
+  reason?: string | null;
+  changedBy: string;
+  changedAt: string;
+}
+
+export type PlannedTreatmentHistoryAction =
+  | 'CREATED'
+  | 'IN_PROGRESS'
+  | 'COMPLETED'
+  | 'CANCELLED'
+  | 'RETURNED_TO_IN_PROGRESS';
+
+export interface DentalPlannedTreatmentStatusLogDTO {
+  id: number;
+  plannedTreatmentId: number;
+  treatmentPlanId: number;
+  toothId?: number | null;
+  toothLabel?: string | null;
+  action: PlannedTreatmentHistoryAction;
+  previousStatus?: string | null;
+  newStatus?: string | null;
+  reason?: string | null;
+  changedBy: string;
+  changedAt: string;
 }
 
 export interface PlannedTreatmentCancelDTO {
@@ -9845,14 +10187,14 @@ export interface MobileAppConfigResponseVM {
 export interface MobileAppConfigCreateDTO {
   configKey: string;
   configType: string;
-  configValue: string;
+  configValues: string[];
   description?: string | null;
 }
 
 export interface MobileAppConfigUpdateDTO {
   id: number;
   configType: string;
-  configValue: string;
+  configValues: string[];
   description?: string | null;
 }
 
