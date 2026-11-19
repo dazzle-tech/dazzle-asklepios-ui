@@ -19,6 +19,7 @@ import {
   isProfessionalClaimType,
   subTypeOptionsForClaimType
 } from './types';
+import { toIsoDateString } from './utils';
 import Translate from '@/components/Translate';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
@@ -36,17 +37,6 @@ const UNAPPROVED_RESULT_MESSAGE =
   'Select is locked because a test result on this invoice is not Result Approved.';
 
 const isSelectableInvoice = (row: PendingClaimInvoiceResponse) => row.selectable !== false;
-
-const toIsoDateString = (date?: Date | null) => {
-  if (!date) {
-    return null;
-  }
-
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-};
 
 const ClaimBatchPanel: React.FC<ClaimBatchPanelProps> = ({ onSubmitted }) => {
   const dispatch = useAppDispatch();

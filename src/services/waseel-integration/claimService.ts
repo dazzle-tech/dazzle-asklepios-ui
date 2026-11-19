@@ -2,14 +2,19 @@ import { createApi } from '@reduxjs/toolkit/query/react';
 import { BaseQuery, onQueryStarted } from '../../newApi';
 import { parseLinkHeader } from '@/utils/paginationHelper';
 import type {
+  ClaimAccountSettlementRequest,
+  ClaimAccountSettlementResponse,
+  ClaimWaseelResponseLogResponse,
   ClaimBatchSubmitResponse,
   ClaimSubmissionResponse,
   ClaimTrackingResponse,
   PendingClaimInvoiceResponse,
-  WaseelClaimUploadResponse
+  WaseelClaimUploadResponse,
+  ZatcaClaimInvoiceResponse,
+  ZatcaSubmissionResponse
 } from '@/types/model-types-new';
 
-export type { ClaimTrackingResponse, ClaimSubmissionResponse, WaseelClaimUploadResponse, PendingClaimInvoiceResponse, ClaimBatchSubmitResponse };
+export type { ClaimTrackingResponse, ClaimSubmissionResponse, WaseelClaimUploadResponse, PendingClaimInvoiceResponse, ClaimBatchSubmitResponse, ClaimAccountSettlementResponse };
 
 type PagedParams = {
   page: number;
@@ -30,8 +35,8 @@ export type ClaimTrackingQuery = PagedParams & {
   patientId?: string | null;
   encounterNumber?: string | null;
   medicalRecordNumber?: string | null;
-  submittedFrom?: string | null;
-  submittedTo?: string | null;
+  encounterDateFrom?: string | null;
+  encounterDateTo?: string | null;
   payorId?: number | null;
   payerNphiesId?: string | null;
   waseelStatus?: string | null;
@@ -83,7 +88,7 @@ const mapPaged = <T,>(
 export const claimApi = createApi({
   reducerPath: 'claimApi',
   baseQuery: BaseQuery,
-  tagTypes: ['ClaimTracking'],
+  tagTypes: ['ClaimTracking', 'ClaimAccountSettlement', 'ZatcaInvoice'],
 
   endpoints: builder => ({
     getClaimTracking: builder.query<PagedResult<ClaimTrackingResponse>, ClaimTrackingQuery>({
@@ -199,6 +204,62 @@ export const claimApi = createApi({
       }
     }),
 
+    /** Waseel responses that changed the claim's decision, newest first. */
+    getClaimWaseelResponses: builder.query<ClaimWaseelResponseLogResponse[], number>({
+      query: id => ({
+        url: `/api/patient/internal/waseel/claims/tracking/${id}/waseel-responses`,
+        method: 'GET'
+      }),
+      providesTags: ['ClaimTracking']
+    }),
+
+    getClaimAccountSettlement: builder.query<ClaimAccountSettlementResponse, number>({
+      query: id => ({
+        url: `/api/patient/internal/waseel/claims/tracking/${id}/account-settlement`,
+        method: 'GET'
+      }),
+      providesTags: (_res, _err, id) => [{ type: 'ClaimAccountSettlement', id }]
+    }),
+
+    /** Takes the approved amount off the insurance balance and moves the unapproved part to the patient. */
+    settleClaimAccount: builder.mutation<
+      ClaimAccountSettlementResponse,
+      { id: number } & ClaimAccountSettlementRequest
+    >({
+      query: ({ id, ...body }) => ({
+        url: `/api/patient/internal/waseel/claims/tracking/${id}/account-settlement`,
+        method: 'POST',
+        body
+      }),
+      invalidatesTags: (_res, _err, { id }) => [
+        'ClaimTracking',
+        { type: 'ClaimAccountSettlement', id }
+      ],
+      async onQueryStarted(arg, api) {
+        await onQueryStarted(arg, api);
+      }
+    }),
+
+    /** The settled claim invoice as it would be sent to ZATCA, and the latest attempt. */
+    getClaimZatcaInvoice: builder.query<ZatcaClaimInvoiceResponse, number>({
+      query: id => ({
+        url: `/api/patient/internal/zatca/claims/${id}/invoice`,
+        method: 'GET'
+      }),
+      providesTags: (_res, _err, id) => [{ type: 'ZatcaInvoice', id }]
+    }),
+
+    sendClaimZatcaInvoice: builder.mutation<ZatcaSubmissionResponse, number>({
+      query: id => ({
+        url: `/api/patient/internal/zatca/claims/${id}/invoice`,
+        method: 'POST'
+      }),
+      invalidatesTags: (_res, _err, id) => ['ClaimTracking', { type: 'ZatcaInvoice', id }],
+      async onQueryStarted(arg, api) {
+        await onQueryStarted(arg, api);
+      }
+    }),
+
     getPendingClaimInvoices: builder.query<
       PagedResult<PendingClaimInvoiceResponse>,
       {
@@ -303,6 +364,11 @@ export const {
   useLazyGetClaimUploadSummaryQuery,
   useRefreshClaimUploadSummaryMutation,
   useRefreshClaimStatusMutation,
+  useGetClaimWaseelResponsesQuery,
+  useGetClaimAccountSettlementQuery,
+  useSettleClaimAccountMutation,
+  useGetClaimZatcaInvoiceQuery,
+  useSendClaimZatcaInvoiceMutation,
   useGetPendingClaimInvoicesQuery,
   useSubmitClaimBatchMutation,
   useReturnClaimsForResubmitMutation

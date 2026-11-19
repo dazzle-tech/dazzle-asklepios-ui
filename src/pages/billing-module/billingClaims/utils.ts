@@ -20,6 +20,15 @@ export const toExclusiveEndIso = (date?: Date | null) => {
   return end.toISOString();
 };
 
+/** Calendar date as yyyy-MM-dd in the user's own time zone, for date-only API parameters. */
+export const toIsoDateString = (date?: Date | null) => {
+  if (!date) return null;
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
 const trimmed = (value?: string | null) => {
   const text = String(value ?? '').trim();
   return text || null;
@@ -57,8 +66,8 @@ export const toClaimTrackingFilterParams = (
   const params: ClaimTrackingFilterParams = {
     payerNphiesId: trimmed(filters.payerNphiesId),
     payorId,
-    submittedFrom: toStartOfDayIso(filters.submittedRange?.[0]),
-    submittedTo: toExclusiveEndIso(filters.submittedRange?.[1]),
+    encounterDateFrom: toIsoDateString(filters.encounterDateRange?.[0]),
+    encounterDateTo: toIsoDateString(filters.encounterDateRange?.[1]),
     status: filters.status,
     waseelStatus: filters.waseelStatus,
     encounterNumber: trimmed(filters.encounterNumber),
@@ -96,6 +105,29 @@ export const getStatusColor = (status?: string | null) => {
   return '#2563eb';
 };
 
+/** Claim account statuses on the claim statuses palette. */
+export const getAccountStatusColor = (status?: string | null) => {
+  switch (status) {
+    case 'READY_FOR_ZATCA':
+    case 'ZATCA_ACCEPTED':
+      return getStatusColor('ACCEPTED');
+    case 'ZATCA_FAILED':
+      return getStatusColor('REJECTED');
+    case 'NEEDS_SETTLEMENT':
+      return getStatusColor('SUBMITTING');
+    default:
+      return getStatusColor(null);
+  }
+};
+
+/** ZATCA submission statuses on the claim statuses palette. */
+export const getZatcaStatusColor = (status?: string | null) => {
+  const normalized = String(status ?? '').toUpperCase();
+  if (normalized === 'CLEARED' || normalized === 'REPORTED') return getStatusColor('ACCEPTED');
+  if (normalized === 'REJECTED' || normalized === 'FAILED') return getStatusColor('REJECTED');
+  return getStatusColor('SUBMITTING');
+};
+
 /** Statement membership uses the same palette as claim statuses. */
 export const getMembershipStatusColor = (status?: string | null) => {
   const normalized = String(status ?? '').toUpperCase();
@@ -124,10 +156,9 @@ export const formatMoney = (value: unknown) => {
 export const getClaimItems = (row: ClaimTrackingResponse): ClaimTrackingItemResponse[] =>
   Array.isArray(row.items) ? row.items : [];
 
-const RETURNABLE_CLAIM_STATUSES = new Set(['SUBMITTING', 'SUBMITTED', 'ACCEPTED']);
-
+/** Decided by the server: submitting, submitted or accepted claims whose account is not settled. */
 export const canReturnClaimForResubmit = (row: ClaimTrackingResponse) =>
-  row.id != null && RETURNABLE_CLAIM_STATUSES.has(String(row.status ?? '').toUpperCase());
+  row.id != null && row.canReturnForResubmit === true;
 
 const contains = (value: unknown, search: unknown) =>
   String(value ?? '')

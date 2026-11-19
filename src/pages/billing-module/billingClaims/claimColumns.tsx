@@ -14,6 +14,7 @@ import {
   formatPatientName,
   getClaimItems,
   getStatusColor,
+  getAccountStatusColor,
   getWaseelStatusColor
 } from './utils';
 import type { ClaimRowHandlers } from './types';
@@ -224,6 +225,39 @@ export const getClaimColumns = ({
       )
   },
   {
+    key: 'accountStatus',
+    title: <Translate>Account</Translate>,
+    flexGrow: 2,
+    render: (row: ClaimTrackingResponse) => {
+      if (!row.accountStatus) return '-';
+      const badge = (
+        <MyBadgeStatus
+          contant={row.accountStatusLabel ?? row.accountStatus}
+          color={getAccountStatusColor(row.accountStatus)}
+        />
+      );
+      return row.settledAt ? (
+        <Whisper
+          placement="top"
+          trigger="hover"
+          speaker={
+            <Tooltip>
+              <div>
+                Settled by {row.settledBy ?? '-'} on {formatDateWithoutSeconds(row.settledAt)}
+              </div>
+              <div>Patient debt: {formatMoney(row.settledPatientDebt)}</div>
+              <div>Hospital write-off: {formatMoney(row.settledHospitalWriteOff)}</div>
+            </Tooltip>
+          }
+        >
+          <span>{badge}</span>
+        </Whisper>
+      ) : (
+        badge
+      );
+    }
+  },
+  {
     key: 'submittedAt',
     title: <Translate>Submitted</Translate>,
     flexGrow: 3,
@@ -233,7 +267,7 @@ export const getClaimColumns = ({
   {
     key: 'actions',
     title: <Translate>Actions</Translate>,
-    width: 130,
+    width: 230,
     render: (row: ClaimTrackingResponse) => (
       <ClaimRowActions row={row} {...handlers} />
     )

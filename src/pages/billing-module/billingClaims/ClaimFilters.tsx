@@ -59,12 +59,12 @@ const ClaimFilters: React.FC<ClaimFiltersProps> = ({
 
         <Form.Group className="my-input-container light">
           <Form.ControlLabel>
-            <MyLabel label="Submitted (From - To)" color="var(--black)" />
+            <MyLabel label="Encounter Date (From - To)" color="var(--black)" />
           </Form.ControlLabel>
           <DateRangePicker
-            value={filters.submittedRange}
+            value={filters.encounterDateRange}
             onChange={value =>
-              onFiltersChange(current => ({ ...current, submittedRange: value ?? null }))
+              onFiltersChange(current => ({ ...current, encounterDateRange: value ?? null }))
             }
             placement="bottomStart"
             cleanable

@@ -1,6 +1,13 @@
 import React from 'react';
 import { Tooltip, Whisper } from 'rsuite';
-import { FaClockRotateLeft, FaEye, FaRotate } from 'react-icons/fa6';
+import {
+  FaClockRotateLeft,
+  FaEye,
+  FaFileInvoice,
+  FaPaperPlane,
+  FaRotate,
+  FaScaleBalanced
+} from 'react-icons/fa6';
 
 import type { ClaimTrackingResponse } from '@/types/model-types-new';
 import type { ClaimRowHandlers } from './types';
@@ -13,7 +20,10 @@ const ClaimRowActions: React.FC<ClaimRowActionsProps> = ({
   row,
   onPreview,
   onRefreshUpload,
-  onShowLog
+  onShowLog,
+  onSettleAccount,
+  onViewZatcaInvoice,
+  onSendToZatca
 }) => {
   const canRefresh = row.canRefreshUpload === true && !!row.uploadId;
 
@@ -46,6 +56,46 @@ const ClaimRowActions: React.FC<ClaimRowActionsProps> = ({
           aria-label="Claim log"
         >
           <FaClockRotateLeft size={13} />
+        </button>
+      </Whisper>
+
+      <Whisper
+        placement="top"
+        trigger="hover"
+        speaker={<Tooltip>{row.settledAt ? 'Account settled' : 'Settle account'}</Tooltip>}
+      >
+        <button
+          type="button"
+          className="bc-action"
+          disabled={row.canOpenSettlement !== true}
+          onClick={() => onSettleAccount(row)}
+          aria-label="Settle account"
+        >
+          <FaScaleBalanced size={13} />
+        </button>
+      </Whisper>
+
+      <Whisper placement="top" trigger="hover" speaker={<Tooltip>ZATCA invoice</Tooltip>}>
+        <button
+          type="button"
+          className="bc-action"
+          disabled={row.canViewZatcaInvoice !== true}
+          onClick={() => onViewZatcaInvoice(row)}
+          aria-label="ZATCA invoice"
+        >
+          <FaFileInvoice size={13} />
+        </button>
+      </Whisper>
+
+      <Whisper placement="top" trigger="hover" speaker={<Tooltip>Send to ZATCA</Tooltip>}>
+        <button
+          type="button"
+          className="bc-action"
+          disabled={row.canSendToZatca !== true}
+          onClick={() => onSendToZatca(row)}
+          aria-label="Send to ZATCA"
+        >
+          <FaPaperPlane size={13} />
         </button>
       </Whisper>
     </div>

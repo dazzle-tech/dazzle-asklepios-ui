@@ -24,6 +24,8 @@ import ClaimExportButton from './ClaimExportButton';
 import ClaimFilters from './ClaimFilters';
 import ClaimPreview from './ClaimPreview';
 import ClaimSettlementLogModal from './ClaimSettlementLogModal';
+import ClaimAccountSettlementModal from './ClaimAccountSettlementModal';
+import ZatcaInvoiceModal from './ZatcaInvoiceModal';
 import SettlementGroupsPanel from './SettlementGroupsPanel';
 import ClaimUploadSummaryModal from './ClaimUploadSummaryModal';
 import { getClaimColumns } from './claimColumns';
@@ -59,6 +61,11 @@ const ClaimsWorkspace: React.FC = () => {
   const [selectedRow, setSelectedRow] = useState<ClaimTrackingResponse | null>(null);
   const [openPreview, setOpenPreview] = useState(false);
   const [logClaim, setLogClaim] = useState<ClaimTrackingResponse | null>(null);
+  const [settlementClaim, setSettlementClaim] = useState<ClaimTrackingResponse | null>(null);
+  const [zatcaInvoice, setZatcaInvoice] = useState<{
+    claim: ClaimTrackingResponse;
+    mode: 'view' | 'send';
+  } | null>(null);
   const [uploadSummary, setUploadSummary] = useState<WaseelClaimUploadResponse | null>(null);
   const [openUploadSummary, setOpenUploadSummary] = useState(false);
 
@@ -302,7 +309,10 @@ const ClaimsWorkspace: React.FC = () => {
         handlers: {
           onPreview: handlePreview,
           onRefreshUpload: handleRefreshUpload,
-          onShowLog: setLogClaim
+          onShowLog: setLogClaim,
+          onSettleAccount: setSettlementClaim,
+          onViewZatcaInvoice: claim => setZatcaInvoice({ claim, mode: 'view' }),
+          onSendToZatca: claim => setZatcaInvoice({ claim, mode: 'send' })
         },
         encounterMap,
         patientMap,
@@ -523,6 +533,29 @@ const ClaimsWorkspace: React.FC = () => {
       )}
 
       {logClaim && <ClaimSettlementLogModal claim={logClaim} onClose={() => setLogClaim(null)} />}
+
+      {settlementClaim && (
+        <ClaimAccountSettlementModal
+          claim={settlementClaim}
+          onClose={() => setSettlementClaim(null)}
+          onSettled={() => {
+            setSettlementClaim(null);
+            refetch();
+          }}
+        />
+      )}
+
+      {zatcaInvoice && (
+        <ZatcaInvoiceModal
+          claim={zatcaInvoice.claim}
+          mode={zatcaInvoice.mode}
+          onClose={() => setZatcaInvoice(null)}
+          onSent={() => {
+            setZatcaInvoice(null);
+            refetch();
+          }}
+        />
+      )}
 
       <ClaimUploadSummaryModal
         open={openUploadSummary}

@@ -1,6 +1,6 @@
 export type Filters = {
   payerNphiesId: string | null;
-  submittedRange: [Date, Date] | null;
+  encounterDateRange: [Date, Date] | null;
   status: string | null;
   waseelStatus: string | null;
   encounterNumber: string | null;
@@ -19,10 +19,10 @@ const currentMonthToToday = (): [Date, Date] => {
   return [new Date(today.getFullYear(), today.getMonth(), 1), today];
 };
 
-/** Registry defaults: accepted claims submitted this month. The payor is chosen by the user. */
+/** Registry defaults: accepted claims for encounters of this month. The payor is chosen by the user. */
 export const createInitialFilters = (): Filters => ({
   payerNphiesId: null,
-  submittedRange: currentMonthToToday(),
+  encounterDateRange: currentMonthToToday(),
   status: 'ACCEPTED',
   waseelStatus: null,
   encounterNumber: null,
@@ -111,4 +111,7 @@ export type ClaimRowHandlers = {
   onPreview: (row: import('@/types/model-types-new').ClaimTrackingResponse) => void;
   onRefreshUpload: (row: import('@/types/model-types-new').ClaimTrackingResponse) => void;
   onShowLog: (row: import('@/types/model-types-new').ClaimTrackingResponse) => void;
+  onSettleAccount: (row: import('@/types/model-types-new').ClaimTrackingResponse) => void;
+  onViewZatcaInvoice: (row: import('@/types/model-types-new').ClaimTrackingResponse) => void;
+  onSendToZatca: (row: import('@/types/model-types-new').ClaimTrackingResponse) => void;
 };

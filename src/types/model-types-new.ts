@@ -32,6 +32,7 @@ export interface ApUser {
   canCancelServiceBeforeInvoice: boolean;
   canEditSubmittedPrescription: boolean;
   canCollectZeroPayment: boolean;
+  canSettleClaimAccount: boolean;
 }
 
 
@@ -8317,9 +8318,147 @@ export interface ClaimTrackingResponse {
   lastModifiedBy?: string | null;
   canResubmit?: boolean | null;
   canRefreshUpload?: boolean | null;
+  canReturnForResubmit?: boolean | null;
+  /** Null while the payer has not decided the claim. */
+  accountStatus?: ClaimAccountStatus | null;
+  accountStatusLabel?: string | null;
+  canOpenSettlement?: boolean | null;
+  canViewZatcaInvoice?: boolean | null;
+  canSendToZatca?: boolean | null;
+  settledAt?: string | Date | null;
+  settledBy?: string | null;
+  settledPatientDebt?: number | null;
+  settledHospitalWriteOff?: number | null;
+  zatcaStatus?: ZatcaSubmissionStatus | null;
   items?: ClaimTrackingItemResponse[] | null;
   validationErrors?: ClaimValidationError[] | null;
   statusDescription?: string | null;
+}
+
+export type ClaimShortfallResponsibility = 'PATIENT' | 'HOSPITAL';
+
+export type ClaimAccountStatus =
+  | 'NEEDS_SETTLEMENT'
+  | 'READY_FOR_ZATCA'
+  | 'SENT_TO_ZATCA'
+  | 'ZATCA_ACCEPTED'
+  | 'ZATCA_FAILED';
+
+export type ZatcaSubmissionStatus = 'QUEUED' | 'PROCESSED' | 'CLEARED' | 'REPORTED' | 'REJECTED' | 'FAILED';
+
+/** Invoice line as sent to the ZATCA EAPI. */
+export interface ZatcaInvoiceLine {
+  taxCategory?: string | null;
+  taxTotal?: number | null;
+  lineTotal?: number | null;
+  itemDescription?: string | null;
+  itemCode?: string | null;
+  quantity?: number | null;
+  price?: number | null;
+  discountPercent?: number | null;
+  taxPercentage?: number | null;
+}
+
+/** Body of POST /api/Zatca on the EAPI. */
+export interface ZatcaInvoice {
+  eInvoiceType?: number | null;
+  docDate?: string | null;
+  docNum?: string | null;
+  docTotal?: number | null;
+  docType?: string | null;
+  taxSum?: number | null;
+  precedingDocNums?: string | null;
+  discountPercent?: number | null;
+  paymentTerms?: string | null;
+  customerInfo?: {
+    cardName?: string | null;
+    federalTaxID?: string | null;
+  } | null;
+  invoiceLine?: ZatcaInvoiceLine[] | null;
+  reasonCode?: { taxReasonCode?: string | null; taxReason?: string | null } | null;
+}
+
+export interface ZatcaSubmissionResponse {
+  id?: number | null;
+  docNum?: string | null;
+  status?: ZatcaSubmissionStatus | null;
+  uuid?: string | null;
+  icv?: string | null;
+  invoiceHash?: string | null;
+  signedStatus?: string | null;
+  qrCode?: string | null;
+  errorMessage?: string | null;
+  createdDate?: string | Date | null;
+  createdBy?: string | null;
+}
+
+/** Invoice header for display, read from the EAPI body by the server. */
+export interface ZatcaInvoiceSummary {
+  invoiceNumber?: string | null;
+  invoiceDate?: string | null;
+  customerName?: string | null;
+  customerVatNumber?: string | null;
+  totalBeforeVat?: number | null;
+  vatTotal?: number | null;
+  totalWithVat?: number | null;
+  paymentTerms?: string | null;
+  vatExemptionReason?: string | null;
+}
+
+export interface ZatcaClaimInvoiceResponse {
+  invoice?: ZatcaInvoice | null;
+  summary?: ZatcaInvoiceSummary | null;
+  latestSubmission?: ZatcaSubmissionResponse | null;
+  canSend?: boolean | null;
+  blockedReason?: string | null;
+}
+
+export interface ClaimShortfallLineResponse {
+  claimItemId?: number | null;
+  sequence?: number | null;
+  itemCode?: string | null;
+  itemDescription?: string | null;
+  waseelStatus?: string | null;
+  claimedAmount?: number | null;
+  approvedAmount?: number | null;
+  shortfallAmount?: number | null;
+  reason?: string | null;
+  /** The user must choose who carries the shortfall. */
+  choiceRequired?: boolean | null;
+  responsibility?: ClaimShortfallResponsibility | null;
+}
+
+export interface ClaimAccountSettlementRequest {
+  choices: { claimItemId: number; responsibility: ClaimShortfallResponsibility }[];
+}
+
+export interface ClaimAccountSettlementResponse {
+  claimId?: number | null;
+  waseelStatus?: string | null;
+  claimShare?: number | null;
+  patientInsuranceBalance?: number | null;
+  visitInsuranceBalance?: number | null;
+  approvedAmount?: number | null;
+  shortfallAmount?: number | null;
+  patientDebtAmount?: number | null;
+  hospitalWriteOffAmount?: number | null;
+  lines?: ClaimShortfallLineResponse[] | null;
+  settledAt?: string | Date | null;
+  settledBy?: string | null;
+  settlementResponseLogId?: number | null;
+  canSettle?: boolean | null;
+  blockedReason?: string | null;
+}
+
+export interface ClaimWaseelResponseLogResponse {
+  id?: number | null;
+  source?: string | null;
+  waseelStatus?: string | null;
+  claimStatus?: string | null;
+  approvedAmount?: number | null;
+  responseJson?: string | null;
+  createdDate?: string | Date | null;
+  createdBy?: string | null;
 }
 
 export interface ClaimSubmissionResponse {
