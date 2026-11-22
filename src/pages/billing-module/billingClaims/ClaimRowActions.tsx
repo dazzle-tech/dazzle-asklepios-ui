@@ -5,6 +5,7 @@ import {
   FaEye,
   FaFileInvoice,
   FaPaperPlane,
+  FaPrint,
   FaRotate,
   FaScaleBalanced
 } from 'react-icons/fa6';
@@ -23,7 +24,8 @@ const ClaimRowActions: React.FC<ClaimRowActionsProps> = ({
   onShowLog,
   onSettleAccount,
   onViewZatcaInvoice,
-  onSendToZatca
+  onSendToZatca,
+  onPrintInvoice
 }) => {
   const canRefresh = row.canRefreshUpload === true && !!row.uploadId;
 
@@ -84,6 +86,18 @@ const ClaimRowActions: React.FC<ClaimRowActionsProps> = ({
           aria-label="ZATCA invoice"
         >
           <FaFileInvoice size={13} />
+        </button>
+      </Whisper>
+
+      <Whisper placement="top" trigger="hover" speaker={<Tooltip>Print invoice after settlement</Tooltip>}>
+        <button
+          type="button"
+          className="bc-action"
+          disabled={row.canViewZatcaInvoice !== true}
+          onClick={() => onPrintInvoice(row)}
+          aria-label="Print invoice"
+        >
+          <FaPrint size={13} />
         </button>
       </Whisper>
 

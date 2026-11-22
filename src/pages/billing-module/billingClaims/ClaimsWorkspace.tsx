@@ -26,12 +26,14 @@ import ClaimPreview from './ClaimPreview';
 import ClaimSettlementLogModal from './ClaimSettlementLogModal';
 import ClaimAccountSettlementModal from './ClaimAccountSettlementModal';
 import ZatcaInvoiceModal from './ZatcaInvoiceModal';
+import ZatcaInvoicePrintModal from './ZatcaInvoicePrintModal';
 import SettlementGroupsPanel from './SettlementGroupsPanel';
 import ClaimUploadSummaryModal from './ClaimUploadSummaryModal';
 import { getClaimColumns } from './claimColumns';
 import {
   canReturnClaimForResubmit,
   formatPayorOptionLabel,
+  formatPatientName,
   resolveLocalPayorId,
   toClaimTrackingFilterParams,
   type ClaimTrackingFilterParams,
@@ -66,6 +68,7 @@ const ClaimsWorkspace: React.FC = () => {
     claim: ClaimTrackingResponse;
     mode: 'view' | 'send';
   } | null>(null);
+  const [printClaim, setPrintClaim] = useState<ClaimTrackingResponse | null>(null);
   const [uploadSummary, setUploadSummary] = useState<WaseelClaimUploadResponse | null>(null);
   const [openUploadSummary, setOpenUploadSummary] = useState(false);
 
@@ -312,7 +315,8 @@ const ClaimsWorkspace: React.FC = () => {
           onShowLog: setLogClaim,
           onSettleAccount: setSettlementClaim,
           onViewZatcaInvoice: claim => setZatcaInvoice({ claim, mode: 'view' }),
-          onSendToZatca: claim => setZatcaInvoice({ claim, mode: 'send' })
+          onSendToZatca: claim => setZatcaInvoice({ claim, mode: 'send' }),
+          onPrintInvoice: setPrintClaim
         },
         encounterMap,
         patientMap,
@@ -554,6 +558,16 @@ const ClaimsWorkspace: React.FC = () => {
             setZatcaInvoice(null);
             refetch();
           }}
+        />
+      )}
+
+      {printClaim && (
+        <ZatcaInvoicePrintModal
+          claim={printClaim}
+          patientName={formatPatientName(patientMap.get(String(printClaim.patientId)))}
+          medicalRecordNumber={patientMap.get(String(printClaim.patientId))?.medicalRecordNumber}
+          encounterNumber={encounterMap.get(Number(printClaim.encounterId))?.encounterNumber}
+          onClose={() => setPrintClaim(null)}
         />
       )}
 

@@ -114,4 +114,5 @@ export type ClaimRowHandlers = {
   onSettleAccount: (row: import('@/types/model-types-new').ClaimTrackingResponse) => void;
   onViewZatcaInvoice: (row: import('@/types/model-types-new').ClaimTrackingResponse) => void;
   onSendToZatca: (row: import('@/types/model-types-new').ClaimTrackingResponse) => void;
+  onPrintInvoice: (row: import('@/types/model-types-new').ClaimTrackingResponse) => void;
 };
