@@ -5,9 +5,10 @@ import MyInput from '@/components/MyInput';
 import MyLabel from '@/components/MyLabel';
 import AdvancedSearchFilters from '@/components/AdvancedSearchFilters';
 
+import { useGetWaseelClaimStatusesQuery } from '@/services/waseel-integration/claimService';
+
 import {
   CLAIM_STATUS_OPTIONS,
-  WASEEL_STATUS_OPTIONS,
   filterOptions,
   type ExtraFilterKey,
   type Filters
@@ -38,6 +39,7 @@ const ClaimFilters: React.FC<ClaimFiltersProps> = ({
   onReset
 }) => {
   const selectedFilterConfig = filterOptions.find(item => item.value === selectedFilter);
+  const { data: waseelStatusOptions } = useGetWaseelClaimStatusesQuery();
 
   return (
     <Form fluid className="claims-filters-form" key={filtersKey}>
@@ -74,7 +76,7 @@ const ClaimFilters: React.FC<ClaimFiltersProps> = ({
         </Form.Group>
 
         <MyInput
-          fieldLabel="Status"
+          fieldLabel="HIS Claim Status"
           fieldName="status"
           fieldType="select"
           selectData={CLAIM_STATUS_OPTIONS}
@@ -88,10 +90,10 @@ const ClaimFilters: React.FC<ClaimFiltersProps> = ({
         />
 
         <MyInput
-          fieldLabel="Waseel Status"
+          fieldLabel="Insurance Status"
           fieldName="waseelStatus"
           fieldType="select"
-          selectData={WASEEL_STATUS_OPTIONS}
+          selectData={waseelStatusOptions ?? []}
           selectDataLabel="label"
           selectDataValue="value"
           searchable={false}

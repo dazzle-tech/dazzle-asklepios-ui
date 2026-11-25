@@ -35,6 +35,14 @@ export const createInitialFilters = (): Filters => ({
   preAuthRefNo: null
 });
 
+/** Encounter number and patient MRN typed in a filter bar. */
+export type PatientSearch = {
+  encounterNumber: string | null;
+  medicalRecordNumber: string | null;
+};
+
+export const EMPTY_PATIENT_SEARCH: PatientSearch = { encounterNumber: null, medicalRecordNumber: null };
+
 /** Filters chosen from the "Filter By" list. Payor, date, status, encounter and MRN are always shown. */
 export type ExtraFilterKey =
   | 'claimType'
@@ -67,18 +75,6 @@ export const SETTLEMENT_STATUS_OPTIONS = [
   { label: 'Requires action', value: 'REQUIRES_ACTION' }
 ];
 
-/** Payer decisions reported by Waseel's claim search; mirrors the backend WaseelClaimStatus enum. */
-export const WASEEL_STATUS_OPTIONS = [
-  { label: 'Pended', value: 'PENDED' },
-  { label: 'Queued', value: 'QUEUED' },
-  { label: 'Approved', value: 'APPROVED' },
-  { label: 'Partially approved', value: 'PARTIALLY_APPROVED' },
-  { label: 'Rejected', value: 'REJECTED' },
-  { label: 'Cancelled', value: 'CANCELLED' },
-  { label: 'Error', value: 'ERROR' },
-  { label: 'Unknown', value: 'UNKNOWN' }
-];
-
 export const WASEEL_CLAIM_TYPE_OPTIONS = [
   { label: 'Professional', value: 'PROFESSIONAL' },
   { label: 'Dental', value: 'DENTAL' },
@@ -109,7 +105,7 @@ export const filterOptions: FilterOption[] = [
 
 export type ClaimRowHandlers = {
   onPreview: (row: import('@/types/model-types-new').ClaimTrackingResponse) => void;
-  onRefreshUpload: (row: import('@/types/model-types-new').ClaimTrackingResponse) => void;
+  onRefreshFromWaseel: (row: import('@/types/model-types-new').ClaimTrackingResponse) => void;
   onShowLog: (row: import('@/types/model-types-new').ClaimTrackingResponse) => void;
   onSettleAccount: (row: import('@/types/model-types-new').ClaimTrackingResponse) => void;
   onViewZatcaInvoice: (row: import('@/types/model-types-new').ClaimTrackingResponse) => void;

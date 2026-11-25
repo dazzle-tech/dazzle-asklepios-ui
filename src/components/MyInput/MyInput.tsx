@@ -148,6 +148,8 @@ type MyInputProps = {
   min?: number;
   step?: number;
   allowDecimal?: boolean;
+  /** With allowDecimal: the most digits kept after the decimal point. */
+  maxDecimals?: number;
   allowNegative?: boolean;
   disabledItemValues?: boolean;
   disableByField?: string;
@@ -3004,7 +3006,8 @@ const inputControl = props.allowDecimal ? (
             normalized.slice(0, firstDotIndex + 1) +
             normalized
               .slice(firstDotIndex + 1)
-              .replace(/\./g, '');
+              .replace(/\./g, '')
+              .slice(0, props.maxDecimals ?? undefined);
         }
 
         setRecord?.({

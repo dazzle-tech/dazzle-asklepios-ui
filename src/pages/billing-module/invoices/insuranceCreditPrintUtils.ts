@@ -1,4 +1,7 @@
-import type { InvoiceLineItem } from '@/services/billing/financialDocumentAdjustmentService';
+import type {
+  InsurancePayerCompany,
+  InvoiceLineItem
+} from '@/services/billing/financialDocumentAdjustmentService';
 import type {
   BillingEligibilitySnapshot,
   EncounterInvoiceDetails,
@@ -56,21 +59,6 @@ export type InsuranceCreditPrintLine = {
   serviceId?: number | null;
   procedureId?: number | null;
   brandMedicationId?: number | null;
-};
-
-/** Static payer company block until insurance master data is wired. */
-export const STATIC_INVOICE_COMPANY = {
-  name: 'TAWUNIYA COOPERATIVE INSURANCE',
-  nameAr: 'التعاونية للتأمين',
-  address: [
-    'المركز الرئيسي',
-    'هاتف: +966-11-2525800',
-    'بريد إلكتروني: vatinvoice@tawuniya.com',
-    'طريق الثمامة التخصصي - حي الربيع - الرياض 11632',
-    'Al Thumama Road Riyadh 11632 Riyadh Saudi Arabia'
-  ].join('\n'),
-  crNumber: '1010061695',
-  vatNumber: '300002788500003'
 };
 
 export type InsuranceCreditPrintGroup = {
@@ -905,7 +893,9 @@ export const buildInsuranceCreditPrintData = ({
   insurance,
   episodeNo,
   chargeContext,
-  printData
+  printData,
+  payerCompany,
+  patientNationality
 }: {
   invoice: PatientFinancialInvoice;
   lineItems: InvoiceLineItem[] | unknown;
@@ -921,6 +911,10 @@ export const buildInsuranceCreditPrintData = ({
   chargeContext?: InvoicePrintChargeContext;
   /** Prefer reusing the same print payload as the standard invoice Print button. */
   printData?: InvoicePrintData | null;
+  /** The insurance company from its payer setup: VAT number and address lines. */
+  payerCompany?: InsurancePayerCompany | null;
+  /** From the patient's profile, otherwise from the identity document, as the server resolved it. */
+  patientNationality?: string | null;
 }): InsuranceCreditPrintData => {
   const fallbackDate = encounterDetails?.encounterDate || invoice.createdDate;
   const safeBillingItems = normalizeList<EncounterBillingItemSummary>(billingItems);
@@ -1057,7 +1051,9 @@ export const buildInsuranceCreditPrintData = ({
     sex: formatSex(patient),
     doctor: displayText(doctorName) || displayText(resolvedPrintData?.physician),
     nationality:
-      formatEnumString(String(patient?.nationality ?? '')) || displayText(patient?.nationality),
+      displayText(patientNationality) ||
+      formatEnumString(String(patient?.nationality ?? '')) ||
+      displayText(patient?.nationality),
     nationalId: displayText(nationalId) || displayText(resolvedPrintData?.nationalId),
     contact:
       encounterDetails?.patient?.mobileNumber ||
@@ -1066,8 +1062,8 @@ export const buildInsuranceCreditPrintData = ({
       patient?.phoneNumber ||
       resolvedPrintData?.mobileNumber ||
       '',
-    companyVatNo: '',
-    companyAddress: '',
+    companyVatNo: displayText(payerCompany?.vatNumber),
+    companyAddress: (payerCompany?.addressLines ?? []).join('\n'),
     invoiceNo: invoice.documentNumber || resolvedPrintData?.invoiceNumber || '',
     invoiceIssueDate: invoice.createdDate
       ? formatInvoicePrintDate(invoice.createdDate)

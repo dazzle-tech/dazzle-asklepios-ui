@@ -20,7 +20,7 @@ type ClaimRowActionsProps = ClaimRowHandlers & {
 const ClaimRowActions: React.FC<ClaimRowActionsProps> = ({
   row,
   onPreview,
-  onRefreshUpload,
+  onRefreshFromWaseel,
   onShowLog,
   onSettleAccount,
   onViewZatcaInvoice,
@@ -37,13 +37,13 @@ const ClaimRowActions: React.FC<ClaimRowActionsProps> = ({
         </button>
       </Whisper>
 
-      <Whisper placement="top" trigger="hover" speaker={<Tooltip>Refresh upload summary</Tooltip>}>
+      <Whisper placement="top" trigger="hover" speaker={<Tooltip>Refresh from Waseel</Tooltip>}>
         <button
           type="button"
           className="bc-action"
           disabled={!canRefresh}
-          onClick={() => canRefresh && onRefreshUpload(row)}
-          aria-label="Refresh upload"
+          onClick={() => canRefresh && onRefreshFromWaseel(row)}
+          aria-label="Refresh from Waseel"
         >
           <FaRotate size={13} />
         </button>
@@ -77,41 +77,45 @@ const ClaimRowActions: React.FC<ClaimRowActionsProps> = ({
         </button>
       </Whisper>
 
-      <Whisper placement="top" trigger="hover" speaker={<Tooltip>ZATCA invoice</Tooltip>}>
-        <button
-          type="button"
-          className="bc-action"
-          disabled={row.canViewZatcaInvoice !== true}
-          onClick={() => onViewZatcaInvoice(row)}
-          aria-label="ZATCA invoice"
-        >
-          <FaFileInvoice size={13} />
-        </button>
-      </Whisper>
+      {row.zatcaLicensed === true && (
+        <>
+          <Whisper placement="top" trigger="hover" speaker={<Tooltip>ZATCA invoice</Tooltip>}>
+            <button
+              type="button"
+              className="bc-action"
+              disabled={row.canViewZatcaInvoice !== true}
+              onClick={() => onViewZatcaInvoice(row)}
+              aria-label="ZATCA invoice"
+            >
+              <FaFileInvoice size={13} />
+            </button>
+          </Whisper>
 
-      <Whisper placement="top" trigger="hover" speaker={<Tooltip>Print invoice after settlement</Tooltip>}>
-        <button
-          type="button"
-          className="bc-action"
-          disabled={row.canViewZatcaInvoice !== true}
-          onClick={() => onPrintInvoice(row)}
-          aria-label="Print invoice"
-        >
-          <FaPrint size={13} />
-        </button>
-      </Whisper>
+          <Whisper placement="top" trigger="hover" speaker={<Tooltip>Print invoice after settlement</Tooltip>}>
+            <button
+              type="button"
+              className="bc-action"
+              disabled={row.canViewZatcaInvoice !== true}
+              onClick={() => onPrintInvoice(row)}
+              aria-label="Print invoice"
+            >
+              <FaPrint size={13} />
+            </button>
+          </Whisper>
 
-      <Whisper placement="top" trigger="hover" speaker={<Tooltip>Send to ZATCA</Tooltip>}>
-        <button
-          type="button"
-          className="bc-action"
-          disabled={row.canSendToZatca !== true}
-          onClick={() => onSendToZatca(row)}
-          aria-label="Send to ZATCA"
-        >
-          <FaPaperPlane size={13} />
-        </button>
-      </Whisper>
+          <Whisper placement="top" trigger="hover" speaker={<Tooltip>Send to ZATCA</Tooltip>}>
+            <button
+              type="button"
+              className="bc-action"
+              disabled={row.canSendToZatca !== true}
+              onClick={() => onSendToZatca(row)}
+              aria-label="Send to ZATCA"
+            >
+              <FaPaperPlane size={13} />
+            </button>
+          </Whisper>
+        </>
+      )}
     </div>
   );
 };

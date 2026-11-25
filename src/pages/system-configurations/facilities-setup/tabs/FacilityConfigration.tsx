@@ -27,6 +27,13 @@ const ConfigurationTab: React.FC<ConfigurationTabProps> = ({
           record={facility}
           setRecord={setFacility}
         />
+        <MyInput
+          fieldName="zatcaLicensed"
+          fieldLabel="ZATCA License (e-invoicing of insurance claims)"
+          fieldType="checkbox"
+          record={facility}
+          setRecord={setFacility}
+        />
       </Form>
 
       <div

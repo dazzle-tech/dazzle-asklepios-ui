@@ -107,9 +107,9 @@ const ClaimExportButton: React.FC<ClaimExportButtonProps> = ({ filters }) => {
           'Sub Type': formatEnumString(claim.claimSubType) || '-',
           Items: getClaimItems(claim).length,
           'Claim Share': claim.totalNet ?? '-',
-          'Approved from Insurance': claim.approvedAmount ?? '-',
-          Status: formatEnumString(claim.status) || '-',
-          'Waseel Status': formatEnumString(claim.waseelStatus) || '-',
+          'Claim Approved From Insurance': claim.approvedAmount ?? '-',
+          'HIS Claim Status': formatEnumString(claim.status) || '-',
+          'Insurance Status': claim.waseelStatusLabel || formatEnumString(claim.waseelStatus) || '-',
           Reason: claim.statusDescription || '-',
           Submitted: claim.submittedAt ? formatDateWithoutSeconds(claim.submittedAt) : '-'
         };

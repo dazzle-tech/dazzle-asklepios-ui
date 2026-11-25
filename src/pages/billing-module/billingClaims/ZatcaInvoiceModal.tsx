@@ -13,7 +13,7 @@ import { formatDateWithoutSeconds } from '@/utils';
 import { notify } from '@/utils/uiReducerActions';
 
 import StatusDot from './StatusDot';
-import { formatMoney, getZatcaStatusColor } from './utils';
+import { formatLineTax, formatMoney, formatVatCategory, getZatcaStatusColor } from './utils';
 
 type ZatcaInvoiceModalProps = {
   claim: ClaimTrackingResponse;
@@ -88,8 +88,15 @@ const ZatcaInvoiceModal: React.FC<ZatcaInvoiceModalProps> = ({ claim, mode, onCl
       {
         key: 'taxCategory',
         title: 'VAT category',
-        width: 100,
-        render: (row: ZatcaInvoiceLine) => row.taxCategory ?? '-'
+        width: 150,
+        render: (row: ZatcaInvoiceLine) => formatVatCategory(row.taxCategory, summary?.vatCategories)
+      },
+      {
+        key: 'taxSetup',
+        title: 'Tax setup applied',
+        width: 170,
+        render: (_row: ZatcaInvoiceLine, index?: number) =>
+          formatLineTax(index == null ? null : data?.lineTaxes?.[index])
       },
       {
         key: 'taxPercentage',
@@ -99,7 +106,7 @@ const ZatcaInvoiceModal: React.FC<ZatcaInvoiceModalProps> = ({ claim, mode, onCl
       },
       { key: 'taxTotal', title: 'VAT', width: 90, render: (row: ZatcaInvoiceLine) => formatMoney(row.taxTotal) }
     ],
-    []
+    [summary?.vatCategories, data?.lineTaxes]
   );
 
   return (
@@ -134,13 +141,13 @@ const ZatcaInvoiceModal: React.FC<ZatcaInvoiceModalProps> = ({ claim, mode, onCl
                   <strong>{summary.invoiceDate ? formatDateWithoutSeconds(summary.invoiceDate) : '-'}</strong>
                 </div>
                 <div className="bc-modal-item">
-                  <span>Customer (insurance)</span>
+                  <span>Insurance company</span>
                   <strong>{summary.customerName || '-'}</strong>
                 </div>
                 <div
                   className={`bc-modal-item ${summary.customerVatNumber ? '' : 'bc-modal-item--debt'}`}
                 >
-                  <span>Customer VAT no.</span>
+                  <span>Insurance VAT no.</span>
                   <strong>{summary.customerVatNumber || 'Missing'}</strong>
                 </div>
                 <div className="bc-modal-item">

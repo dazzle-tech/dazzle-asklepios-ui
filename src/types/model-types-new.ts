@@ -135,6 +135,8 @@ export interface Facility {
   defaultLabDepartmentName?: string | null;
   defaultRadDepartmentName?: string | null;
   approvingDiagnosticTestSettlePayment?: boolean;
+  /** The facility invoices its settled insurance claims to ZATCA. */
+  zatcaLicensed?: boolean;
   countryId?: number | null;
   countryName?: string | null;
   districtId?: number | null;
@@ -161,6 +163,8 @@ export interface CreateFacility {
   defaultLabDepartmentId?: number | null;
   defaultRadDepartmentId?: number | null;
   approvingDiagnosticTestSettlePayment?: boolean;
+  /** The facility invoices its settled insurance claims to ZATCA. */
+  zatcaLicensed?: boolean;
   countryId?: number | null;
   districtId?: number | null;
   streetAddress?: string | null;
@@ -8308,6 +8312,8 @@ export interface ClaimTrackingResponse {
   totalNet?: number | null;
   approvedAmount?: number | null;
   waseelStatus?: string | null;
+  /** The Waseel status as Waseel writes it. */
+  waseelStatusLabel?: string | null;
   status?: ClaimStatus | string | null;
   outcome?: string | null;
   message?: string | null;
@@ -8323,6 +8329,8 @@ export interface ClaimTrackingResponse {
   accountStatus?: ClaimAccountStatus | null;
   accountStatusLabel?: string | null;
   canOpenSettlement?: boolean | null;
+  /** The claim's facility holds a ZATCA license; the ZATCA actions are shown only then. */
+  zatcaLicensed?: boolean | null;
   canViewZatcaInvoice?: boolean | null;
   canSendToZatca?: boolean | null;
   settledAt?: string | Date | null;
@@ -8339,6 +8347,7 @@ export type ClaimShortfallResponsibility = 'PATIENT' | 'HOSPITAL';
 
 export type ClaimAccountStatus =
   | 'NEEDS_SETTLEMENT'
+  | 'PARTIALLY_SETTLED'
   | 'READY_FOR_ZATCA'
   | 'SENT_TO_ZATCA'
   | 'ZATCA_ACCEPTED'
@@ -8403,6 +8412,16 @@ export interface ZatcaInvoiceSummary {
   totalWithVat?: number | null;
   paymentTerms?: string | null;
   vatExemptionReason?: string | null;
+  /** VAT categories of the invoice lines: the code sent to ZATCA and the name to show. */
+  vatCategories?: { code: string; label: string }[] | null;
+}
+
+/** The tax setup that priced one invoice line of the visit; empty names when none applied. */
+export interface ZatcaInvoiceLineTax {
+  itemCode?: string | null;
+  taxId?: number | null;
+  taxCode?: string | null;
+  taxName?: string | null;
 }
 
 export interface ZatcaClaimInvoiceResponse {
@@ -8411,6 +8430,14 @@ export interface ZatcaClaimInvoiceResponse {
   latestSubmission?: ZatcaSubmissionResponse | null;
   canSend?: boolean | null;
   blockedReason?: string | null;
+  /** In the order of invoice.invoiceLine. */
+  lineTaxes?: ZatcaInvoiceLineTax[] | null;
+}
+
+/** A Waseel status for filters: the value to send and Waseel's text to show. */
+export interface WaseelClaimStatusOption {
+  value: string;
+  label: string;
 }
 
 export interface ClaimShortfallLineResponse {
@@ -8419,6 +8446,7 @@ export interface ClaimShortfallLineResponse {
   itemCode?: string | null;
   itemDescription?: string | null;
   waseelStatus?: string | null;
+  waseelStatusLabel?: string | null;
   claimedAmount?: number | null;
   approvedAmount?: number | null;
   shortfallAmount?: number | null;
@@ -8426,10 +8454,62 @@ export interface ClaimShortfallLineResponse {
   /** The user must choose who carries the shortfall. */
   choiceRequired?: boolean | null;
   responsibility?: ClaimShortfallResponsibility | null;
+  /** Open and can be settled now. */
+  settleable?: boolean | null;
+  /** Why the open item cannot be settled now. */
+  blockedReason?: string | null;
+  settledAt?: string | Date | null;
+  settledBy?: string | null;
 }
 
+/** The clinic and doctor of the claimed visit. */
+export interface ClaimEncounterCareResponse {
+  clinicName?: string | null;
+  doctorName?: string | null;
+}
+
+/** Why one claim item settles the way it does; every amount and step comes from the server. */
+export interface ClaimItemDecisionDetailResponse {
+  claimItemId?: number | null;
+  sequence?: number | null;
+  itemCode?: string | null;
+  itemDescription?: string | null;
+  waseelStatus?: string | null;
+  waseelStatusLabel?: string | null;
+  invoiceLine?: {
+    insuranceShare?: number | null;
+    shareBeforeVat?: number | null;
+    vat?: number | null;
+    vatRate?: number | null;
+  } | null;
+  /** Waseel's adjudication of the item; amounts without VAT except tax. */
+  payerDecision?: {
+    submitted?: number | null;
+    eligible?: number | null;
+    benefit?: number | null;
+    tax?: number | null;
+    copay?: number | null;
+    deductible?: number | null;
+    discount?: number | null;
+    rejected?: number | null;
+    patientShare?: number | null;
+    approvedQuantity?: number | null;
+    reasons?: { code?: string | null; description?: string | null }[] | null;
+  } | null;
+  claimedAmount?: number | null;
+  approvedVat?: number | null;
+  approvedAmount?: number | null;
+  shortfallAmount?: number | null;
+  explanation?: string[] | null;
+  responseLogId?: number | null;
+  responseSource?: string | null;
+  responseDate?: string | Date | null;
+  waseelItemJson?: string | null;
+}
+
+/** The items to settle now; responsibility is required for an item with a difference. */
 export interface ClaimAccountSettlementRequest {
-  choices: { claimItemId: number; responsibility: ClaimShortfallResponsibility }[];
+  items: { claimItemId: number; responsibility?: ClaimShortfallResponsibility | null }[];
 }
 
 export interface ClaimAccountSettlementResponse {
@@ -8454,6 +8534,7 @@ export interface ClaimWaseelResponseLogResponse {
   id?: number | null;
   source?: string | null;
   waseelStatus?: string | null;
+  waseelStatusLabel?: string | null;
   claimStatus?: string | null;
   approvedAmount?: number | null;
   responseJson?: string | null;

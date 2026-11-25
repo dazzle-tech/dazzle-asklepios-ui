@@ -83,6 +83,8 @@ export type EligibleSettlementInvoiceQuery = {
   encounterDateTo?: string | null;
   claimType?: string | null;
   claimSubType?: string | null;
+  medicalRecordNumber?: string | null;
+  encounterNumber?: string | null;
   page: number;
   size: number;
 };
@@ -246,6 +248,8 @@ export const claimSettlementApi = createApi({
           encounterDateTo: params.encounterDateTo,
           claimType: params.claimType,
           claimSubType: params.claimSubType,
+          medicalRecordNumber: params.medicalRecordNumber,
+          encounterNumber: params.encounterNumber,
           page: params.page,
           size: params.size,
           sort: 'id,desc'

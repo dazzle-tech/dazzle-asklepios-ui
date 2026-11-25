@@ -6,7 +6,6 @@ import { useAppSelector } from '@/hooks';
 import {
   useGetClaimTrackingQuery,
   useRefreshClaimStatusMutation,
-  useRefreshClaimUploadSummaryMutation,
   useReturnClaimsForResubmitMutation,
   useSyncClaimTrackingMutation,
   type ClaimTrackingQuery
@@ -16,7 +15,7 @@ import { useLazyGetUserByLoginQuery } from '@/services/userService';
 import { useGetBulkPatientBasicInfoMutation } from '@/services/patient/patientService';
 import { useGetAllActivePayorsQuery } from '@/services/setup/payer/PayorService';
 import { useGetAllNphiesPayersQuery } from '@/services/setup/payer/NphiesPayerSetupService';
-import type { ClaimTrackingResponse, WaseelClaimUploadResponse } from '@/types/model-types-new';
+import type { ClaimTrackingResponse } from '@/types/model-types-new';
 import { useAppDispatch } from '@/hooks';
 import { notify, showSystemLoader, hideSystemLoader } from '@/utils/uiReducerActions';
 
@@ -28,7 +27,6 @@ import ClaimAccountSettlementModal from './ClaimAccountSettlementModal';
 import ZatcaInvoiceModal from './ZatcaInvoiceModal';
 import ZatcaInvoicePrintModal from './ZatcaInvoicePrintModal';
 import SettlementGroupsPanel from './SettlementGroupsPanel';
-import ClaimUploadSummaryModal from './ClaimUploadSummaryModal';
 import { getClaimColumns } from './claimColumns';
 import {
   canReturnClaimForResubmit,
@@ -69,8 +67,6 @@ const ClaimsWorkspace: React.FC = () => {
     mode: 'view' | 'send';
   } | null>(null);
   const [printClaim, setPrintClaim] = useState<ClaimTrackingResponse | null>(null);
-  const [uploadSummary, setUploadSummary] = useState<WaseelClaimUploadResponse | null>(null);
-  const [openUploadSummary, setOpenUploadSummary] = useState(false);
 
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
@@ -126,7 +122,6 @@ const ClaimsWorkspace: React.FC = () => {
 
   const [returnClaimsForResubmit, { isLoading: returningClaims }] =
     useReturnClaimsForResubmitMutation();
-  const [refreshUploadSummary] = useRefreshClaimUploadSummaryMutation();
   const [refreshClaimStatus] = useRefreshClaimStatusMutation();
   const [syncClaimTracking] = useSyncClaimTrackingMutation();
 
@@ -212,26 +207,34 @@ const ClaimsWorkspace: React.FC = () => {
     setSelectedRow(null);
   }, []);
 
-  const handleRefreshUpload = useCallback(
+  /**
+   * Refreshes one claim from Waseel (upload result and insurance decision). When Waseel did not accept the
+   * claim, its preview opens on the errors Waseel returned; otherwise a short message gives the new statuses.
+   */
+  const handleRefreshFromWaseel = useCallback(
     async (row: ClaimTrackingResponse) => {
-      if (!row.uploadId) {
-        dispatch(notify({ msg: 'Upload ID is not available yet', sev: 'warning' }));
-        return;
-      }
+      if (row.id == null) return;
       try {
         dispatch(showSystemLoader());
-        const summary = await refreshUploadSummary(row.uploadId).unwrap();
-        setUploadSummary(summary);
-        setOpenUploadSummary(true);
-        if (row.id) {
-          const refreshed = await refreshClaimStatus(row.id).unwrap();
-          setSelectedRow(refreshed);
-        }
+        const refreshed = await refreshClaimStatus(row.id).unwrap();
         refetch();
+        if (refreshed.validationErrors?.length) {
+          setSelectedRow(refreshed);
+          setOpenPreview(true);
+          return;
+        }
+        dispatch(
+          notify({
+            msg: `Updated from Waseel · HIS claim status: ${refreshed.status ?? '-'} · Insurance status: ${
+              refreshed.waseelStatusLabel ?? '-'
+            }`,
+            sev: 'success'
+          })
+        );
       } catch (error: any) {
         dispatch(
           notify({
-            msg: error?.data?.detail || error?.data?.message || 'Failed to refresh upload summary',
+            msg: error?.data?.detail || error?.data?.message || 'Failed to refresh the claim from Waseel',
             sev: 'error'
           })
         );
@@ -239,7 +242,7 @@ const ClaimsWorkspace: React.FC = () => {
         dispatch(hideSystemLoader());
       }
     },
-    [dispatch, refetch, refreshClaimStatus, refreshUploadSummary]
+    [dispatch, refetch, refreshClaimStatus]
   );
 
   const pageReturnableIds = useMemo(
@@ -311,7 +314,7 @@ const ClaimsWorkspace: React.FC = () => {
       getClaimColumns({
         handlers: {
           onPreview: handlePreview,
-          onRefreshUpload: handleRefreshUpload,
+          onRefreshFromWaseel: handleRefreshFromWaseel,
           onShowLog: setLogClaim,
           onSettleAccount: setSettlementClaim,
           onViewZatcaInvoice: claim => setZatcaInvoice({ claim, mode: 'view' }),
@@ -320,6 +323,7 @@ const ClaimsWorkspace: React.FC = () => {
         },
         encounterMap,
         patientMap,
+        zatcaActions: claimRows.some(row => row.zatcaLicensed === true),
         canSelect: canReturnClaims,
         selectedIds: selectedClaimIds,
         pageReturnableIds,
@@ -330,9 +334,10 @@ const ClaimsWorkspace: React.FC = () => {
       canReturnClaims,
       encounterMap,
       handlePreview,
-      handleRefreshUpload,
+      handleRefreshFromWaseel,
       pageReturnableIds,
       patientMap,
+      claimRows,
       selectedClaimIds,
       toggleClaim,
       togglePageClaims
@@ -570,15 +575,6 @@ const ClaimsWorkspace: React.FC = () => {
           onClose={() => setPrintClaim(null)}
         />
       )}
-
-      <ClaimUploadSummaryModal
-        open={openUploadSummary}
-        summary={uploadSummary}
-        onClose={() => {
-          setOpenUploadSummary(false);
-          setUploadSummary(null);
-        }}
-      />
     </>
   );
 };

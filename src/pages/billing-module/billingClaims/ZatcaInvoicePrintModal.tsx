@@ -12,7 +12,7 @@ import { useGetClaimZatcaInvoiceQuery } from '@/services/waseel-integration/clai
 import type { ClaimTrackingResponse, ZatcaClaimInvoiceResponse } from '@/types/model-types-new';
 import { formatDateWithoutSeconds } from '@/utils';
 
-import { formatMoney } from './utils';
+import { formatMoney, formatVatCategory } from './utils';
 
 import '@/pages/billing-module/invoices/styles.less';
 
@@ -132,7 +132,7 @@ const ZatcaInvoiceDocument: React.FC<ZatcaInvoiceDocumentProps> = ({
       </div>
 
       <div className="invoice-print__section">
-        <div className="invoice-print__section-title">Customer (insurance)</div>
+        <div className="invoice-print__section-title">Insurance company</div>
         <div className="invoice-print__grid">
           <div>
             <strong>{summary?.customerName || '-'}</strong>
@@ -178,7 +178,7 @@ const ZatcaInvoiceDocument: React.FC<ZatcaInvoiceDocumentProps> = ({
                   <td>{line.quantity ?? '-'}</td>
                   <td>{formatMoney(line.price)}</td>
                   <td>{formatMoney(line.lineTotal)}</td>
-                  <td>{line.taxCategory ?? '-'}</td>
+                  <td>{formatVatCategory(line.taxCategory, summary?.vatCategories)}</td>
                   <td>{line.taxPercentage != null ? `${line.taxPercentage}%` : '-'}</td>
                   <td>{formatMoney(line.taxTotal)}</td>
                 </tr>

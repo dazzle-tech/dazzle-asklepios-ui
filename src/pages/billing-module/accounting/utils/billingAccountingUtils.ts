@@ -671,6 +671,9 @@ export const formatMoney = (
   })} ${currency}`;
 };
 
+/** Digits allowed after the decimal point in money inputs (the server keeps amounts at scale 4). */
+export const MONEY_INPUT_DECIMALS = 4;
+
 export const roundMoney = (value: number | null | undefined): number =>
   Number(Number(value || 0).toFixed(2));
 

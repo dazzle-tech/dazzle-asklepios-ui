@@ -23,6 +23,8 @@ type GetClaimColumnsParams = {
   handlers: ClaimRowHandlers;
   encounterMap: Map<number, any>;
   patientMap: Map<string, any>;
+  /** Some claim on the page is in a facility licensed for ZATCA, so its ZATCA actions take room. */
+  zatcaActions?: boolean;
   canSelect?: boolean;
   selectedIds?: number[];
   pageReturnableIds?: number[];
@@ -37,6 +39,7 @@ export const getClaimColumns = ({
   handlers,
   encounterMap,
   patientMap,
+  zatcaActions = false,
   canSelect = false,
   selectedIds = [],
   pageReturnableIds = [],
@@ -196,7 +199,7 @@ export const getClaimColumns = ({
   },
   {
     key: 'approvedAmount',
-    title: <Translate>Approved from Insurance</Translate>,
+    title: <Translate>Claim Approved From Insurance</Translate>,
     flexGrow: 2,
     render: (row: ClaimTrackingResponse) => (
       <span className="bc-cell-money">{formatMoney(row.approvedAmount)}</span>
@@ -204,7 +207,7 @@ export const getClaimColumns = ({
   },
   {
     key: 'status',
-    title: <Translate>Status</Translate>,
+    title: <Translate>HIS Claim Status</Translate>,
     flexGrow: 2,
     render: (row: ClaimTrackingResponse) => (
       <MyBadgeStatus
@@ -215,11 +218,14 @@ export const getClaimColumns = ({
   },
   {
     key: 'waseelStatus',
-    title: <Translate>Waseel Status</Translate>,
+    title: <Translate>Insurance Status</Translate>,
     flexGrow: 2,
     render: (row: ClaimTrackingResponse) =>
       row.waseelStatus ? (
-        <MyBadgeStatus contant={row.waseelStatus} color={getWaseelStatusColor(row.waseelStatus)} />
+        <MyBadgeStatus
+          contant={row.waseelStatusLabel ?? row.waseelStatus}
+          color={getWaseelStatusColor(row.waseelStatus)}
+        />
       ) : (
         '-'
       )
@@ -267,7 +273,7 @@ export const getClaimColumns = ({
   {
     key: 'actions',
     title: <Translate>Actions</Translate>,
-    width: 270,
+    width: zatcaActions ? 270 : 160,
     render: (row: ClaimTrackingResponse) => (
       <ClaimRowActions row={row} {...handlers} />
     )

@@ -11,7 +11,6 @@ import { useGetSystemConfigDetailsQuery } from '@/services/systemConfigService';
 import { classifyCreditInvoiceGroup } from './creditInvoiceGroups';
 import { buildFacilityAddressAr } from './invoicePrintUtils';
 import {
-  STATIC_INVOICE_COMPANY,
   sumInsuranceCreditLines,
   type InsuranceCreditPrintData,
   type InsuranceCreditPrintLine
@@ -386,10 +385,10 @@ const CreditDocument: React.FC<{
               {data.contact}
             </Field>
             <Field label="Company VAT No" secondary={secondary('Company VAT No')}>
-              {STATIC_INVOICE_COMPANY.vatNumber}
+              {data.companyVatNo}
             </Field>
             <Field label="Company Address" secondary={secondary('Company Address')}>
-              {STATIC_INVOICE_COMPANY.address}
+              {data.companyAddress}
             </Field>
           </div>
           <div>

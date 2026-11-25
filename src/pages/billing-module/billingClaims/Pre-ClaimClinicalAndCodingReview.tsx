@@ -25,18 +25,22 @@ import type {
 
 import { formatDateWithoutSeconds, formatEnumString } from '@/utils';
 
+import PatientSearchFields from './PatientSearchFields';
 import {
+  EMPTY_PATIENT_SEARCH,
   WASEEL_CLAIM_TYPE_OPTIONS,
   isProfessionalClaimType,
-  subTypeOptionsForClaimType
+  subTypeOptionsForClaimType,
+  type PatientSearch
 } from './types';
+import { toPatientSearchParams } from './utils';
 import EditEncounterDetailsModal from './EditEncounterDetailsModal';
 import { TbCopy } from "react-icons/tb";
 
 const PreClaimClinicalAndCodingReview: React.FC = () => {
   const [payerNphiesId, setPayerNphiesId] = useState<string | null>(null);
   const [claimType, setClaimType] = useState<string | null>('PROFESSIONAL');
-  const [claimSubType, setClaimSubType] = useState<string | null>('OUTPATIENT');
+  const [claimSubType, setClaimSubType] = useState<string | null>(null);
 
   const [dateRange, setDateRange] = useState<[Date, Date] | null>(
     currentMonthToTodayRange()
@@ -44,6 +48,9 @@ const PreClaimClinicalAndCodingReview: React.FC = () => {
 
   const [encounterDateRange, setEncounterDateRange] =
     useState<[Date, Date] | null>(null);
+
+  const [patientSearch, setPatientSearch] = useState<PatientSearch>(EMPTY_PATIENT_SEARCH);
+  const [appliedPatientSearch, setAppliedPatientSearch] = useState<PatientSearch>(EMPTY_PATIENT_SEARCH);
 
   const [appliedPayorId, setAppliedPayorId] = useState<number | null>(null);
   const [appliedPayerNphiesId, setAppliedPayerNphiesId] = useState<string | null>(null);
@@ -89,14 +96,14 @@ const PreClaimClinicalAndCodingReview: React.FC = () => {
       claimSubType: appliedClaimSubType,
       encounterDateFrom: appliedEncounterDateFrom,
       encounterDateTo: appliedEncounterDateTo,
+      ...appliedPatientSearch,
       page,
       size: rowsPerPage
     },
     {
       skip:
         (appliedPayorId == null && !appliedPayerNphiesId) ||
-        !appliedClaimType ||
-        !appliedClaimSubType
+        !appliedClaimType
     }
   );
 
@@ -176,7 +183,7 @@ const PreClaimClinicalAndCodingReview: React.FC = () => {
   const handleSearch = () => {
     const selectedNphiesId = payerNphiesId?.trim() || null;
 
-    if (!selectedNphiesId || !claimType || !claimSubType) {
+    if (!selectedNphiesId || !claimType) {
       return;
     }
 
@@ -193,6 +200,7 @@ const PreClaimClinicalAndCodingReview: React.FC = () => {
 
     setAppliedEncounterDateFrom(toIsoDateString(encounterDateRange?.[0]));
     setAppliedEncounterDateTo(toIsoDateString(encounterDateRange?.[1]));
+    setAppliedPatientSearch(toPatientSearchParams(patientSearch));
 
     setPage(0);
   };
@@ -434,8 +442,9 @@ const PreClaimClinicalAndCodingReview: React.FC = () => {
                     setRecord={(value: { claimSubType: string | null }) =>
                       setClaimSubType(value.claimSubType)
                     }
+                    placeholder="All"
                     searchable={false}
-                    cleanable={false}
+                    cleanable
                     disabled={!isProfessionalClaimType(claimType)}
                   />
                 </div>
@@ -469,6 +478,8 @@ const PreClaimClinicalAndCodingReview: React.FC = () => {
                     container={() => document.body}
                   />
                 </div>
+
+                <PatientSearchFields value={patientSearch} onChange={setPatientSearch} />
 
                 <MyButton appearance="primary" onClick={handleSearch}>
                   Search

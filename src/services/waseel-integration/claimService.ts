@@ -4,11 +4,14 @@ import { parseLinkHeader } from '@/utils/paginationHelper';
 import type {
   ClaimAccountSettlementRequest,
   ClaimAccountSettlementResponse,
+  ClaimEncounterCareResponse,
+  ClaimItemDecisionDetailResponse,
   ClaimWaseelResponseLogResponse,
   ClaimBatchSubmitResponse,
   ClaimSubmissionResponse,
   ClaimTrackingResponse,
   PendingClaimInvoiceResponse,
+  WaseelClaimStatusOption,
   WaseelClaimUploadResponse,
   ZatcaClaimInvoiceResponse,
   ZatcaSubmissionResponse
@@ -204,6 +207,22 @@ export const claimApi = createApi({
       }
     }),
 
+    /** Waseel statuses for the registry filter, as Waseel writes them. */
+    getWaseelClaimStatuses: builder.query<WaseelClaimStatusOption[], void>({
+      query: () => ({
+        url: '/api/patient/internal/waseel/claims/waseel-statuses',
+        method: 'GET'
+      })
+    }),
+
+    /** The clinic and doctor of the claimed visit. */
+    getClaimEncounterCare: builder.query<ClaimEncounterCareResponse, number>({
+      query: id => ({
+        url: `/api/patient/internal/waseel/claims/tracking/${id}/encounter-care`,
+        method: 'GET'
+      })
+    }),
+
     /** Waseel responses that changed the claim's decision, newest first. */
     getClaimWaseelResponses: builder.query<ClaimWaseelResponseLogResponse[], number>({
       query: id => ({
@@ -219,6 +238,18 @@ export const claimApi = createApi({
         method: 'GET'
       }),
       providesTags: (_res, _err, id) => [{ type: 'ClaimAccountSettlement', id }]
+    }),
+
+    /** How one claim item settles: invoice line, payer adjudication, the steps between them, Waseel's item JSON. */
+    getClaimItemDecisionDetail: builder.query<
+      ClaimItemDecisionDetailResponse,
+      { claimId: number; claimItemId: number }
+    >({
+      query: ({ claimId, claimItemId }) => ({
+        url: `/api/patient/internal/waseel/claims/tracking/${claimId}/account-settlement/items/${claimItemId}`,
+        method: 'GET'
+      }),
+      providesTags: (_res, _err, { claimId }) => [{ type: 'ClaimAccountSettlement', id: claimId }]
     }),
 
     /** Takes the approved amount off the insurance balance and moves the unapproved part to the patient. */
@@ -365,7 +396,10 @@ export const {
   useRefreshClaimUploadSummaryMutation,
   useRefreshClaimStatusMutation,
   useGetClaimWaseelResponsesQuery,
+  useGetClaimEncounterCareQuery,
+  useGetWaseelClaimStatusesQuery,
   useGetClaimAccountSettlementQuery,
+  useGetClaimItemDecisionDetailQuery,
   useSettleClaimAccountMutation,
   useGetClaimZatcaInvoiceQuery,
   useSendClaimZatcaInvoiceMutation,

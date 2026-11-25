@@ -14,12 +14,15 @@ import type { PendingClaimInvoiceResponse } from '@/types/model-types-new';
 import { useAppDispatch } from '@/hooks';
 import { notify, showSystemLoader, hideSystemLoader } from '@/utils/uiReducerActions';
 import { formatDateWithoutSeconds, formatEnumString } from '@/utils';
+import PatientSearchFields from './PatientSearchFields';
 import {
+  EMPTY_PATIENT_SEARCH,
   WASEEL_CLAIM_TYPE_OPTIONS,
   isProfessionalClaimType,
-  subTypeOptionsForClaimType
+  subTypeOptionsForClaimType,
+  type PatientSearch
 } from './types';
-import { toIsoDateString } from './utils';
+import { toIsoDateString, toPatientSearchParams } from './utils';
 import Translate from '@/components/Translate';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
@@ -45,6 +48,8 @@ const ClaimBatchPanel: React.FC<ClaimBatchPanelProps> = ({ onSubmitted }) => {
   const [claimSubType, setClaimSubType] = useState<string | null>(null);
   const [dateRange, setDateRange] = useState<[Date, Date] | null>(currentMonthToTodayRange);
   const [encounterDateRange, setEncounterDateRange] = useState<[Date, Date] | null>(null);
+  const [patientSearch, setPatientSearch] = useState<PatientSearch>(EMPTY_PATIENT_SEARCH);
+  const [appliedPatientSearch, setAppliedPatientSearch] = useState<PatientSearch>(EMPTY_PATIENT_SEARCH);
   const [appliedPayorId, setAppliedPayorId] = useState<number | null>(null);
   const [appliedPayerNphiesId, setAppliedPayerNphiesId] = useState<string | null>(null);
   const [appliedClaimType, setAppliedClaimType] = useState<string | null>(null);
@@ -70,6 +75,7 @@ const ClaimBatchPanel: React.FC<ClaimBatchPanelProps> = ({ onSubmitted }) => {
       claimSubType: appliedClaimSubType,
       encounterDateFrom: appliedEncounterDateFrom,
       encounterDateTo: appliedEncounterDateTo,
+      ...appliedPatientSearch,
       page,
       size: rowsPerPage
     },
@@ -170,6 +176,7 @@ const ClaimBatchPanel: React.FC<ClaimBatchPanelProps> = ({ onSubmitted }) => {
     setAppliedToDate(toExclusiveEndIso(dateRange?.[1]));
     setAppliedEncounterDateFrom(toIsoDateString(encounterDateRange?.[0]));
     setAppliedEncounterDateTo(toIsoDateString(encounterDateRange?.[1]));
+    setAppliedPatientSearch(toPatientSearchParams(patientSearch));
     setSelectedInvoiceIds([]);
     setPage(0);
   };
@@ -548,6 +555,8 @@ const ClaimBatchPanel: React.FC<ClaimBatchPanelProps> = ({ onSubmitted }) => {
               container={() => document.body}
             />
           </div>
+
+          <PatientSearchFields value={patientSearch} onChange={setPatientSearch} />
 
           <MyButton
             appearance="primary"

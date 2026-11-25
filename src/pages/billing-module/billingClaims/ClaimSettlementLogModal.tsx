@@ -1,4 +1,6 @@
 import React, { useMemo, useState } from 'react';
+import { Tooltip, Whisper } from 'rsuite';
+import { FaCode } from 'react-icons/fa6';
 
 import MyModal from '@/components/MyModal/MyModal';
 import MyTable, { type ColumnConfig } from '@/components/MyTable/MyTable';
@@ -12,7 +14,7 @@ import type {
   ClaimTrackingResponse,
   ClaimWaseelResponseLogResponse
 } from '@/types/model-types-new';
-import { formatDateWithoutSeconds, formatEnumString } from '@/utils';
+import { formatDateWithoutSeconds } from '@/utils';
 
 import { ClaimSettlementLogTable } from './ClaimSettlementHistory';
 import StatusDot from './StatusDot';
@@ -33,46 +35,40 @@ const EncounterClaimAttemptsTable: React.FC<{ encounterId?: number | null }> = (
     () => [
       {
         key: 'submittedAt',
-        title: 'Submitted',
+        title: 'Sent to Waseel',
         width: 160,
         render: (row: ClaimSubmissionResponse) =>
           row.submittedAt ? formatDateWithoutSeconds(row.submittedAt) : '-'
       },
       {
-        key: 'id',
-        title: 'Claim',
-        width: 90,
-        render: (row: ClaimSubmissionResponse) => (row.id != null ? `#${row.id}` : '-')
-      },
-      {
         key: 'claimReference',
-        title: 'Claim reference',
+        title: 'Claim Reference',
         width: 200,
         render: (row: ClaimSubmissionResponse) => row.claimReference || row.provClaimNo || '-'
       },
       {
         key: 'uploadId',
-        title: 'Upload ID',
-        width: 100,
+        title: 'Waseel Upload ID',
+        width: 130,
         render: (row: ClaimSubmissionResponse) => row.uploadId ?? '-'
       },
       {
         key: 'status',
-        title: 'Status',
-        width: 120,
+        title: 'HIS Claim Status',
+        width: 140,
         render: (row: ClaimSubmissionResponse) => (
           <StatusDot status={row.status} color={getStatusColor(row.status)} />
         )
       },
       {
         key: 'totalNet',
-        title: 'Total net',
+        title: 'Claim Amount',
         width: 110,
         render: (row: ClaimSubmissionResponse) => formatMoney(row.totalNet)
       },
       {
         key: 'message',
-        title: 'Reason',
+        title: 'Waseel Message',
         width: 340,
         render: (row: ClaimSubmissionResponse) => row.message || '-'
       }
@@ -107,59 +103,64 @@ const ClaimWaseelResponsesTable: React.FC<{ claimId?: number | null }> = ({ clai
       {
         key: 'createdDate',
         title: 'Received',
-        width: 160,
+        width: 170,
         render: (row: ClaimWaseelResponseLogResponse) =>
           row.createdDate ? formatDateWithoutSeconds(row.createdDate) : '-'
       },
       {
-        key: 'source',
-        title: 'Source',
-        width: 140,
-        render: (row: ClaimWaseelResponseLogResponse) => formatEnumString(row.source) || '-'
-      },
-      {
         key: 'waseelStatus',
-        title: 'Waseel status',
+        title: 'Insurance Status',
         width: 160,
         render: (row: ClaimWaseelResponseLogResponse) =>
           row.waseelStatus ? (
-            <StatusDot status={row.waseelStatus} color={getWaseelStatusColor(row.waseelStatus)} />
+            <StatusDot
+              status={row.waseelStatus}
+              label={row.waseelStatusLabel}
+              color={getWaseelStatusColor(row.waseelStatus)}
+            />
           ) : (
             '-'
           )
       },
       {
         key: 'claimStatus',
-        title: 'Claim status',
-        width: 120,
+        title: 'HIS Claim Status',
+        width: 140,
         render: (row: ClaimWaseelResponseLogResponse) => (
           <StatusDot status={row.claimStatus} color={getStatusColor(row.claimStatus)} />
         )
       },
       {
         key: 'approvedAmount',
-        title: 'Approved',
-        width: 110,
+        title: 'Claim Approved From Insurance',
+        width: 170,
         render: (row: ClaimWaseelResponseLogResponse) => formatMoney(row.approvedAmount)
       },
       {
         key: 'createdBy',
-        title: 'By',
+        title: 'Checked By',
         width: 120,
         render: (row: ClaimWaseelResponseLogResponse) => row.createdBy || '-'
       },
       {
         key: 'responseJson',
-        title: 'Response',
-        width: 100,
+        title: 'Insurance Response',
+        width: 130,
         render: (row: ClaimWaseelResponseLogResponse) => (
-          <button
-            type="button"
-            className="bc-action"
-            onClick={() => setOpenedId(current => (current === row.id ? null : row.id ?? null))}
+          <Whisper
+            placement="top"
+            trigger="hover"
+            speaker={<Tooltip>{openedId === row.id ? 'Hide' : 'Show'} the response exactly as received</Tooltip>}
           >
-            {openedId === row.id ? 'Hide' : 'View'}
-          </button>
+            <button
+              type="button"
+              className={`bc-action${openedId === row.id ? ' bc-action--active' : ''}`}
+              onClick={() => setOpenedId(current => (current === row.id ? null : row.id ?? null))}
+              aria-label="Insurance response"
+            >
+              <FaCode size={13} />
+            </button>
+          </Whisper>
         )
       }
     ],
@@ -189,16 +190,16 @@ const ClaimSettlementLogModal: React.FC<ClaimSettlementLogModalProps> = ({ claim
     content={
       <>
         <SectionContainer
-          title="Claim submissions"
+          title="Submissions to Waseel (every attempt for this visit)"
           content={<EncounterClaimAttemptsTable encounterId={claim.encounterId} />}
         />
         <SectionContainer
-          title="Waseel responses"
+          title="Insurance company decision updates"
           content={<ClaimWaseelResponsesTable claimId={claim.id} />}
         />
         {claim.financialDocumentId != null && (
           <SectionContainer
-            title="Statement history"
+            title="Statement of account history"
             content={
               <ClaimSettlementLogTable financialDocumentId={claim.financialDocumentId} height={220} />
             }

@@ -1,8 +1,14 @@
 import type { ClaimTrackingQuery } from '@/services/waseel-integration/claimService';
 import type { ClaimTrackingItemResponse, ClaimTrackingResponse } from '@/types/model-types-new';
-import type { ExtraFilterKey, Filters } from './types';
+import type { ExtraFilterKey, Filters, PatientSearch } from './types';
 
 export type ClaimTrackingFilterParams = Omit<ClaimTrackingQuery, 'page' | 'size' | 'sort' | 'timestamp'>;
+
+/** The typed values, trimmed; empty ones are dropped. */
+export const toPatientSearchParams = (search: PatientSearch): PatientSearch => ({
+  encounterNumber: search.encounterNumber?.trim() || null,
+  medicalRecordNumber: search.medicalRecordNumber?.trim() || null
+});
 
 export const toStartOfDayIso = (date?: Date | null) => {
   if (!date) return null;
@@ -87,6 +93,8 @@ export const getWaseelStatusColor = (status?: string | null) => {
     case 'REJECTED':
     case 'ERROR':
       return getStatusColor('REJECTED');
+    case 'ACCEPTED':
+      return 'var(--primary-purple)';
     case 'PENDED':
     case 'QUEUED':
       return getStatusColor('SUBMITTING');
@@ -115,6 +123,8 @@ export const getAccountStatusColor = (status?: string | null) => {
       return getStatusColor('REJECTED');
     case 'NEEDS_SETTLEMENT':
       return getStatusColor('SUBMITTING');
+    case 'PARTIALLY_SETTLED':
+      return 'var(--primary-purple)';
     default:
       return getStatusColor(null);
   }
@@ -142,6 +152,25 @@ export const formatPatientName = (patient?: any) =>
     .map(part => String(part ?? '').trim())
     .filter(Boolean)
     .join(' ') || '-';
+
+/** A ZATCA VAT category by the name the server sent for it, with its code: "Zero rated (Z)". */
+export const formatVatCategory = (
+  code?: string | null,
+  categories?: { code: string; label: string }[] | null
+) => {
+  if (!code) return '-';
+  const label = categories?.find(category => category.code === code)?.label;
+  return label ? `${label} (${code})` : code;
+};
+
+/** The tax setup applied to an invoice line, as the server named it: "VAT 15 (VAT15)". */
+export const formatLineTax = (
+  lineTax?: { taxId?: number | null; taxCode?: string | null; taxName?: string | null } | null
+) => {
+  if (!lineTax?.taxId) return 'No tax setup';
+  if (!lineTax.taxName) return `Tax #${lineTax.taxId}`;
+  return lineTax.taxCode ? `${lineTax.taxName} (${lineTax.taxCode})` : lineTax.taxName;
+};
 
 export const formatMoney = (value: unknown) => {
   if (value == null || value === '') return '-';
