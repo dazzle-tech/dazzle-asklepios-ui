@@ -6,7 +6,7 @@ import { notify } from '@/utils/uiReducerActions';
 import React, { useEffect, useMemo, useState } from 'react';
 
 import './styles.less';
-
+import { useGetLovValuesByCodeQuery } from '@/services/setupService';
 import type {
   PatientEncounter,
   PatientObservationsComplaints as PatientObservationsComplaintsModel
@@ -31,6 +31,8 @@ type PatientObservationsComplaintsProps = {
   disabled?: boolean;
   width?: string;
   title?: React.ReactNode;
+  prefill?: Partial<PatientObservationsComplaintsModel> | null;
+  onSaved?: (saved?: PatientObservationsComplaintsModel) => void;
 };
 
 const PatientObservationsComplaints: React.FC<PatientObservationsComplaintsProps> = ({
@@ -40,13 +42,15 @@ const PatientObservationsComplaints: React.FC<PatientObservationsComplaintsProps
   setEncounter,
   disabled = false,
   width = '100%',
-  title = 'Patient Observations & Complaints'
+  title = 'Nursing Assessment',
+  prefill = null,
+  onSaved
 }) => {
   const dispatch = useAppDispatch();
 
   const patientConditions = useEnumOptions('Condition');
   const encounterPriority = useEnumOptions('EncounterPriority');
-
+  const modeOfArrivalOptions = useEnumOptions('ModeOfArrival');
   const bloodGroupOptions = useEnumOptions('BloodGroup', {
     labelOverrides: {
       A_POSITIVE: 'A+',
@@ -76,32 +80,56 @@ const PatientObservationsComplaints: React.FC<PatientObservationsComplaintsProps
 
   const [record, setRecord] = useState<PatientObservationsComplaintsModel>({
     ...newPatientObservationsComplaints,
+    ...(prefill ?? {}),
     patientId,
     encounterId
   });
 
+
+const { data: sourceOfInformationLovQueryResponse } =
+  useGetLovValuesByCodeQuery('RELATION');
+
+const sourceOfInformationOptions = useMemo(
+  () =>
+    (sourceOfInformationLovQueryResponse?.object ?? []).map((item: any) => ({
+      ...item,
+      key: String(item.key)
+    })),
+  [sourceOfInformationLovQueryResponse]
+);
+
+
+
+
+  const [byPatient, setByPatient] = useState(prefill?.byPatient !== false);
   const [clearKey, setClearKey] = useState(0);
 
   // Populate form from latest encounter observations.
   // Blood group and patient conditions are intentionally excluded — they are
   // patient-level data managed by the effects below.
-  useEffect(() => {
-    if (!latestByEncounter) return;
+useEffect(() => {
+  if (prefill || !latestByEncounter) return;
 
-    setRecord(prev => ({
-      ...prev,
-      ...latestByEncounter,
-      bloodGroup: prev.bloodGroup,
-      patientConditions: prev.patientConditions,
-      id: undefined,
-      patientId,
-      encounterId,
-      isActive:
-        typeof (latestByEncounter as any)?.isActive === 'boolean'
-          ? (latestByEncounter as any).isActive
-          : true
-    }));
-  }, [latestByEncounter, patientId, encounterId]);
+  setByPatient(latestByEncounter.byPatient ?? true);
+
+  setRecord(prev => ({
+    ...prev,
+    ...latestByEncounter,
+    bloodGroup: prev.bloodGroup,
+    patientConditions: prev.patientConditions,
+    id: undefined,
+    patientId,
+    encounterId,
+    sourceOfInformation:
+      latestByEncounter.sourceOfInformation != null
+        ? String(latestByEncounter.sourceOfInformation)
+        : null,
+    isActive:
+      typeof latestByEncounter.isActive === 'boolean'
+        ? latestByEncounter.isActive
+        : true
+  }));
+}, [latestByEncounter, patientId, encounterId, prefill]);
 
   // Blood group and patient conditions are always driven by the patient record.
   // Both run on initial load and after every save (refetchPatient updates patientData).
@@ -123,18 +151,32 @@ const PatientObservationsComplaints: React.FC<PatientObservationsComplaintsProps
     }));
   }, [patientData?.patientConditions]);
 
+  // Pregnancy and lactation are recorded for female patients only.
+  const isFemale = String(patientData?.sexAtBirth ?? '').toUpperCase() === 'FEMALE';
+
   const createPayload = useMemo(() => {
     return {
       patientId,
       encounterId,
       reasonOfVisit: record.reasonOfVisit ?? null,
+      modeOfArrival: record.modeOfArrival ?? null,
+
+      byPatient,
+      sourceOfInformation: byPatient
+        ? null
+        : record.sourceOfInformation ?? null,
       functionalStatus: record.functionalStatus ?? null,
-      patientConditions: (record as any).patientConditions ?? null,
+      patientConditions: record.patientConditions ?? null,
       cognitiveCheck: record.cognitiveCheck ?? null,
       bloodGroup: record.bloodGroup ?? null,
-      isActive: typeof record.isActive === 'boolean' ? record.isActive : true
+      isPregnant: isFemale ? Boolean(record.isPregnant) : null,
+      isLactating: isFemale ? Boolean(record.isLactating) : null,
+      isActive:
+        typeof record.isActive === 'boolean'
+          ? record.isActive
+          : true
     };
-  }, [record, patientId, encounterId]);
+  }, [record, patientId, encounterId, byPatient, isFemale]);
 
   const toEncounterPayload = (enc: any): PatientEncounter => ({
     id: Number(enc?.id),
@@ -273,6 +315,7 @@ const PatientObservationsComplaints: React.FC<PatientObservationsComplaintsProps
       await refetchPatient();
 
       dispatch(notify({ msg: 'Saved successfully', sev: 'success' }));
+      onSaved?.(created);
     } catch (err: any) {
       showApiError(err);
     }
@@ -283,8 +326,11 @@ const PatientObservationsComplaints: React.FC<PatientObservationsComplaintsProps
       ...newPatientObservationsComplaints,
       patientId,
       encounterId,
-      patientConditions: '' as any
+      patientConditions: '' as any,
+      sourceOfInformation: null
     });
+
+    setByPatient(true);
 
     setEncounter({
       ...encounter,
@@ -319,6 +365,63 @@ const PatientObservationsComplaints: React.FC<PatientObservationsComplaintsProps
             disabled={disabled}
           />
 
+          <MyInput
+            width="100%"
+            fieldLabel="Mode of Arrival"
+            fieldType="select"
+            fieldName="modeOfArrival"
+            record={record}
+            setRecord={setRecord}
+            selectData={modeOfArrivalOptions}
+            selectDataLabel="label"
+            selectDataValue="value"
+            disabled={disabled}
+            searchable={false}
+          />
+
+
+          
+            <div className="source-information-row">
+          <div className="source-information-col">
+<MyInput
+  width="100%"
+  fieldType="select"
+  fieldLabel="Source Of Information"
+  selectData={sourceOfInformationOptions}
+  selectDataLabel="lovDisplayVale"
+  selectDataValue="key"
+  fieldName="sourceOfInformation"
+  record={record}
+  setRecord={setRecord}
+  disabled={disabled || byPatient}
+  searchable={false}
+/>
+          </div>
+
+          <div className="source-information-col">
+            <MyInput
+              width="100%"
+              fieldLabel="By Patient"
+              fieldType="checkbox"
+              fieldName="byPatient"
+              record={{ byPatient }}
+              setRecord={(value: any) => {
+                const nextValue = value?.byPatient ?? true;
+
+                setByPatient(nextValue);
+
+                if (nextValue) {
+                  setRecord(prev => ({
+                    ...prev,
+                    sourceOfInformation: null
+                  }));
+                }
+              }}
+              disabled={disabled}
+            />
+          </div>
+            </div>
+
           <div className="functional-cognitive-row">
             <div className="functional-cognitive-col">
               <MyInput
@@ -344,6 +447,33 @@ const PatientObservationsComplaints: React.FC<PatientObservationsComplaintsProps
               />
             </div>
           </div>
+
+          {isFemale && (
+            <div className="functional-cognitive-row">
+              <div className="functional-cognitive-col">
+                <MyInput
+                  width="100%"
+                  fieldLabel="Pregnant"
+                  fieldType="checkbox"
+                  fieldName="isPregnant"
+                  record={record}
+                  setRecord={setRecord}
+                  disabled={disabled}
+                />
+              </div>
+              <div className="functional-cognitive-col">
+                <MyInput
+                  width="100%"
+                  fieldLabel="Lactating"
+                  fieldType="checkbox"
+                  fieldName="isLactating"
+                  record={record}
+                  setRecord={setRecord}
+                  disabled={disabled}
+                />
+              </div>
+            </div>
+          )}
 
           {/* <MultiSelectAppender
             key={clearKey}

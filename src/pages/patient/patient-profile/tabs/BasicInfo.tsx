@@ -1,3 +1,4 @@
+import MyDateHijriInput from '@/components/MyDateHijriInput/MyDateHijriInput';
 import MyInput from '@/components/MyInput';
 import clsx from 'clsx';
 import React from 'react';
@@ -64,7 +65,7 @@ const BasicInfo = ({
         searchable={false}
         width={170}
       />
-      <MyInput
+      <MyDateHijriInput
         required
         vr={validationResult}
         column
@@ -133,6 +134,17 @@ const BasicInfo = ({
         fieldLabel="Private Patient"
         fieldType="checkbox"
         fieldName="isPrivatePatient"
+        record={localPatient}
+        setRecord={setLocalPatient}
+        width={170}
+      />
+      <MyInput
+        required
+        vr={validationResult}
+        column
+        fieldLabel="Citizen"
+        fieldType="checkbox"
+        fieldName="isCitizen"
         record={localPatient}
         setRecord={setLocalPatient}
         width={170}

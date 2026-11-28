@@ -8,6 +8,7 @@ import BodyMeasurements from './BodyMeasurements';
 import PatientObservationsComplaints from './PatientObservationsComplaints';
 import PainAssessment from './PainAssessment';
 import AdditionalMeasurements from './AdditionalMeasurements';
+import RandomBloodSugar from './RandomBloodSugar';
 import { Patient, PatientEncounter } from '@/types/model-types-new';
 import { setDivContent, setPageCode } from '@/reducers/divSlice';
 
@@ -34,7 +35,8 @@ const Observations = forwardRef<ObservationsRef, ObservationsProps>((props, ref)
   const [localEncounter, setLocalEncounter] = useState<PatientEncounter>({ ...(encounter as any) });
 console.log(localPatient);
   useEffect(() => {
-    if (localEncounter?.status === 'COMPLETED') {
+    // A discharged visit is closed too: saving observations there rewrote the closed visit.
+    if (localEncounter?.status === 'COMPLETED' || localEncounter?.status === 'DISCHARGED') {
       setIsEncounterStatusClosed(true);
     } else {
       setIsEncounterStatusClosed(false);
@@ -53,7 +55,7 @@ console.log(localPatient);
 }, [dispatch]);
 
   return (
-    <div ref={ref as any} className={clsx('basuc-div', { 'disabled-panel': edit })}>
+    <div ref={ref as any} className={clsx('basuc-div')}>
       <Form fluid>
         <Row>
           <Col md={12}>
@@ -61,7 +63,7 @@ console.log(localPatient);
               <Col md={24}>
                 <PatientObservationsComplaints
                   width="100%"
-                  disabled={isEncounterStatusClosed || readOnly}
+                  disabled={isEncounterStatusClosed || readOnly || edit}
                   patientId={Number((localPatient as any)?.id ?? localPatient?.id)}
                   encounterId={Number((localEncounter as any)?.id)}
                   encounter={localEncounter}
@@ -73,10 +75,11 @@ console.log(localPatient);
               <Col md={24}>
                 <VitalSigns
                   width="28vw"
-                  disabled={false}
-                  patientId={Number(localPatient.id)}
+                  disabled={isEncounterStatusClosed || readOnly || edit}
+                  patientId={Number(patient?.id ?? localPatient.id)}
                   encounterId={Number(localEncounter.id)}
                   encounter={localEncounter}
+                  showHistoryButton
                 />
               </Col>
             </Row>
@@ -86,7 +89,7 @@ console.log(localPatient);
               <Col md={24}>
                 <BodyMeasurements
                   width="100%"
-                  disabled={isEncounterStatusClosed || readOnly}
+                  disabled={isEncounterStatusClosed || readOnly || edit}
                   patient={localPatient}
                   patientId={Number(localPatient?.id)}
                   encounterId={Number(localEncounter?.id)}
@@ -98,18 +101,29 @@ console.log(localPatient);
               <Col md={24}>
                 <PainAssessment
                   width="100%"
-                  disabled={isEncounterStatusClosed || readOnly}
+                  disabled={isEncounterStatusClosed || readOnly || edit}
                   patientId={Number((localPatient as any)?.id ?? localPatient?.id)}
                   encounterId={Number((localEncounter as any)?.id)}
                   encounter={localEncounter}
                 />
               </Col>
             </Row>
+            
+            <Row>
+            <Col md={24}>
+              <RandomBloodSugar
+                width="100%"
+                disabled={isEncounterStatusClosed || readOnly || edit}
+                patientId={Number(localPatient.id)}
+                encounterId={Number(localEncounter.id)}
+              />
+            </Col>
+          </Row>
             <Row>
               <Col md={24}>
                 <AdditionalMeasurements
                   width="100%"
-                  disabled={isEncounterStatusClosed || readOnly}
+                  disabled={isEncounterStatusClosed || readOnly || edit}
                   patient={localPatient as any}
                   encounterId={Number((localEncounter as any)?.id)}
                   encounter={localEncounter}

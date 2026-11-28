@@ -1,32 +1,41 @@
 import AdvancedModal from '@/components/AdvancedModal';
 import MyButton from '@/components/MyButton/MyButton';
 import MyInput from '@/components/MyInput';
-import MyModal from '@/components/MyModal/MyModal';
 import { useAppDispatch, useAppSelector } from '@/hooks';
 import SectionContainer from '@/components/SectionsoContainer';
 import {
   useCreateProcdureMutation,
   useUpdateProcdureMutation
 } from '@/services/patients/patientProcedureService';
-import { useGetLovValuesByCodeQuery } from '@/services/setupService';
+import { useSortedLovQuery } from './useSortedLovQuery';
 import { useGetActiveFacilitiesQuery } from '@/services/security/facilityService';
 import { useLazyGetDepartmentByFacilityQuery } from '@/services/security/departmentService';
 import { notify } from '@/utils/uiReducerActions';
+import { isUncoveredCashCancelled } from '@/utils/uncoveredInsuranceConfirm';
 import { faBroom } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import CheckIcon from '@rsuite/icons/Check';
 import clsx from 'clsx';
 import React, { useEffect, useState } from 'react';
 import { Form } from 'rsuite';
+import UncoveredInsuranceWarning from '@/components/UncoveredInsuranceWarning';
+import { useInsurancePriceListCoverage } from '@/hooks/useInsurancePriceListCoverage';
+import PreAuthorizationAlertModal, {
+  type PreAuthorizationAlertItem
+} from '@/pages/billing-module/accounting/components/PreAuthorizationAlertModal';
 import PatientOrder from '../diagnostics-order-new';
 import Diagnosis from '../../../medical-component/diagnosis/DiagnosisAndFindings';
 import { AttachmentUploadModal } from '@/components/AttachmentModals';
-import { useLazyGetActiveProceduresByFacilityAndCategoryQuery } from '@/services/setup/procedure/procedureService';
+import {
+  useLazyGetActiveProceduresByFacilityAndCategoryQuery,
+  useLazyGetActiveProceduresByFacilityAndCategorySearchQuery
+} from '@/services/setup/procedure/procedureService';
 import Icd10DiagnosisSearch from '@/components/Icd10DiagnosisSearch';
 import './styles.less';
 import { useEnumOptions } from '@/services/enumsApi';
 import PatientDiagnosisTable from '../../medical-notes-and-assessments/patient-diagnosis/PatientDiagnosisTable';
 import { extractPaginationFromLink } from '@/utils/paginationHelper';
+
 const FIELD_ORDER = [
   'categoryId',
   'procedureId',
@@ -56,6 +65,10 @@ const handleProcedureCrudError = (
   keyMap: Record<string, string>,
   record: any
 ) => {
+  if (isUncoveredCashCancelled(err)) {
+    return;
+  }
+
   const data = err?.data ?? {};
   const traceId = data?.traceId || data?.requestId || data?.correlationId;
   const suffix = traceId ? `\nTrace ID: ${traceId}` : '';
@@ -153,10 +166,15 @@ const Details = ({
   proRefetch
 }) => {
   const authSlice = useAppSelector(state => state.auth);
+  const sourceFacilityId = encounter?.facilityId || authSlice?.selectedDepartment?.facilityId;
+  const sourceDepartmentId = encounter?.departmentId || authSlice?.selectedDepartment?.departmentId;
   const [openOrderModel, setOpenOrderModel] = useState(false);
   const [editing, setEditing] = useState(false);
   const [procedurePage, setProcedurePage] = useState(0);
   const [procedureOptions, setProcedureOptions] = useState<any[]>([]);
+  const [procedureSearch, setProcedureSearch] = useState('');
+  const [procedureSearchPage, setProcedureSearchPage] = useState(0);
+  const [procedureSearchOptions, setProcedureSearchOptions] = useState<any[]>([]);
   const [showAttachmentModal, setShowAttachmentModal] = useState(false);
   const deptSize = 20;
   const [deptPage, setDeptPage] = useState(0);
@@ -164,12 +182,15 @@ const Details = ({
   const [deptHasMore, setDeptHasMore] = useState(false);
   const [deptNextLink, setDeptNextLink] = useState<string | null>(null);
   const dispatch = useAppDispatch();
+  const { uncoveredItems, checkItem, clearUncoveredItems, requiresCashConfirmation } =
+    useInsurancePriceListCoverage(encounter?.id);
 
+  const [preAuthAlert, setPreAuthAlert] = useState<PreAuthorizationAlertItem[] | null>(null);
   const [createProcedure] = useCreateProcdureMutation();
   const [updateProcedure] = useUpdateProcdureMutation();
 
-  const { data: bodypartLovQueryResponse } = useGetLovValuesByCodeQuery('BODY_PARTS');
-  const { data: sideLovQueryResponse } = useGetLovValuesByCodeQuery('SIDES');
+  const { data: bodypartLovQueryResponse } = useSortedLovQuery('BODY_PARTS');
+  const { data: sideLovQueryResponse } = useSortedLovQuery('SIDES');
   const categoryOptions = useEnumOptions('ProcedureCategory');
   const ProcedureLevel = useEnumOptions('ProcedureLevel');
   const Priority = useEnumOptions('Priority');
@@ -181,6 +202,14 @@ const Details = ({
     getProcedureByFacility,
     { data: procedureByFacility, isLoading: procedureByFacilityLoading }
   ] = useLazyGetActiveProceduresByFacilityAndCategoryQuery();
+
+  const [
+    searchProceduresByFacilityAndCategory,
+    {
+      data: searchedProcedureByFacility,
+      isLoading: searchedProcedureLoading
+    }
+  ] = useLazyGetActiveProceduresByFacilityAndCategorySearchQuery();
 
   const { data: facilityListResponse } = useGetActiveFacilitiesQuery(null);
 
@@ -220,6 +249,56 @@ const Details = ({
       setAllDepartments([]);
     }
   };
+
+  useEffect(() => {
+    if (!searchedProcedureByFacility?.data) return;
+
+    const apiData = searchedProcedureByFacility.data;
+
+    console.log('🔎 PROCEDURE SEARCH', {
+      search: procedureSearch,
+      page: procedureSearchPage,
+      returned: apiData.length,
+      totalCount: searchedProcedureByFacility.totalCount,
+      next: searchedProcedureByFacility.links?.next,
+      names: apiData.map((p: any) => p.name)
+    });
+
+    setProcedureSearchOptions(prev => {
+      // New search → replace old results
+      if (procedureSearchPage === 0) {
+        const selectedInApi = apiData.some(
+          (p: any) => p.id === procedure?.procedureId
+        );
+
+        if (procedure?.procedureObj && !selectedInApi) {
+          return [
+            procedure.procedureObj,
+            ...apiData
+          ];
+        }
+
+        return apiData;
+      }
+
+      // Load More → append only new results
+      const existingIds = new Set(
+        prev.map((p: any) => p.id)
+      );
+
+      return [
+        ...prev,
+        ...apiData.filter(
+          (p: any) => !existingIds.has(p.id)
+        )
+      ];
+    });
+  }, [
+    searchedProcedureByFacility?.data,
+    procedureSearchPage,
+    procedure?.procedureId,
+    procedure?.procedureObj
+  ]);
 
   useEffect(() => {
     const facilityId = procedure?.toFacilityId || authSlice?.selectedDepartment?.facilityId;
@@ -278,10 +357,10 @@ const Details = ({
       setProcedure(prev => ({
         ...prev,
         toDepartmentId: null,
-        toFacilityId: authSlice?.selectedDepartment?.facilityId
+        toFacilityId: sourceFacilityId
       }));
     }
-  }, [procedure.currentDepartment, authSlice?.selectedDepartment?.facilityId]);
+  }, [procedure.currentDepartment, sourceFacilityId]);
 
   // Reset & reload departments whenever facility changes
   useEffect(() => {
@@ -300,14 +379,52 @@ const Details = ({
 
   useEffect(() => {
     setProcedurePage(0);
-    setProcedureOptions(procedure?.procedureObj ? [procedure.procedureObj] : []);
+    setProcedureOptions(
+      procedure?.procedureObj ? [procedure.procedureObj] : []
+    );
+
+    setProcedureSearch('');
+    setProcedureSearchPage(0);
+    setProcedureSearchOptions([]);
   }, [procedure?.categoryId, procedure?.toFacilityId]);
 
-  const hasMoreProcedures = procedureByFacility?.links?.next != null;
+  useEffect(() => {
+    if (!openDetailsModal || !procedure?.procedureId) {
+      clearUncoveredItems();
+      return;
+    }
+
+    void checkItem({
+      billingItemType: 'PROCEDURE',
+      procedureId: Number(procedure.procedureId)
+    });
+  }, [openDetailsModal, procedure?.procedureId, checkItem, clearUncoveredItems]);
+
+  const handleProcedureSearch = (value: string) => {
+    setProcedureSearch(value);
+    setProcedureSearchPage(0);
+    setProcedureSearchOptions([]);
+  };
+
+  const hasMoreProcedures =
+    procedureByFacility?.links?.next != null;
+
+  const hasMoreSearchedProcedures =
+    searchedProcedureByFacility?.links?.next != null;
+
 
   const handleLoadMoreProcedures = () => {
     if (hasMoreProcedures && !procedureByFacilityLoading) {
       setProcedurePage(prev => prev + 1);
+    }
+  };
+
+  const handleLoadMoreSearchedProcedures = () => {
+    if (
+      hasMoreSearchedProcedures &&
+      !searchedProcedureLoading
+    ) {
+      setProcedureSearchPage(prev => prev + 1);
     }
   };
 
@@ -400,11 +517,11 @@ const Details = ({
         procedureId: procedure.procedureId,
         patientId: patient?.id,
         encounterId: encounter?.id,
-        fromFacilityId: authSlice?.selectedDepartment?.facilityId,
+        fromFacilityId: sourceFacilityId,
         toFacilityId: procedure.currentDepartment
-          ? authSlice?.selectedDepartment?.facilityId
+          ? sourceFacilityId
           : procedure.toFacilityId,
-        fromDepartmentId: authSlice?.selectedDepartment?.departmentId,
+        fromDepartmentId: sourceDepartmentId,
         toDepartmentId: procedure.toDepartmentId,
         indicationId: procedure.indicationId,
         procedureLevel: procedure.procedureLevel,
@@ -431,7 +548,7 @@ const Details = ({
           bodyPart: procedure.bodyPart || '',
           side: procedure.side,
           toFacilityId: procedure.currentDepartment
-            ? authSlice?.selectedDepartment?.facilityId
+            ? sourceFacilityId
             : procedure.toFacilityId,
           toDepartmentId: procedure.toDepartmentId,
           scheduledDateTime: procedure.scheduledDateTime
@@ -442,7 +559,14 @@ const Details = ({
           result: procedure.result
         }).unwrap();
       } else {
-        await createProcedure(procedureData).unwrap();
+        const created = await createProcedure({
+          ...procedureData,
+          acceptUncoveredAsCash: requiresCashConfirmation
+        }).unwrap();
+        const createdRow = ((created as any)?.object ?? created) as { status?: string } | null;
+        if (createdRow?.status === 'WAITING_PRE_AUTHORIZATION') {
+          setPreAuthAlert([{ patientServiceProductId: null, label: 'Procedure' }]);
+        }
       }
 
       setOpenDetailsModal(false);
@@ -453,6 +577,39 @@ const Details = ({
       handleProcedureCrudError(error, dispatch, PROCEDURE_ERROR_MAP, procedure);
     }
   };
+
+  useEffect(() => {
+    const search = procedureSearch.trim();
+
+    if (!search || !procedure?.categoryId) {
+      return;
+    }
+
+    const facilityId =
+      procedure?.toFacilityId ||
+      authSlice?.selectedDepartment?.facilityId;
+
+    if (!facilityId) {
+      return;
+    }
+
+    searchProceduresByFacilityAndCategory({
+      facilityId,
+      category: procedure.categoryId,
+      name: search,
+      page: procedureSearchPage,
+      size: 20,
+      sort: 'name,asc'
+    });
+  }, [
+    procedureSearch,
+    procedureSearchPage,
+    procedure?.categoryId,
+    procedure?.toFacilityId,
+    authSlice?.selectedDepartment?.facilityId,
+    searchProceduresByFacilityAndCategory
+  ]);
+
 
   const direction = localStorage.getItem('direction') || 'LTR';
   const isRTL = direction === 'RTL';
@@ -475,7 +632,7 @@ const Details = ({
             <MyButton
               appearance="ghost"
               onClick={() => setOpenOrderModel(true)}
-              disabled={editing}
+              disabled={editing || edit}
               prefixIcon={() => <CheckIcon />}
             >
               Order Related Tests
@@ -491,6 +648,7 @@ const Details = ({
             })}
           >
             <Form fluid>
+              <UncoveredInsuranceWarning items={uncoveredItems} />
               <div className="margin-bottom-10">
                 <SectionContainer
                   title="Procedure Details"
@@ -538,17 +696,23 @@ const Details = ({
                           fieldLabel="Procedure Name"
                           fieldType="selectPagination"
                           fieldName="procedureId"
-                          selectData={procedureOptions}
+                          selectData={procedureSearch ? procedureSearchOptions : procedureOptions}
                           selectDataLabel="name"
                           selectDataValue="id"
                           record={procedure}
                           setRecord={setProcedure}
                           disabled={editing}
                           searchable={true}
-                          loading={procedureByFacilityLoading}
-                          hasMore={hasMoreProcedures}
-                          onFetchMore={handleLoadMoreProcedures}
-                          placeholder="Select Procedure..."
+                          loading={procedureSearch ? searchedProcedureLoading : procedureByFacilityLoading}
+                          hasMore={procedureSearch ? hasMoreSearchedProcedures : hasMoreProcedures}
+                          onFetchMore={
+                            procedureSearch
+                              ? handleLoadMoreSearchedProcedures
+                              : handleLoadMoreProcedures
+                          }
+                          searchKeyWard={procedureSearch}
+                          setSearchKeyWard={handleProcedureSearch}
+                          placeholder="Select Procedure"
                           required
                         />
                       )}
@@ -648,8 +812,8 @@ const Details = ({
                               fieldType="select"
                               fieldLabel="Body Part"
                               selectData={bodypartLovQueryResponse?.object ?? []}
-                               selectDataLabel="lovDisplayVale"
- disableByField='isValid'
+                              selectDataLabel="lovDisplayVale"
+                              disableByField='isValid'
 
                               selectDataValue="lovDisplayVale"
                               fieldName="bodyPart"
@@ -663,8 +827,8 @@ const Details = ({
                               fieldType="select"
                               fieldLabel="Side"
                               selectData={sideLovQueryResponse?.object ?? []}
-                               selectDataLabel="lovDisplayVale"
- disableByField='isValid'
+                              selectDataLabel="lovDisplayVale"
+                              disableByField='isValid'
 
                               selectDataValue="lovDisplayVale"
                               fieldName="side"
@@ -744,25 +908,30 @@ const Details = ({
         }
       />
 
-      <MyModal
-        open={openOrderModel}
-        setOpen={setOpenOrderModel}
-        size="lg"
-        title="Add Order"
-        content={
-          <div dir={dir}>
-            <PatientOrder edit={edit} patient={patient} encounter={encounter} />
-          </div>
-        }
-      />
+      {openOrderModel && (
+        <PatientOrder
+          directTestsSelection
+          edit={edit}
+          patient={patient}
+          encounter={encounter}
+          onClose={() => setOpenOrderModel(false)}
+        />
+      )}
 
       <AttachmentUploadModal
         isOpen={showAttachmentModal}
         setIsOpen={setShowAttachmentModal}
         encounterId={encounter?.id}
-        refetchData={() => {}}
+        refetchData={() => { }}
         source="PROCEDURE_REQUEST_ATTACHMENT"
         sourceId={procedure?.id ? Number(procedure.id) : 0}
+      />
+
+      <PreAuthorizationAlertModal
+        open={Boolean(preAuthAlert?.length)}
+        encounterId={encounter?.id}
+        items={preAuthAlert ?? []}
+        onClosed={() => setPreAuthAlert(null)}
       />
     </>
   );

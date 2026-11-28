@@ -9,8 +9,11 @@ import type {
   AppointmentFromTemplateCancelDTO,
   AppointmentFromTemplateNoShowDTO,
   AppointmentFromTemplateRescheduleDTO,
+  AppointmentTransferVM,
   BulkAppointmentRescheduleDTO,
   BulkAppointmentRescheduleResponseVM,
+  BulkAppointmentTransferDTO,
+  BulkAppointmentTransferResponseVM,
   BulkReschedulePreviewVM,
   DiagnosticTestAppointmentRescheduleDTO,
   AppointmentSearchFilterMultiDepartmentDTO,
@@ -315,6 +318,32 @@ export const appointmentFromTemplateService = createApi({
       providesTags: ['AppointmentFromTemplate']
     }),
 
+    getAppointmentsByPatient: builder.query<
+      PagedResult<{
+        id: number;
+        startDatetime?: string | null;
+        endDatetime?: string | null;
+        status?: string | null;
+        service?: string | null;
+      }>,
+      { patientId: Id; page?: number; size?: number; sort?: string }
+    >({
+      query: ({ patientId, page = 0, size = 200, sort = 'startDatetime,desc' }) => ({
+        url: `${APPOINTMENT_BASE_URL}/by-patient/${patientId}`,
+        method: 'GET',
+        params: { page, size, sort }
+      }),
+      transformResponse: (response: any[], meta) => {
+        const headers = meta?.response?.headers;
+        return {
+          data: response ?? [],
+          totalCount: Number(headers?.get('X-Total-Count') ?? response?.length ?? 0),
+          links: parseLinkHeader(headers?.get('Link'))
+        };
+      },
+      providesTags: ['AppointmentFromTemplate']
+    }),
+
     searchAppointments: builder.query<
       PagedResult<AppointmentFromTemplate>,
       { filter: AppointmentSearchFilterMultiDepartmentDTO } & PagedParams
@@ -385,6 +414,14 @@ export const appointmentFromTemplateService = createApi({
       invalidatesTags: ['AppointmentFromTemplate']
     }),
 
+    undoConfirmAppointment: builder.mutation<AppointmentFromTemplate, { id: Id }>({
+      query: ({ id }) => ({
+        url: `${APPOINTMENT_BASE_URL}/${id}/undo-confirm`,
+        method: 'PUT'
+      }),
+      invalidatesTags: ['AppointmentFromTemplate']
+    }),
+
     checkInAppointment: builder.mutation<AppointmentFromTemplate, { id: Id }>({
       query: ({ id }) => ({
         url: `${APPOINTMENT_BASE_URL}/${id}/check-in`,
@@ -432,6 +469,13 @@ export const appointmentFromTemplateService = createApi({
       invalidatesTags: ['AppointmentFromTemplate']
     }),
 
+    notifyPatientForBulkReschedule: builder.mutation<void, { batchId: Id }>({
+      query: ({ batchId }) => ({
+        url: `${APPOINTMENT_BASE_URL}/bulk-reschedule/notify-patient/${batchId}`,
+        method: 'POST'
+      })
+    }),
+
     bulkRescheduleAppointments: builder.mutation<
       BulkAppointmentRescheduleResponseVM,
       BulkAppointmentRescheduleDTO
@@ -441,6 +485,50 @@ export const appointmentFromTemplateService = createApi({
         method: 'POST',
         body,
         validateStatus: response => response.status === 200 || response.status === 409
+      }),
+      invalidatesTags: (result, _error, _arg) => (result?.success ? ['AppointmentFromTemplate'] : [])
+    }),
+
+    getTransferSourceAppointments: builder.query<
+      AppointmentTransferVM[],
+      { startDate: string; endDate: string }
+    >({
+      query: ({ startDate, endDate }) => ({
+        url: `${APPOINTMENT_BASE_URL}/transfer/sources`,
+        method: 'GET',
+        params: { startDate, endDate }
+      }),
+      transformResponse: (response: AppointmentTransferVM[]) => response ?? [],
+      async onQueryStarted(arg, api) {
+        await onQueryStarted(arg, api);
+      },
+      providesTags: ['AppointmentFromTemplate']
+    }),
+
+    getTransferTargetAppointments: builder.query<
+      AppointmentTransferVM[],
+      { departmentId: Id; startDate: string; endDate: string }
+    >({
+      query: ({ departmentId, startDate, endDate }) => ({
+        url: `${APPOINTMENT_BASE_URL}/transfer/targets`,
+        method: 'GET',
+        params: { departmentId, startDate, endDate }
+      }),
+      transformResponse: (response: AppointmentTransferVM[]) => response ?? [],
+      async onQueryStarted(arg, api) {
+        await onQueryStarted(arg, api);
+      },
+      providesTags: ['AppointmentFromTemplate']
+    }),
+
+    bulkAppointmentTransfer: builder.mutation<
+      BulkAppointmentTransferResponseVM,
+      BulkAppointmentTransferDTO
+    >({
+      query: body => ({
+        url: `${APPOINTMENT_BASE_URL}/bulk-transfer`,
+        method: 'POST',
+        body
       }),
       invalidatesTags: (result, _error, _arg) => (result?.success ? ['AppointmentFromTemplate'] : [])
     }),
@@ -475,6 +563,7 @@ export const {
   useLazyGetAppointmentsByDepartmentBetweenDatesQuery,
   useGetAppointmentByIdQuery,
   useLazyGetAppointmentByIdQuery,
+  useGetAppointmentsByPatientQuery,
   useSearchAppointmentsQuery,
   useLazySearchAppointmentsQuery,
   useFilterAppointmentsWithoutPaginationQuery,
@@ -482,11 +571,18 @@ export const {
   useCancelAppointmentMutation,
   useNoShowAppointmentMutation,
   useConfirmAppointmentMutation,
+  useUndoConfirmAppointmentMutation,
   useCheckInAppointmentMutation,
   useGetBulkReschedulePreviewQuery,
   useLazyGetBulkReschedulePreviewQuery,
   useCancelBulkRescheduleAppointmentsMutation,
+  useNotifyPatientForBulkRescheduleMutation,
   useBulkRescheduleAppointmentsMutation,
+  useGetTransferSourceAppointmentsQuery,
+  useLazyGetTransferSourceAppointmentsQuery,
+  useGetTransferTargetAppointmentsQuery,
+  useLazyGetTransferTargetAppointmentsQuery,
+  useBulkAppointmentTransferMutation,
   useGetAppointmentLogsQuery,
   useLazyGetAppointmentLogsQuery
 } = appointmentFromTemplateService;

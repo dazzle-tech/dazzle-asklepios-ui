@@ -210,7 +210,9 @@
 
 .appointments-slot-summary-actions {
   flex-shrink: 0;
-  padding-top: 2px;
+  align-self: flex-end;
+  margin-left: auto;
+  padding-bottom: 4px;
 }
 
 .appointments-slot-summary-scope {
@@ -306,9 +308,25 @@
 }
 
 
+.appointments-main-card.right-section {
+  overflow: visible;
+
+  > .rs-panel-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    overflow: visible;
+    padding: 0;
+  }
+}
+
 .appointments-content-grid {
   padding: 10px;
   background: #ffffff;
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
 }
 
 .appointments-calendar-pane {
@@ -319,10 +337,16 @@
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6);
 }
 
+.appointments-slot-summary-actions .bt {
+  white-space: nowrap;
+  font-weight: 600;
+}
+
 .appointments-right-pane {
   border-radius: 12px;
   min-height: 0;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
 
   .today-appointments-panel {
     flex: 1 1 0;
@@ -428,8 +452,52 @@
 }
 
 .appointments-mini-panel {
-  border: 1px solid var(--rs-border-primary) !important;
+  border: 1px solid var(--rs-border-primary);
   box-shadow: 0 8px 18px rgba(15, 23, 42, 0.06);
+  flex: 0 0 auto;
+  overflow: visible;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--rs-bg-card, #fff);
+  box-sizing: border-box;
+}
+
+.appointments-mini-panel__view-toggle {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 10px;
+}
+
+.appointments-sidebar-calendar.rs-calendar {
+  width: 100% !important;
+  height: auto !important;
+  min-height: 320px !important;
+  font-size: 12px;
+  overflow: visible !important;
+  box-sizing: border-box;
+}
+
+.appointments-mini-panel .rs-calendar-header {
+  width: 100% !important;
+  max-width: 100%;
+  padding-inline: 4px;
+  box-sizing: border-box;
+}
+
+.appointments-mini-panel .rs-calendar-panel {
+  min-height: 0;
+  height: auto;
+  overflow: visible;
+}
+
+.appointments-mini-panel .rs-calendar-table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.appointments-mini-panel .rs-calendar-table-cell-content {
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .appointments-legend {
@@ -572,6 +640,122 @@
   gap: 1vw;
 }
 
+.recurring-followup {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.recurring-followup-label,
+.recurring-followup-summary-title {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.recurring-followup-days,
+.recurring-followup-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 16px;
+}
+
+.recurring-followup-generate {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding-bottom: 2px;
+}
+
+.recurring-followup-alert {
+  position: relative;
+}
+
+.recurring-followup-alert-count {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #c2410c;
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.recurring-followup-unavailable {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.recurring-followup-hint,
+.recurring-followup-summary-meta,
+.recurring-followup-skipped,
+.recurring-followup-row-empty {
+  margin: 0;
+  font-size: 12px;
+  color: #64748b;
+}
+
+.recurring-followup-summary {
+  border: 1px solid #dbe2ea;
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.recurring-followup-list {
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.recurring-followup-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid #eef2f7;
+}
+
+.recurring-followup-row-date {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.recurring-followup-row-slot {
+  font-size: 12px;
+  color: #0f766e;
+}
+
+.recurring-followup-slot-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.recurring-followup-slot-option {
+  text-align: left;
+  border: 1px solid #dbe2ea;
+  border-radius: 8px;
+  background: #fff;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+
+.recurring-followup-slot-option.selected {
+  border-color: var(--primary-blue);
+  background: #eff6ff;
+}
+
 .right-content-sections-main-conatainer {
   display: flex;
   flex-direction: column;
@@ -584,9 +768,57 @@
   gap: 0.4vw;
 }
 
-.show-rejected-view-appointment-request {
+.view-appointment-request-filters {
+  align-items: flex-end;
+
+  .rs-form-group {
+    margin-bottom: 0;
+  }
+
+  .rs-checkbox {
+    margin-bottom: 0;
+  }
+}
+
+.view-appointment-request-filter-actions {
   display: flex;
-  margin-top: 2vw;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+}
+
+.view-appointment-request-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.view-appointment-request-patient.rs-btn {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  height: auto;
+  min-height: 40px;
+  text-align: left;
+  border: 1px solid #dbe2ea;
+  border-radius: 8px;
+  background: #f8fafc;
+  padding: 10px 12px;
+}
+
+.view-appointment-request-patient-name {
+  font-weight: 600;
+}
+
+.view-appointment-request-patient-meta {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.view-appointment-request-empty {
+  margin: 16px 0;
+  text-align: center;
+  color: #64748b;
 }
 
 .appointments-filters-wrap .container-form-section {
@@ -840,6 +1072,19 @@
 
 .waiting-list-picker-popup {
   z-index: 1400 !important;
+  max-width: min(280px, calc(100vw - 24px));
+
+  .rs-calendar-header {
+    width: 100% !important;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .rs-calendar {
+    width: 100% !important;
+    min-width: 0;
+    overflow: visible !important;
+  }
 }
 
 .waiting-list-panel__filters {
@@ -864,8 +1109,8 @@
   }
 
   &--compact {
-    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-    gap: 6px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
     margin-bottom: 6px;
     overflow: visible;
     position: relative;
@@ -878,6 +1123,22 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+
+    .my-input-container > div {
+      width: 100% !important;
+      max-width: 100%;
+    }
+
+    .custom-date-input {
+      width: 100% !important;
+      max-width: 100%;
+      box-sizing: border-box;
+      min-height: 30px;
+
+      .rs-input.my-input {
+        line-height: 28px;
+      }
     }
   }
 
@@ -1501,8 +1762,19 @@
   z-index: 99999 !important;
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18);
   border-radius: 10px;
-  overflow: hidden;
+  overflow: visible;
   background: var(--rs-bg-card, #fff);
+
+  .profile-sidebar-container,
+  .profile-sidebar,
+  .rs-sidebar,
+  .rs-sidenav,
+  .rs-sidenav-body,
+  .rs-nav,
+  .rs-panel,
+  .rs-panel-body {
+    overflow: visible !important;
+  }
 
   .profile-sidebar-container {
     width: 100% !important;
@@ -1511,6 +1783,10 @@
 
   .profile-sidebar {
     height: 100% !important;
+  }
+
+  .patient-list {
+    overflow: auto !important;
   }
 }
 
@@ -1626,4 +1902,8 @@
 .rs-calendar-panel .rs-calendar-table-cell-is-today .rs-calendar-table-cell-day{
   background-color: var(--primary-blue) !important;
 }
+}
+
+.appointment-logs-actions-grid > :last-child {
+  grid-column: 1 / -1;
 }

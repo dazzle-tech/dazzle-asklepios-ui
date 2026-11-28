@@ -12,6 +12,8 @@ export type EnumOptionsParams = {
   exclude?: string[];
   labelOverrides?: Record<string, string>;
   labelFormatter?: (value: string) => string;
+  /** Fetch enums without requiring a login token (public forms). */
+  allowAnonymous?: boolean;
 };
 
 /* ------------------------------- Helpers ------------------------------- */
@@ -98,34 +100,83 @@ export const enumsApi = createApi({
 export const { useGetAllEnumsQuery } = enumsApi;
 
 /* -------------------------------- Hooks -------------------------------- */
-
-export function useEnumByName(name: string): string[] {
+ // Debug log
+export function useEnumByName(name: string, allowAnonymous = false): string[] {
   const token = localStorage.getItem('id_token');
 
   const { data: allEnums = {} } = useGetAllEnumsQuery(undefined, {
-    skip: !token
+    skip: !allowAnonymous && !token
   });
   return allEnums[name] ?? [];
 }
+
+
+const EMPTY_EXCLUDE: string[] = [];
+const EMPTY_LABEL_OVERRIDES: Record<string, string> = {};
+
+const BUILTIN_ENUM_LABEL_OVERRIDES: Record<string, Record<string, string>> = {
+  EncounterReason: {
+    PRE_EMPLOYMENT: 'Pre-Employment'
+  }
+};
 
 export function useEnumOptions(
   name: string,
   params: EnumOptionsParams = {}
 ): { value: string; label: string }[] {
-  const values = useEnumByName(name);
-  const { exclude = [], labelOverrides = {}, labelFormatter } = params;
+  const {
+    exclude = EMPTY_EXCLUDE,
+    labelOverrides = EMPTY_LABEL_OVERRIDES,
+    labelFormatter,
+    allowAnonymous = false
+  } = params;
+  const values = useEnumByName(name, allowAnonymous);
 
   return useMemo(() => {
     const filtered = values.filter(v => !exclude.includes(v));
     const fmt = labelFormatter ?? formatEnumLabel;
+    const builtinOverrides = BUILTIN_ENUM_LABEL_OVERRIDES[name] ?? EMPTY_LABEL_OVERRIDES;
 
     return filtered.map(v => ({
       value: v,
-      label: labelOverrides[v] ?? fmt(v)
+      label: labelOverrides[v] ?? builtinOverrides[v] ?? fmt(v)
     }));
-  }, [values, exclude, labelOverrides, labelFormatter]);
+  }, [name, values, exclude, labelOverrides, labelFormatter]);
 }
 
+export function useEnumNames(
+  params: {
+    exclude?: string[];
+    labelOverrides?: Record<string, string>;
+    labelFormatter?: (value: string) => string;
+  } = {}
+): { value: string; label: string }[] {
+  const token = localStorage.getItem("id_token");
+
+  const { data: allEnums = {} } = useGetAllEnumsQuery(undefined, {
+    skip: !token
+  });
+
+  const {
+    exclude = [],
+    labelOverrides = {},
+    labelFormatter = formatClassNameLabel
+  } = params;
+
+  return useMemo(() => {
+    return Object.keys(allEnums)
+      .filter(name => !exclude.includes(name))
+      .sort()
+      .map(name => {
+        const className = name.substring(name.lastIndexOf(".") + 1);
+
+        return {
+          value: className, // ActiveIngredientsControlled
+          label: labelOverrides[className] ?? labelFormatter(className) // Active Ingredients Controlled
+        };
+      });
+  }, [allEnums, exclude, labelOverrides, labelFormatter]);
+}
 export function useEnumCapitalized(
   name: string,
   params: Omit<EnumOptionsParams, 'labelFormatter'> & {
@@ -189,4 +240,12 @@ export function useEnumOptionsWithScore(
       score: extractScoreFromEnumValue(v)
     }));
   }, [values, exclude, labelOverrides, labelFormatter]);
+}
+function formatClassNameLabel(value: string) {
+  const className = value.split('.').pop() ?? value;
+
+  return className
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/_/g, ' ')
+    .trim();
 }

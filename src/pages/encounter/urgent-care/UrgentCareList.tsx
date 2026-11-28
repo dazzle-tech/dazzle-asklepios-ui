@@ -10,7 +10,10 @@ import {
   faRectangleXmark,
   faUserDoctor,
   faCommentMedical,
-  faUserNurse
+  faUserNurse,
+  faEye,
+  faVialCircleCheck,
+  faShareFromSquare
 } from '@fortawesome/free-solid-svg-icons';
 import dayjs from 'dayjs';
 import duration from 'dayjs/plugin/duration';
@@ -20,6 +23,7 @@ import MyButton from '@/components/MyButton/MyButton';
 import MyModal from '@/components/MyModal/MyModal';
 import MyTable from '@/components/MyTable';
 import MyBadgeStatus from '@/components/MyBadgeStatus/MyBadgeStatus';
+import UserDateCell from '@/components/UserDateCell';
 import AdvancedSearchFilters from '@/components/AdvancedSearchFilters';
 import DeletionConfirmationModal from '@/components/DeletionConfirmationModal';
 import SearchPatientCriteria from '@/components/SearchPatientCriteria';
@@ -31,7 +35,6 @@ import ChangeBedModal from '@/pages/Inpatient/inpatientList/changeBedModal';
 import TransferPatientModal from '@/pages/Inpatient/inpatientList/transferPatient';
 import PhysicianOrderSummaryModal from '@/pages/encounter/encounter-component/physician-order-summary/physician-order-summary-component/PhysicianOrderSummaryComponent';
 import PatientEMRModal from '@/pages/patient/patient-emr/PatientEMRModal';
-
 import { setEncounter, setPatient } from '@/reducers/patientSlice';
 import { setDivContent, setPageCode } from '@/reducers/divSlice';
 import { hideSystemLoader, notify, showSystemLoader } from '@/utils/uiReducerActions';
@@ -57,20 +60,38 @@ import { useGetRoomsByIdsMutation } from '@/services/setup/room/roomService';
 import { useGetBedsByIdsMutation } from '@/services/setup/room/bedService';
 
 import { calculateAgeFormat, formatDate, formatEnumString } from '@/utils';
+import {
+  isEncounterAlreadyOngoingError,
+  shouldSkipEncounterStart
+} from '@/utils/encounterStatusHelpers';
 import { newPatient, newPatientEncounter } from '@/types/model-types-constructor-new';
 import { Patient } from '@/types/model-types-new';
 
 import './styles.less';
 import 'react-tabs/style/react-tabs.css';
+import { useLazyGetUserByLoginQuery, useLazyGetUserFullNameByLoginQuery } from '@/services/userService';
+import CollectSambleModal from '@/pages/appointments-new/scheduling-screen/components/CollectSambleModal/CollectSambleModal';
+import Translate from '@/components/Translate';
+import AllNurseModal from '@/pages/encounter/encounter-component/AllNursesModal';
+import AssignNurseModal from '@/pages/encounter/encounter-component/AllNursesModal';
+import ApprovedResultsCell from '@/pages/encounter/encounter-list/ApprovedResultsCell';
+import DiagnosticOrderStatusCell from '@/pages/encounter/encounter-list/DiagnosticOrderStatusCell';
 
 dayjs.extend(duration);
 
 const toISODate = (d: Date | string | null | undefined) => {
   if (!d) return undefined;
-  if (typeof d === 'string') return d;
-  return d.toISOString().slice(0, 10);
-};
 
+  if (typeof d === 'string') {
+    return d;
+  }
+
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+
+  return `${year}-${month}-${day}`;
+};
 const uniqueNonEmpty = (arr?: any[]) => {
   if (!arr) return undefined;
   const cleaned = arr.filter(v => v !== null && v !== undefined && String(v).trim() !== '');
@@ -81,24 +102,69 @@ const derivePatientFilters = (appliedSearch: any) => {
   const searchByField = String(appliedSearch?.searchByField ?? 'fullName');
   const raw = String(
     appliedSearch?.patientName ??
-    appliedSearch?.searchText ??
-    appliedSearch?.text ??
-    appliedSearch?.value ??
-    ''
+      appliedSearch?.searchText ??
+      appliedSearch?.text ??
+      appliedSearch?.value ??
+      ''
   ).trim();
 
   if (!raw) {
     return {
       patientName: undefined as string | undefined,
-      mrn: undefined as string | undefined
+      mrn: undefined as string | undefined,
+      primaryMobileNumber: undefined as string | undefined,
+      documentNumber: undefined as string | undefined,
+      dateOfBirth: undefined as string | undefined
     };
   }
 
   if (searchByField === 'patientMrn') {
-    return { patientName: undefined, mrn: raw };
+    return {
+      patientName: undefined,
+      mrn: raw,
+      primaryMobileNumber: undefined,
+      documentNumber: undefined,
+      dateOfBirth: undefined
+    };
   }
 
-  return { patientName: raw, mrn: undefined };
+  if (searchByField === 'phoneNumber') {
+    return {
+      patientName: undefined,
+      mrn: undefined,
+      primaryMobileNumber: raw,
+      documentNumber: undefined,
+      dateOfBirth: undefined
+    };
+  }
+
+  if (searchByField === 'documentNumber') {
+    return {
+      patientName: undefined,
+      mrn: undefined,
+      primaryMobileNumber: undefined,
+      documentNumber: raw,
+      dateOfBirth: undefined
+    };
+  }
+
+  if (searchByField === 'dob') {
+    return {
+      patientName: undefined,
+      mrn: undefined,
+      primaryMobileNumber: undefined,
+      documentNumber: undefined,
+      dateOfBirth: raw
+    };
+  }
+
+  return {
+    patientName: raw,
+    mrn: undefined,
+    primaryMobileNumber: undefined,
+    documentNumber: undefined,
+    dateOfBirth: undefined
+  };
 };
 
 const ENCOUNTER_ERROR_MAP: Record<string, string> = {
@@ -180,6 +246,23 @@ const handleCrudError = (error: any, dispatch: any, keyMap: Record<string, strin
 const UrgentCareList = () => {
   const navigate = useNavigate();
   const dispatch = useDispatch();
+  const user = useAppSelector(
+    (state: any) => state.auth.user
+  );
+
+  const currentUser = useAppSelector(
+    (state: any) => state.auth.user
+  );
+
+  const [getUserByLogin, { data: userByLogin }] =
+    useLazyGetUserByLoginQuery();
+
+  useEffect(() => {
+    if (currentUser?.login) {
+      getUserByLogin(currentUser.login);
+    }
+  }, [currentUser?.login, getUserByLogin]);
+    
 
   const authSlice = useAppSelector(state => state.auth);
   const selectedDepartment = authSlice.selectedDepartment;
@@ -200,7 +283,14 @@ const UrgentCareList = () => {
     ...newPatientEncounter,
     discharge: false
   });
+  const [openAllNursesModal, setOpenAllNursesModal] = useState<boolean>(false);
   const [localPatient, setLocalPatient] = useState<Patient>({ ...newPatient });
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(intervalId);
+  }, []);
 
   const [triggerGetPatientById] = useLazyGetPatientByIdQuery();
   const [triggerGetDepartmentById, { data: departmentData, isFetching: isDepartmentFetching }] =
@@ -221,8 +311,8 @@ const UrgentCareList = () => {
   const [openBedManagementModal, setOpenBedManagementModal] = useState(false);
   const [openTransferPatientModal, setOpenTransferPatientModal] = useState(false);
   const [openNurseAssessment, setOpenNurseAssessment] = useState(false);
-  
-  
+
+
   const [filtersKey, setFiltersKey] = useState(0);
   const [appliedFilters, setAppliedFilters] = useState<any>(null);
 
@@ -235,6 +325,7 @@ const UrgentCareList = () => {
 
   const [startEncounter] = useStartEncounterMutation();
   const [cancelEncounter] = useCancelEncounterMutation();
+  const [getUserFullNameByLogin] = useLazyGetUserFullNameByLoginQuery();
 
   const TreatmentStatusEnum = useEnumOptions('TreatmentStatus', {
     exclude: [
@@ -257,33 +348,30 @@ const UrgentCareList = () => {
   const DEFAULT_SORT = 'id,desc';
 
   const getDefaultDates = () => {
-  const now = new Date();
-  const lastWeek = new Date(now);
-  lastWeek.setDate(lastWeek.getDate() - 7);
+    const now = new Date();
+    const lastWeek = new Date(now);
+    lastWeek.setDate(lastWeek.getDate() - 7);
 
-  return { now, lastWeek };
-};
+    return { now, lastWeek };
+  };
 
-const { now: initialNow, lastWeek: initialLastWeek } = getDefaultDates();
+  const { now: initialNow, lastWeek: initialLastWeek } = getDefaultDates();
 
-const [dateFilter, setDateFilter] = useState({
-  fromDate: initialLastWeek,
-  toDate: initialNow
-});
+  const [dateFilter, setDateFilter] = useState({
+    fromDate: initialLastWeek,
+    toDate: initialNow
+  });
 
-  const DEFAULT_STATUS = useMemo(() => [ 'ONGOING','ASSIGNED_TO_BED'], []);
+  const DEFAULT_STATUS = useMemo(() => ['ONGOING', 'ASSIGNED_TO_BED'], []);
   const [statusIn, setStatusIn] = useState<string[]>(DEFAULT_STATUS);
   const [encounterReasons, setEncounterReasons] = useState<string[]>([]);
   const [priorities, setPriorities] = useState<string[]>([]);
   const [hasPrescription, setHasPrescription] = useState<boolean | undefined>(undefined);
   const [hasOrder, setHasOrder] = useState<boolean | undefined>(undefined);
   const [isObserved, setIsObserved] = useState<boolean | undefined>(undefined);
+  const [openCollectSampleModal, setOpenCollectSampleModal] = useState(false);
 
   const [patientSearchDraft, setPatientSearchDraft] = useState<any>({
-    searchByField: 'fullName',
-    patientName: ''
-  });
-  const [patientSearchApplied, setPatientSearchApplied] = useState<any>({
     searchByField: 'fullName',
     patientName: ''
   });
@@ -299,11 +387,6 @@ const [dateFilter, setDateFilter] = useState({
     return String(departmentData?.encounterType ?? '').toUpperCase() === 'EMERGENCY';
   }, [departmentData]);
 
-  const handlePatientSearchClick = useCallback(() => {
-    setPatientSearchApplied((prev: any) => ({ ...prev, ...(patientSearchDraft ?? {}) }));
-    setPage(0);
-  }, [patientSearchDraft]);
-
   const filterParams = appliedFilters;
 
   const {
@@ -314,29 +397,31 @@ const [dateFilter, setDateFilter] = useState({
   } = useFilterEncountersQuery(appliedFilters, {
     skip: !appliedFilters
   });
+  console.log("encountersPaged: ", encountersPaged)
 
-useEffect(() => {
-  if (!isFetching && isSearchTriggered) {
-    setIsSearchTriggered(false);
-  }
-}, [isFetching, isSearchTriggered]);
+  useEffect(() => {
+    if (!isFetching && isSearchTriggered) {
+      setIsSearchTriggered(false);
+    }
+  }, [isFetching, isSearchTriggered]);
 
-useEffect(() => {
-  if (!filterParams && departmentId && isEmergencyDepartment) {
-    const fromDate = toISODate(dateFilter.fromDate);
-    const toDate = toISODate(dateFilter.toDate);
+  useEffect(() => {
+    if (!filterParams && departmentId && isEmergencyDepartment) {
+      const fromDate = toISODate(dateFilter.fromDate);
+      const toDate = toISODate(dateFilter.toDate);
 
-    setAppliedFilters({
-      departmentId: String(departmentId),
-      fromDate,
-      toDate,
-      statusIn: DEFAULT_STATUS,
-      page: 0,
-      size: pageSize,
-      sort: DEFAULT_SORT
-    });
-  }
-}, [departmentId, isEmergencyDepartment]);
+      setAppliedFilters({
+        departmentId: String(departmentId),
+        fromDate,
+        toDate,
+        statusIn: DEFAULT_STATUS,
+        practitionerId: undefined,
+        page: 0,
+        size: pageSize,
+        sort: DEFAULT_SORT
+      });
+    }
+  }, [departmentId, isEmergencyDepartment]);
 
   const dateRangeCountsSkip = !departmentId || !isEmergencyDepartment;
 
@@ -451,7 +536,6 @@ useEffect(() => {
       )
     );
   }, [normalizedTableData]);
-
   const {
     data: activeAssignments = [],
     isLoading: isAssignmentsLoading,
@@ -561,7 +645,6 @@ useEffect(() => {
       };
     });
   }, [normalizedTableData, activeAssignmentsMap, roomsMap, bedsMap]);
-
   const handleRefreshAfterBedChange = useCallback(async () => {
     await refetch();
 
@@ -601,9 +684,7 @@ useEffect(() => {
     const encounterId = getEncounterId(row);
     if (!encounterId) return false;
 
-    const statusUpper = String(row?.status ?? '').toUpperCase();
-
-    if (statusUpper === 'ONGOING') {
+    if (shouldSkipEncounterStart(row)) {
       return true;
     }
 
@@ -617,6 +698,34 @@ useEffect(() => {
       await startEncounter({ id: encounterId }).unwrap();
       return true;
     } catch (error: any) {
+      const backendMessage = String(
+        error?.data?.detail ||
+        error?.data?.message ||
+        ''
+      ).toLowerCase();
+
+      const errorKey = String(
+        error?.data?.messageKey ||
+        error?.data?.errorKey ||
+        ''
+      ).toLowerCase();
+
+      const isOpenVisitError =
+        isEncounterAlreadyOngoingError(error) ||
+        backendMessage.includes('already has an ongoing emergency encounter') ||
+        errorKey === 'error.db.constraint';
+
+      if (isOpenVisitError) {
+        dispatch(
+          notify({
+            msg: 'This Patient already has open visit',
+            sev: 'warning'
+          })
+        );
+
+        return false;
+      }
+
       handleCrudError(error, dispatch, ENCOUNTER_ERROR_MAP);
       return false;
     } finally {
@@ -660,10 +769,58 @@ useEffect(() => {
     }
   };
 
-  const handleGoToVisit = async (encounterData: any) => {
-    const isStarted = await startEncounterSafe(encounterData);
-    if (!isStarted) return;
+ const handleGoToVisit = async (encounterData: any) => {
 
+  if (
+    !userByLogin?.allowOngoingVisit &&
+    encounterData?.startedBy != null &&
+    encounterData?.startedBy !== userByLogin?.login
+  ) {
+    const fullName = await getUserFullNameByLogin(
+      encounterData.startedBy
+    ).unwrap();
+
+    dispatch(
+      notify({
+        msg: `This Patient already seen by ${fullName}`,
+        sev: 'warning',
+      })
+    );
+
+    return;
+  }
+
+  const isStarted = await startEncounterSafe(encounterData);
+  if (!isStarted) return;
+
+  dispatch(showSystemLoader());
+  const fullPatient = await fetchPatientForEncounter(encounterData);
+  dispatch(hideSystemLoader());
+
+  if (!fullPatient) {
+    dispatch(
+      notify({
+        msg: 'Failed to load patient data.',
+        sev: 'error',
+      })
+    );
+    return;
+  }
+
+  dispatch(setEncounter(encounterData));
+  dispatch(setPatient(fullPatient));
+
+  navigate('/encounter', {
+    state: {
+      info: 'toEncounter',
+      fromPage: 'Urgent_Care_List',
+      patient: fullPatient,
+      encounter: encounterData,
+    },
+  });
+};
+
+  const handleViewVisit = async (encounterData: any) => {
     dispatch(showSystemLoader());
     const fullPatient = await fetchPatientForEncounter(encounterData);
     dispatch(hideSystemLoader());
@@ -678,13 +835,41 @@ useEffect(() => {
 
     navigate('/encounter', {
       state: {
+        info: 'viewEncounter',
+        fromPage: 'Urgent_Care_List',
+        patient: fullPatient,
+        encounter: encounterData,
+        edit: false,
+        viewMode: 'readOnly'
+      }
+    });
+  };
+
+  const handleGoToDiagnosticsResults = async (encounterData: any) => {
+    dispatch(showSystemLoader());
+    const fullPatient = await fetchPatientForEncounter(encounterData);
+    dispatch(hideSystemLoader());
+
+    if (!fullPatient) {
+      dispatch(notify({ msg: 'Failed to load patient data.', sev: 'error' }));
+      return;
+    }
+
+    dispatch(setEncounter(encounterData));
+    dispatch(setPatient(fullPatient));
+
+    const isClosed = encounterData?.status?.toUpperCase() === 'CLOSED';
+
+    navigate('/encounter/diagnostics-result', {
+      state: {
         info: 'toEncounter',
         fromPage: 'Urgent_Care_List',
         patient: fullPatient,
-        encounter: encounterData
+        encounter: encounterData,
+        edit: isClosed,
+        ...(isClosed ? { viewMode: 'readOnly' } : {})
       }
     });
-
   };
 
   const handleGoToNurseStation = async (encounterData: any) => {
@@ -721,14 +906,33 @@ useEffect(() => {
     setOpen(false);
   };
 
-  const handlePageChange = useCallback((_: unknown, newPage: number) => {
-    setPage(newPage);
-  }, []);
+ const handlePageChange = useCallback((_: unknown, newPage: number) => {
+  setPage(newPage);
 
-  const handleRowsPerPageChange = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
-    setPageSize(parseInt(event.target.value, 10));
+  setAppliedFilters((prev: any) =>
+    prev ? { ...prev, page: newPage } : prev
+  );
+}, []);
+
+const handleRowsPerPageChange = useCallback(
+  (event: React.ChangeEvent<HTMLInputElement>) => {
+    const newPageSize = parseInt(event.target.value, 10);
+
+    setPageSize(newPageSize);
     setPage(0);
-  }, []);
+
+    setAppliedFilters((prev: any) =>
+      prev
+        ? {
+            ...prev,
+            page: 0,
+            size: newPageSize
+          }
+        : prev
+    );
+  },
+  []
+);
 
   const handleGoToViewTriage = (encounterData: any, patientData: any) => {
     navigate('/urgent-care-view-triage', {
@@ -750,6 +954,38 @@ useEffect(() => {
     const minutes = Math.floor(dur.asMinutes());
 
     return `${minutes} min`;
+  };
+
+  const ENDED_ENCOUNTER_STATUSES = useMemo(
+    () => new Set(['COMPLETED', 'DISCHARGED', 'CANCELLED', 'CANCELED', 'CLOSED']),
+    []
+  );
+
+  const calculateLengthOfStay = (row: any) => {
+    const createdAt = row?.createdAt;
+    if (!createdAt) return '-';
+
+    const start = dayjs(createdAt);
+    if (!start.isValid()) return '-';
+
+    const statusUpper = String(row?.status ?? '').toUpperCase();
+    const isEnded = ENDED_ENCOUNTER_STATUSES.has(statusUpper);
+    const endRaw = row?.dischargeAt ?? row?.completedAt;
+
+    if (isEnded) {
+      if (!endRaw) return '-';
+      const end = dayjs(endRaw);
+      if (!end.isValid()) return '-';
+      const dur = dayjs.duration(end.diff(start));
+      const hours = Math.floor(dur.asHours());
+      const minutes = dur.minutes();
+      return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
+    }
+
+    const dur = dayjs.duration(dayjs(nowMs).diff(start));
+    const hours = Math.floor(dur.asHours());
+    const minutes = dur.minutes();
+    return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
   };
 
   const handleClearFilters = () => {
@@ -778,7 +1014,6 @@ useEffect(() => {
 
     const clearedSearch = { searchByField: 'fullName', patientName: '' };
     setPatientSearchDraft({ ...clearedSearch });
-    setPatientSearchApplied({ ...clearedSearch });
 
     setPage(0);
     setIsSearchTriggered(false);
@@ -872,7 +1107,7 @@ useEffect(() => {
         }
 
         if (statusUpper === 'COMPLETED') {
-          return <span className="location-table-style">Closed</span>;
+          return <span className="location-table-style">Completed</span>;
         }
 
         const assignments = row?.activeAssignmentsForEncounter ?? [];
@@ -945,6 +1180,27 @@ useEffect(() => {
         )
     },
     {
+      key: 'latestDiagnosticOrderStatus',
+      title: 'Diagnostic Order Status',
+      render: (row: any) => (
+        <DiagnosticOrderStatusCell
+          status={row?.latestDiagnosticOrderStatus}
+          encounterId={row?.id}
+        />
+      )
+    },
+    {
+      key: 'approvedResults',
+      title: 'APPROVED RESULTS',
+      render: (row: any) => (
+        <ApprovedResultsCell
+          encounterId={row?.id}
+          patientId={row?.patient?.id}
+          onGoToDiagnosticsResults={() => handleGoToDiagnosticsResults(row)}
+        />
+      )
+    },
+    {
       key: 'priorityLevel',
       title: 'PRIORITY',
       render: (row: any) => formatEnumString(row?.priorityLevel) ?? ''
@@ -974,11 +1230,33 @@ useEffect(() => {
       render: (row: any) => row?.startedBy ?? '-'
     },
     {
+      key: 'createdBy',
+      title: 'CREATED BY',
+        expandable: true,
+      render: (row: any) => {
+        console.log('createdBy row:', row);
+        const login = row?.createdBy ;
+
+        return <UserDateCell login={login} date={row?.createdAt } />;
+      }
+    },
+    {
+      key: 'assignedNurseName',
+      title: 'Assigned Nurse',
+      expandable: true,
+    },
+    {
       key: 'doorToPhysician',
       title: 'DOOR TO PHYSICIAN',
       expandable: true,
       render: (row: any) =>
         calculateDoorToPhysician(row?.createdAt, row?.startedDate)
+    },
+    {
+      key: 'lengthOfStay',
+      title: 'Length of Stay',
+      expandable: true,
+      render: (row: any) => calculateLengthOfStay(row)
     },
     {
       key: 'status',
@@ -993,8 +1271,9 @@ useEffect(() => {
           CANCELLED: '#ffc107',
           COMPLETED: '#6c757d',
           DISCHARGED: '#adb5bd',
-          PENDING_PAYMENT: '#fd7e14',
-          ASSIGNED_TO_BED: '#76bac8',
+          PENDING_PAYMENT: '#fd7e14'
+          ,
+          ASSIGNED_TO_BED: '#76bac8'
         };
 
         return (
@@ -1005,19 +1284,25 @@ useEffect(() => {
         );
       }
     },
+
     {
       key: 'actions',
       title: ' ',
       render: (row: any) => {
         const tooltipDoctor = <Tooltip>Go to Visit</Tooltip>;
+        const tooltipViewVisit = <Tooltip>View Visit</Tooltip>;
         const tooltipEMR = <Tooltip>Go to EMR</Tooltip>;
         const tooltipChangeBed = <Tooltip>Change Bed</Tooltip>;
+         const tooltipAssignedNurse = <Tooltip>Assign Nurse</Tooltip>;
         const tooltipCancel = <Tooltip>Cancel Visit</Tooltip>;
         const tooltipTriage = <Tooltip>View Triage</Tooltip>;
         const tooltipNurse = <Tooltip>Nurse Station</Tooltip>;
+
         const statusUpper = String(row?.status ?? '').toUpperCase();
         const isNew = statusUpper === 'NEW';
-
+        const isViewOnlyStatus = statusUpper === 'COMPLETED' || statusUpper === 'CANCELLED';
+        // A discharged visit is closed for nursing: saving there rewrote the closed visit.
+        const canOpenNurseStation = !isViewOnlyStatus && statusUpper !== 'DISCHARGED';
         return (
           <Form layout="inline" fluid className="nurse-doctor-form">
             <Whisper trigger="hover" placement="top" speaker={tooltipTriage}>
@@ -1035,39 +1320,60 @@ useEffect(() => {
               </div>
             </Whisper>
 
-            <Whisper trigger="hover" placement="top" speaker={tooltipDoctor}>
-              <div>
-                <MyButton
-                  size="small"
-                  onClick={() => {
-                    setLocalEncounter(row);
-                    handleGoToVisit(row);
-                  }}
-                >
-                  <FontAwesomeIcon icon={faUserDoctor} />
-                </MyButton>
-              </div>
-            </Whisper>
+            {isViewOnlyStatus && (
+              <Whisper trigger="hover" placement="top" speaker={tooltipViewVisit}>
+                <div>
+                  <MyButton
+                    size="small"
+                    backgroundColor="gray"
+                    onClick={() => {
+                      setLocalEncounter(row);
+                      handleViewVisit(row);
+                    }}
+                  >
+                    <FontAwesomeIcon icon={faEye} />
+                  </MyButton>
+                </div>
+              </Whisper>
+            )}
 
-            <Whisper trigger="hover" placement="top" speaker={tooltipNurse}>
-              <div>
-                <MyButton
-                  size="small"
-                  backgroundColor="black"
-                  onClick={() => {
-                    setLocalEncounter(row);
-                    setLocalPatient(row?.patientObject ?? { ...newPatient });
-                    if (row?.isObserved) {
-                      handleGoToNurseStation(row);
-                    } else {
-                      setOpenNurseAssessment(true);
-                    }
-                  }}
-                >
-                  <FontAwesomeIcon icon={faUserNurse} />
-                </MyButton>
-              </div>
-            </Whisper>
+            {!isViewOnlyStatus && (
+              <Whisper trigger="hover" placement="top" speaker={tooltipDoctor}>
+                <div>
+                  <MyButton
+                    size="small"
+                    onClick={() => {
+                      setLocalEncounter(row);
+                      handleGoToVisit(row);
+                    }}
+                  >
+                    <FontAwesomeIcon icon={faUserDoctor} />
+                  </MyButton>
+                </div>
+              </Whisper>
+            )}
+
+            {canOpenNurseStation && (
+              <Whisper trigger="hover" placement="top" speaker={tooltipNurse}>
+                <div>
+                  <MyButton
+                    size="small"
+                    backgroundColor="black"
+                    onClick={() => {
+                      setLocalEncounter(row);
+                      setLocalPatient(row?.patientObject ?? { ...newPatient });
+                      if (row?.isObserved) {
+                        handleGoToNurseStation(row);
+                      } else {
+                        setOpenNurseAssessment(true);
+                      }
+                    }}
+                  >
+                    <FontAwesomeIcon icon={faUserNurse} />
+                  </MyButton>
+                </div>
+              </Whisper>
+            )}
 
             {statusUpper !== 'COMPLETED' &&
               statusUpper !== 'DISCHARGED' &&
@@ -1084,6 +1390,25 @@ useEffect(() => {
                       }}
                     >
                       <FontAwesomeIcon icon={faBed} />
+                    </MyButton>
+                  </div>
+                </Whisper>
+              )}
+
+               {(statusUpper === 'ONGOING' ||
+              statusUpper === 'ASSIGNED_TO_BED' ||
+              statusUpper === 'TRIAGE_STARTED') && (
+                <Whisper trigger="hover" placement="top" speaker={tooltipAssignedNurse}>
+                  <div>
+                    <MyButton
+                      size="small"
+                      backgroundColor="gray"
+                      onClick={() => {
+                       setLocalEncounter(row);
+                       setOpenAllNursesModal(true);
+                      }}
+                    >
+                      <FontAwesomeIcon icon={faShareFromSquare} />
                     </MyButton>
                   </div>
                 </Whisper>
@@ -1107,7 +1432,6 @@ useEffect(() => {
                 </MyButton>
               </div>
             </Whisper>
-
             {isNew && (
               <Whisper trigger="hover" placement="top" speaker={tooltipCancel}>
                 <div>
@@ -1133,7 +1457,7 @@ useEffect(() => {
   const filters = () => (
     <>
       <div key={filtersKey}>
-        
+
         <Form layout="inline" fluid className="date-filter-form">
 
           <MyInput
@@ -1165,7 +1489,7 @@ useEffect(() => {
           <SearchPatientCriteria
             record={patientSearchDraft}
             setRecord={setPatientSearchDraft}
-            onSearchClick={handlePatientSearchClick}
+            liveSearchMinLength={0}
           />
 
           <MyInput
@@ -1195,7 +1519,10 @@ useEffect(() => {
           const fromDate = toISODate(dateFilter.fromDate);
           const toDate = toISODate(dateFilter.toDate);
 
-          const { patientName, mrn } = derivePatientFilters(patientSearchApplied);
+          const { patientName, mrn, primaryMobileNumber, documentNumber, dateOfBirth } =
+            derivePatientFilters(patientSearchDraft);
+
+          setPage(0);
 
           setAppliedFilters({
             departmentId: String(departmentId),
@@ -1204,13 +1531,16 @@ useEffect(() => {
             statusIn: uniqueNonEmpty(statusIn) ?? DEFAULT_STATUS,
             patientName,
             mrn,
+            primaryMobileNumber,
+            documentNumber,
+            dateOfBirth,
             encounterReasons: uniqueNonEmpty(encounterReasons),
             chiefComplaint: record?.chiefComplain || undefined,
             priorities: uniqueNonEmpty(priorities),
             hasPrescription,
             hasOrder,
             isObserved,
-            page,
+            page: 0,
             size: pageSize,
             sort: DEFAULT_SORT
           });
@@ -1271,16 +1601,16 @@ useEffect(() => {
     </>
   );
 
-const tableLoading =
-  isDepartmentFetching ||
-  isLoading ||
-  isFetching ||
-  patientsBulkLoading ||
-  isAssignmentsLoading ||
-  isAssignmentsFetching ||
-  isRoomsByIdsLoading ||
-  isBedsByIdsLoading;
-  
+  const tableLoading =
+    isDepartmentFetching ||
+    isLoading ||
+    isFetching ||
+    patientsBulkLoading ||
+    isAssignmentsLoading ||
+    isAssignmentsFetching ||
+    isRoomsByIdsLoading ||
+    isBedsByIdsLoading;
+
   if (!departmentId) {
     return (
       <Panel>
@@ -1318,6 +1648,14 @@ const tableLoading =
         >
           Bed Management
         </MyButton>
+
+        <MyButton
+          onClick={() => setOpenCollectSampleModal(true)}
+        >
+          <FontAwesomeIcon icon={faVialCircleCheck} />
+          <Translate>COLLECT SAMPLE</Translate>
+        </MyButton>
+
       </div>
 
       <div className="count-div-on-top-of-page-visit-list">
@@ -1478,6 +1816,18 @@ const tableLoading =
         confirmationQuestion="Do you want to start Nurse Assessment?"
         actionButtonLabel="Start"
         cancelButtonLabel="Close"
+      />
+
+      <CollectSambleModal
+        open={openCollectSampleModal}
+        setOpen={setOpenCollectSampleModal}
+        facilityId={selectedDepartment?.facilityId}
+        fromDepartmentId={departmentId}
+      />
+      <AssignNurseModal
+       open={openAllNursesModal}
+       setOpen={setOpenAllNursesModal}
+       encounterId={encounter?.id}
       />
     </Panel>
   );

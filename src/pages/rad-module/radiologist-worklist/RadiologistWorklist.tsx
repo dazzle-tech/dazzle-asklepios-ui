@@ -1,14 +1,17 @@
+import AdvancedSearchFilters from '@/components/AdvancedSearchFilters';
 import ChatModal from '@/components/ChatModal';
 import MyInput from '@/components/MyInput';
 import MyModal from '@/components/MyModal/MyModal';
 import MyTable, { ColumnConfig } from '@/components/MyTable/MyTable';
-import PatientSearch from '@/components/PatientSearch';
+import SearchPatientCriteria from '@/components/SearchPatientCriteria';
+import { useResolvePatientIdsFromCriteria } from '@/components/SearchPatientCriteria/resolvePatientIdsFromCriteria';
 import UserDateCell from '@/components/UserDateCell/UserDateCell';
 import { useAppSelector } from '@/hooks';
 import EncounterAttachment from '@/pages/patient/patient-profile/tabs/Attachment-new/EncounterAttachment';
 import { setDivContent, setPageCode } from '@/reducers/divSlice';
-import { useLazyFilterDiagnosticOrdersQuery, useLazyGetDiagnosticOrderByIdQuery } from '@/services/diagnosic-order/diagnosticOrderService';
+import { useLazyGetDiagnosticOrderByIdQuery } from '@/services/diagnosic-order/diagnosticOrderService';
 import { useLazyGetDiagnosticOrderTestByIdQuery } from '@/services/diagnosic-order/diagnosticOrderTestService';
+import { useLazyGetEncountersByIdsQuery } from '@/services/encounters/patientEncounterService';
 import { useGetBulkPatientBasicInfoMutation } from '@/services/patient/patientService';
 import {
   useLazyGetRadiologyReportPdfQuery
@@ -25,7 +28,8 @@ import {
   useApproveRadiologyReportMutation,
   useFilterRadiologyReportsQuery,
   useSecondApproveRadiologyReportMutation,
-  useLazyGetRadiologyImageLinksQuery
+  useLazyGetStudyImageLinkByReportIdQuery,
+  PacsStudyDTO
 } from '@/services/setup/diagnosticTest/diagnosticOrderTestReportService';
 import { faImage } from '@fortawesome/free-solid-svg-icons';
 
@@ -39,18 +43,22 @@ import {
   faComment,
   faEnvelope,
   faFileLines,
+  faImage,
   faPrint,
   faSheetPlastic
 } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { skipToken } from '@reduxjs/toolkit/query';
 import React, { useEffect, useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { MdAttachFile } from 'react-icons/md';
 import { useDispatch } from 'react-redux';
 import { Form, Tooltip, Whisper } from 'rsuite';
 import AddReportModal from './AddReportModal';
 import RadiologyImageLogModal from './RadiologyImageLogModal';
 import './style.less';
+import StudyImageViewerModal from './StudyImageViewrModal';
+import { extractApiErrorMessage } from '@/utils/apiErrorMessage';
 
 type Props = {
   refetchAllRadData: () => Promise<void>;
@@ -59,7 +67,7 @@ type Props = {
 const notifyFromApiError = (dispatch: any, e: any, fallbackMsg = 'Operation failed') => {
   const status = e?.status || e?.originalStatus || e?.data?.status;
 
-  const message = e?.data?.message || e?.data?.detail || e?.error || fallbackMsg;
+  const message = extractApiErrorMessage(e) || fallbackMsg;
 
   if (status === 400 || status === 409 || status === 422) {
     dispatch(
@@ -118,28 +126,31 @@ const RadiologyImageList = ({ refetchAllRadData }: Props) => {
     ...newDiagnosticOrderTestReportResponseVM
   });
 
-  const [selectedRowId, setSelectedRowId] = useState<number | string | null>(null);
+const [openStudiesModal, setOpenStudiesModal] = useState(false);
+
+const [studies, setStudies] = useState<PacsStudyDTO[]>([]);
   const [orderTestsMap, setOrderTestsMap] = useState<Record<string, any>>({});
   const [ordersMap, setOrdersMap] = useState<Record<string, any>>({});
   const [localHasCommentIds, setLocalHasCommentIds] = useState<(number | string)[]>([]);
   const [patientsMap, setPatientsMap] = useState<Record<string, any>>({});
+  const [encountersMap, setEncountersMap] = useState<Record<string, any>>({});
   const [getBulkPatientBasicInfo] = useGetBulkPatientBasicInfoMutation();
   const [fetchOrderTestById] = useLazyGetDiagnosticOrderTestByIdQuery();
   const [fetchOrderById] = useLazyGetDiagnosticOrderByIdQuery();
+  const [fetchEncountersByIds] = useLazyGetEncountersByIdsQuery();
+  const [encounterNumberFilter, setEncounterNumberFilter] = useState('');
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [sortColumn, setSortColumn] = useState('id');
   const [sortType, setSortType] = useState<'asc' | 'desc'>('desc');
 
-  const [selectedPatient, setSelectedPatient] =
-    useState<any>(null);
+  const EMPTY_PATIENT_SEARCH = { searchByField: 'fullName', patientName: '' };
+  const [patientSearch, setPatientSearch] = useState<any>({ ...EMPTY_PATIENT_SEARCH });
+  const [resolvedPatientIds, setResolvedPatientIds] = useState<number[] | null>(null);
+  const { resolvePatientIds } = useResolvePatientIdsFromCriteria();
 
-  const [orderIdIn, setOrderIdIn] =
-    useState<number[] | null>(null);
-
-  const [fetchOrders] =
-    useLazyFilterDiagnosticOrdersQuery();
-
+  const [fetchStudyImageLinkByReportId] =
+    useLazyGetStudyImageLinkByReportIdQuery();
   const [attachmentsModalOpen, setAttachmentsModalOpen] = useState(false);
   const attachmentsLocked = attachmentsModalOpen;
   const [selectedReportForAttachments, setSelectedReportForAttachments] = useState<any>(null);
@@ -258,9 +269,15 @@ const RadiologyImageList = ({ refetchAllRadData }: Props) => {
             }
             : {}),
 
-          ...(orderIdIn?.length
+          ...(resolvedPatientIds != null
             ? {
-              orderIdIn
+              patientIdIn: resolvedPatientIds.length > 0 ? resolvedPatientIds : [-1]
+            }
+            : {}),
+
+          ...(encounterNumberFilter.trim()
+            ? {
+              encounterNumber: encounterNumberFilter.trim()
             }
             : {})
         }
@@ -329,6 +346,30 @@ const RadiologyImageList = ({ refetchAllRadData }: Props) => {
     return uniqueNumbers(Object.values(ordersMap ?? {}).map((o: any) => o?.patientId));
   }, [ordersMap]);
 
+  const encounterIds = useMemo<number[]>(() => {
+    return uniqueNumbers(Object.values(ordersMap ?? {}).map((o: any) => o?.encounterId));
+  }, [ordersMap]);
+
+  useEffect(() => {
+    const missingIds = encounterIds.filter(id => !encountersMap[id]);
+    if (!missingIds.length) return;
+
+    fetchEncountersByIds({ ids: missingIds })
+      .unwrap()
+      .then((res: any[]) => {
+        setEncountersMap(prev => {
+          const next = { ...prev };
+          (res ?? []).forEach((encounter: any) => {
+            if (encounter?.id != null) {
+              next[encounter.id] = encounter;
+            }
+          });
+          return next;
+        });
+      })
+      .catch(() => { });
+  }, [encounterIds, fetchEncountersByIds, encountersMap]);
+
   useEffect(() => {
     if (!orderTestIds.length) return;
 
@@ -393,41 +434,42 @@ const RadiologyImageList = ({ refetchAllRadData }: Props) => {
       });
   }, [patientIds, getBulkPatientBasicInfo]);
 
+  const handleSearch = async () => {
+    if (attachmentsLocked) return;
+    const raw = patientSearch?.patientName;
+    const hasValue = raw instanceof Date || String(raw ?? '').trim().length > 0;
+    const ids = hasValue ? await resolvePatientIds(patientSearch) : null;
+    // Commit IDs before refetch so queries do not reuse the previous patientIdIn.
+    flushSync(() => {
+      setResolvedPatientIds(ids);
+      setPage(0);
+    });
+    refetch();
+  };
+
+  const handleClearFilters = () => {
+    const now = new Date();
+    setPage(0);
+    setPatientSearch({ ...EMPTY_PATIENT_SEARCH });
+    setResolvedPatientIds(null);
+    setDateFilter({ fromDate: now, toDate: now });
+    setDepartmentFilter({ departmentIds: [] });
+    setEncounterNumberFilter('');
+  };
+
   useEffect(() => {
-    if (!selectedPatient?.id) {
-      setOrderIdIn(null);
-      return;
-    }
-
-    fetchOrders({
-      patientIdIn: [selectedPatient.id],
-      page: 0,
-      size: 10000
-    })
-      .unwrap()
-      .then(res => {
-        const ids = (res?.data ?? [])
-          .map((order: any) => Number(order.id))
-          .filter((id: number) => Number.isFinite(id));
-
-        setOrderIdIn(ids);
-      })
-      .catch(() => setOrderIdIn([]));
-  }, [selectedPatient?.id]);
+    setPage(0);
+  }, [encounterNumberFilter]);
 
   const FilterModel = (
     <Form fluid className="table-header-content">
       <div className="filter-radiologist-worklist-main-container">
         <div className="patient-search-container">
-          <PatientSearch
-            value={selectedPatient}
-            onChange={patient => {
-              setPage(0);
-              setSelectedPatient(patient);
-            }}
-            showLabel={false}
-            width="22vw"
-            containerMinWidth={250}
+          <SearchPatientCriteria
+            record={patientSearch}
+            setRecord={setPatientSearch}
+            liveSearchMinLength={0}
+            searchMarginTop={0}
           />
         </div>
         <MyInput
@@ -471,7 +513,25 @@ const RadiologyImageList = ({ refetchAllRadData }: Props) => {
             setDepartmentFilter(rec);
           }}
         />
+
+        <MyInput
+          width={160}
+          fieldType="text"
+          fieldLabel="Encounter Number"
+          fieldName="encounterNumber"
+          placeholder="Encounter Number"
+          record={{ encounterNumber: encounterNumberFilter }}
+          setRecord={(rec: any) => {
+            setPage(0);
+            setEncounterNumberFilter(rec.encounterNumber ?? '');
+          }}
+        />
       </div>
+      <AdvancedSearchFilters
+        showAdvancedButton={false}
+        searchOnClick={handleSearch}
+        clearOnClick={handleClearFilters}
+      />
     </Form>
   );
 
@@ -511,23 +571,44 @@ const RadiologyImageList = ({ refetchAllRadData }: Props) => {
       await refetchAllRadData();
       await refetch();
     } catch (e: any) {
-      const backendMsg = e?.data?.message || e?.data?.detail || '';
-      if (
-        backendMsg.includes('different user') ||
-        backendMsg.includes('Second approve must be performed')
-      ) {
-        dispatch(
-          notify({
-            msg: 'Second approval must be done by another radiologist',
-            sev: 'warning'
-          })
-        );
-        return;
-      }
       notifyFromApiError(dispatch, e, 'Second Approve Failed');
     }
   };
+const handleViewImage = async (reportId: number) => {
+  try {
+    const response =
+      await fetchStudyImageLinkByReportId(reportId).unwrap();
 
+    if (!response?.length) {
+      dispatch(
+        notify({
+          msg: 'No study found for this report',
+          sev: 'warning'
+        })
+      );
+      return;
+    }
+
+    if (response.length === 1) {
+      window.open(
+        response[0].link,
+        '_blank',
+        'noopener,noreferrer'
+      );
+      return;
+    }
+
+    setStudies(response);
+    setOpenStudiesModal(true);
+
+  } catch (e) {
+    notifyFromApiError(
+      dispatch,
+      e,
+      'Failed to load radiology image'
+    );
+  }
+};
   const columns: ColumnConfig[] = useMemo(
     () => [
       {
@@ -558,6 +639,31 @@ const RadiologyImageList = ({ refetchAllRadData }: Props) => {
         }
       },
       {
+        key: 'orderNumber',
+        title: 'Order Number',
+        width: 140,
+        render: row => {
+          const orderTestId = Number(row?.orderTestId);
+          const ot = orderTestsMap?.[orderTestId];
+          const order = ordersMap?.[ot?.orderId];
+
+          return order?.orderNumber ?? ' ';
+        }
+      },
+      {
+        key: 'encounterNumber',
+        title: 'Encounter Number',
+        width: 140,
+        render: row => {
+          const orderTestId = Number(row?.orderTestId);
+          const ot = orderTestsMap?.[orderTestId];
+          const order = ordersMap?.[ot?.orderId];
+          const encounter = encountersMap?.[order?.encounterId];
+
+          return encounter?.encounterNumber ?? ' ';
+        }
+      },
+      {
         key: 'mrn',
         title: 'MRN',
         width: 120,
@@ -585,7 +691,7 @@ const RadiologyImageList = ({ refetchAllRadData }: Props) => {
       {
         key: 'report',
         title: 'Report',
-        width: 80,
+        width: 100,
         align: 'center',
         render: row => {
           const reportContent =
@@ -602,17 +708,31 @@ const RadiologyImageList = ({ refetchAllRadData }: Props) => {
               ? reportContent.replace(/<[^>]*>/g, '').trim().length > 0
               : !!reportContent;
 
+          const isSevere =
+            String(row?.severity ?? '').toUpperCase() === 'CRITICAL';
+
           return (
-            <Whisper speaker={<Tooltip>Add Report</Tooltip>}>
+            <Whisper
+              speaker={
+                <Tooltip>
+                  {isSevere ? 'Critical Result - Critical' : 'Add Report'}
+                </Tooltip>
+              }
+            >
               <span style={{ cursor: 'pointer' }}>
                 <FontAwesomeIcon
                   className="icon-radiologist-worklist-size"
                   icon={faSheetPlastic}
                   style={{
-                    color: hasReport ? '#1675e0' : '#969fb0'
+                    color: isSevere
+                      ? '#ff0000'
+                      : hasReport
+                        ? '#1675e0'
+                        : '#969fb0'
                   }}
                   onClick={() => {
-                    const ot = orderTestsMap[String(row.orderTestId)];
+                    const ot =
+                      orderTestsMap[String(row.orderTestId)];
 
                     setSelectedReportRow(row);
 
@@ -723,11 +843,11 @@ const RadiologyImageList = ({ refetchAllRadData }: Props) => {
       },
       {
         key: 'orderByAt',
-        title: 'Order By / At',
+        title: 'Reported By ',
         width: 200,
         render: row => (
           <UserDateCell
-            login={row.createdBy}
+            login={row.radiologistInformation}
             date={row.createdDate}
           />
         )
@@ -817,60 +937,14 @@ const RadiologyImageList = ({ refetchAllRadData }: Props) => {
                     icon={faImage}
                     className="icon-radiologist-worklist-size"
                     style={{
-                      cursor: row?.accessionNumber ? 'pointer' : 'not-allowed',
-                      opacity: row?.accessionNumber ? 1 : 0.4,
+                      cursor: 'pointer',
+                      opacity: 1,
                       color: '#1675e0'
                     }}
-                    onClick={async () => {
-                      try {
-                        if (!row?.id) {
-                          dispatch(
-                            notify({
-                              msg: 'Report not found',
-                              sev: 'warning'
-                            })
-                          );
-                          return;
-                        }
-
-                        const studies = await fetchStudyImageLinkByReportId(row.id).unwrap();
-
-                        if (!studies || studies.length === 0) {
-                          dispatch(
-                            notify({
-                              msg: 'No image found for this report',
-                              sev: 'warning'
-                            })
-                          );
-                          return;
-                        }
-
-                        const imageLink = studies[0]?.link;
-
-                        if (!imageLink) {
-                          dispatch(
-                            notify({
-                              msg: 'Image link is missing',
-                              sev: 'warning'
-                            })
-                          );
-                          return;
-                        }
-
-                        window.open(imageLink, '_blank', 'noopener,noreferrer');
-                      } catch (e) {
-                        notifyFromApiError(
-                          dispatch,
-                          e,
-                          'Failed to load radiology image'
-                        );
-                      }
-                    }}
-
+                    onClick={() => handleViewImage(row.id)}
                   />
                 </span>
               </Whisper>
-
             </div>
           );
         }
@@ -880,6 +954,7 @@ const RadiologyImageList = ({ refetchAllRadData }: Props) => {
       orderTestsMap,
       ordersMap,
       patientsMap,
+      encountersMap,
       departmentsMap,
       testsMap,
       localHasCommentIds,
@@ -1033,6 +1108,11 @@ const RadiologyImageList = ({ refetchAllRadData }: Props) => {
           )
         }
       />
+<StudyImageViewerModal
+  open={openStudiesModal}
+  onClose={() => setOpenStudiesModal(false)}
+  studies={studies}
+/>
 
       <MyModal
         open={openPrintModal}

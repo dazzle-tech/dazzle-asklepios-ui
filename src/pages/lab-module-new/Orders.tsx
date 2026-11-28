@@ -2,18 +2,19 @@ import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useState } 
 
 import MyTable from '@/components/MyTable';
 import Translate from '@/components/Translate';
-import { useAppSelector } from '@/hooks';
+import { useAppSelector, useAppDispatch } from '@/hooks';
 import { useFilterDiagnosticOrdersQuery } from '@/services/diagnosic-order/diagnosticOrderService';
 import { useGetBulkPatientBasicInfoMutation } from '@/services/patient/patientService';
 import { formatEnumString } from '@/utils';
-
-import { faLandMineOn } from '@fortawesome/free-solid-svg-icons';
+import { faLandMineOn, faSync } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { skipToken } from '@reduxjs/toolkit/query';
 import { Tooltip, Whisper } from 'rsuite';
 import { useGetPatientDiagnosesByEncounterIdQuery } from '@/services/medicalsheetsEncounter/clinicalVisit/patientDiagnosisService';
 import './styles.less';
-
+import PrintOrderSampleLabelAction from './PrintOrderSampleLabelAction';
+import { useRefreshHl7EventsMutation } from '../../services/refreshHl7EventsService';
+import { notify } from '@/utils/uiReducerActions';
 type OrdersProps = {
   order: any;
   setOrder: (order: any) => void;
@@ -23,9 +24,11 @@ type OrdersProps = {
   };
   loading?: boolean;
   orderNumberFilter?: string;
-    departmentFilter?: any;
-  selectedPatient?: any;
+  departmentFilter?: any;
+  /** null = no patient filter; [] or ids = filter (empty forces no rows via sentinel) */
+  patientIdIn?: number[] | null;
   filters?: React.ReactNode;
+  orderTests?: any[];
 };
 
 const Orders = forwardRef<any, OrdersProps>(
@@ -35,10 +38,13 @@ const Orders = forwardRef<any, OrdersProps>(
     dateFilter,
     loading,
     orderNumberFilter,
-    selectedPatient,
+    patientIdIn,
     departmentFilter,
-    filters
+    filters,
+    orderTests
   }, ref) => {
+    const dispatch = useAppDispatch();
+
     const authSlice = useAppSelector(state => state.auth);
     const selectedDepartment = authSlice.selectedDepartment;
 
@@ -55,21 +61,11 @@ const Orders = forwardRef<any, OrdersProps>(
       sort: ['isUrgent,desc', 'submittedDate,desc']
     });
 
-const { data: diagnosesList } = useGetPatientDiagnosesByEncounterIdQuery(
-  order?.encounterId ? { encounterId: order.encounterId } : skipToken
-);
+    const { data: diagnosesList } = useGetPatientDiagnosesByEncounterIdQuery(
+      order?.encounterId ? { encounterId: order.encounterId } : skipToken
+    );
 
-const diagnosisMap = useMemo(() => {
-  const map: Record<number, any> = {};
 
-  (diagnosesList ?? []).forEach((d: any) => {
-    if (d?.id != null) {
-      map[d.id] = d;
-    }
-  });
-
-  return map;
-}, [diagnosesList]);
 
     const fromDateParam = useMemo(() => {
       if (!dateFilter?.fromDate) return undefined;
@@ -88,14 +84,43 @@ const diagnosisMap = useMemo(() => {
     const departmentId =
       selectedDepartment?.id ?? selectedDepartment?.departmentId ?? selectedDepartment?.key;
 
-        useEffect(() => {
-          setPaginationParams(prev => ({ ...prev, page: 0 }));
-        }, [
-          orderNumberFilter,
-          selectedPatient?.id,
-          departmentFilter?.fromDepartmentIdIn
-        ]);
+    useEffect(() => {
+      setPaginationParams(prev => ({ ...prev, page: 0 }));
+    }, [
+      orderNumberFilter,
+      patientIdIn,
+      departmentFilter?.fromDepartmentIdIn
+    ]);
+    const [refreshHl7Events, { isLoading: isRefreshing }] =
+      useRefreshHl7EventsMutation();
 
+
+    const handleRefreshHl7 = async () => {
+      if (!order?.encounterId) {
+        return;
+      }
+
+      try {
+        await refreshHl7Events({
+          encounterId: order.encounterId,
+          orderTestIds: orderTests?.map(t => t.id) ?? [],
+        }).unwrap();
+
+        dispatch(
+          notify({
+            msg: 'HL7 events refreshed successfully',
+            sev: 'success'
+          })
+        );
+      } catch (e) {
+        dispatch(
+          notify({
+            msg: 'Failed to refresh HL7 events',
+            sev: 'error'
+          })
+        );
+      }
+    };
     const {
       data: ordersResponse,
       isFetching,
@@ -103,31 +128,33 @@ const diagnosisMap = useMemo(() => {
     } = useFilterDiagnosticOrdersQuery(
       departmentId
         ? {
-  page: paginationParams.page,
-  size: paginationParams.size,
-  sort: paginationParams.sort,
-  status: 'SUBMITTED',
-  testType: 'LABORATORY',
-  departmentId: selectedDepartment?.departmentId,
-  submittedDateFrom: fromDateParam,
-  submittedDateTo: toDateParam,
+          page: paginationParams.page,
+          size: paginationParams.size,
+          sort: paginationParams.sort,
+          status: 'SUBMITTED',
+          testType: 'LABORATORY',
+          departmentId: selectedDepartment?.departmentId,
+          submittedDateFrom: fromDateParam,
+          submittedDateTo: toDateParam,
 
-  ...(selectedPatient?.id
-    ? { patientIdIn: [selectedPatient.id] }
-    : {}),
+          ...(patientIdIn != null
+            ? {
+                patientIdIn: patientIdIn.length > 0 ? patientIdIn : [-1]
+              }
+            : {}),
 
-    ...(departmentFilter?.fromDepartmentIdIn
-  ? {
-      fromDepartmentIdIn: [
-        Number(departmentFilter.fromDepartmentIdIn)
-      ]
-    }
-  : {}),
+          ...(departmentFilter?.fromDepartmentIdIn
+            ? {
+              fromDepartmentIdIn: [
+                Number(departmentFilter.fromDepartmentIdIn)
+              ]
+            }
+            : {}),
 
-  ...(orderNumberFilter?.trim()
-    ? { orderNumber: orderNumberFilter.trim() }
-    : {})
-          }
+          ...(orderNumberFilter?.trim()
+            ? { orderNumber: orderNumberFilter.trim() }
+            : {})
+        }
         : skipToken
     );
 
@@ -210,7 +237,6 @@ const diagnosisMap = useMemo(() => {
         render: (r: any) => {
           const rawDate = r.submittedDate ?? r.submittedAt ?? r.createdAt;
           if (!rawDate) return ' ';
-
           const d = new Date(rawDate);
           if (isNaN(d.getTime())) return rawDate;
 
@@ -240,11 +266,21 @@ const diagnosisMap = useMemo(() => {
         flexGrow: 3,
         render: (r: any) => {
           const patient = patientsMap[Number(r.patientId)];
+          const fullName = [
+            patient?.firstName,
+            patient?.secondName,
+            patient?.lastName
+          ]
+            .filter(Boolean)
+            .join(' ');
+
           return (
             <>
-              <span>{patient ? `${patient.firstName} ${patient.lastName}` : '—'}</span>
+              <span>{fullName || '—'}</span>
               <br />
-              <span className="date-table-style">{patient?.medicalRecordNumber ?? '—'}</span>
+              <span className="date-table-style">
+                {patient?.medicalRecordNumber ?? '—'}
+              </span>
             </>
           );
         }
@@ -265,7 +301,40 @@ const diagnosisMap = useMemo(() => {
               <FontAwesomeIcon icon={faLandMineOn} className="urgent-icon-style" />
             </Whisper>
           ) : null
+      },
+      {
+        key: 'print',
+        title: <Translate>PRINT</Translate>,
+        width: 30,
+        render: (rowData: any) => <PrintOrderSampleLabelAction rowData={rowData} />
+      },
+      {
+        key: 'refresh',
+        title: <Translate>REFRESH</Translate>,
+        width: 100,
+        render: (rowData: any) => {
+          if (rowData.id !== order?.id) {
+            return null;
+          }
+
+          return (
+            <Whisper
+              placement="top"
+              speaker={<Tooltip>Refresh Order</Tooltip>}
+            >
+              <span>
+                <FontAwesomeIcon
+                  icon={faSync}
+                  className="refresh-icon-style"
+                  spin={isRefreshing}
+                  onClick={handleRefreshHl7}
+                />
+              </span>
+            </Whisper>
+          );
+        }
       }
+
     ];
 
     // Direction handling for RTL/LTR
@@ -275,6 +344,7 @@ const diagnosisMap = useMemo(() => {
 
     return (
       <div dir={dir}>
+
         <MyTable
           data={ordersList}
           columns={tableColumns}

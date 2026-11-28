@@ -130,3 +130,9 @@ dist
 .pnp.*
 
 .idea
+
+# Webpack CLI / production build output (see webpack.config.js output.path)
+/assets/
+
+# Stimulsoft packed scripts are copied from node_modules on webpack start
+public/stimulsoft/*.pack.js

@@ -3,7 +3,9 @@ import ChatModal from '@/components/ChatModal';
 import MyButton from '@/components/MyButton/MyButton';
 import MyInput from '@/components/MyInput';
 import MyTable from '@/components/MyTable';
+import { ColumnConfig } from '@/components/MyTable/MyTable';
 import Translate from '@/components/Translate';
+import UserDateCell from '@/components/UserDateCell/UserDateCell';
 import { useAppDispatch, useAppSelector } from '@/hooks';
 import {
   useAcceptDiagnosticOrderTestMutation,
@@ -17,11 +19,12 @@ import {
   useCreateDiagnosticOrderTestTechnicianNoteMutation,
   useGetNotesByOrderTestIdQuery
 } from '@/services/diagnosic-order/diagnosticOrderTestTechnicianNoteService';
-import { useGetAllDiagnosticTestsQuery } from '@/services/setup/diagnosticTest/diagnosticTestService';
-import { useGetAllLaboratoriesQuery } from '@/services/setup/diagnosticTest/laboratoryService';
+import { useLazyGetDiagnosticTestsByIdsQuery } from '@/services/setup/diagnosticTest/diagnosticTestService';
+import { useLazyGetLaboratoriesByTestIdsQuery } from '@/services/setup/diagnosticTest/laboratoryService';
+import { useLazyGetIcdDiagnosesByIdsQuery } from '@/services/setup/icdTreeService';
 import { useGetLovValuesByCodeQuery } from '@/services/setupService';
 import { DiagnosticOrderTestStatus } from '@/types/model-types-new';
-import { formatDateWithoutSeconds, formatEnumString } from '@/utils';
+import { formatEnumString } from '@/utils';
 import { notify } from '@/utils/uiReducerActions';
 import { faComment, faPlusCircle, faVialCircleCheck } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -34,13 +37,15 @@ import { Checkbox, Form, HStack, Panel, Tooltip, Whisper } from 'rsuite';
 import AddResultModal from './AddResultModal';
 import BulkCollectSampleModal from './BulkCollectSampleModal';
 import ExternalLabAction from './ExternalLabAction';
-import SampleModal from './SampleModal';
-import './styles.less';
-import { ColumnConfig } from '@/components/MyTable/MyTable';
 import PrintSampleLabelAction from './PrintSampleLabelAction';
-import { useLazyGetIcdDiagnosesByIdsQuery } from '@/services/setup/icdTreeService';
-import { useGetUserFullNameByLoginQuery } from '@/services/userService';
-import UserDateCell from '@/components/UserDateCell/UserDateCell';
+import PrintSelectedSampleLabelsAction from './PrintSelectedSampleLabelsAction';
+import SampleModal from './SampleModal';
+import PreAuthorizationStatusBadge from '@/components/PreAuthorizationStatusBadge/PreAuthorizationStatusBadge';
+import {
+  PRE_AUTHORIZATION_SAMPLE_LOCK_MESSAGE,
+  isSampleBlockedByPreAuthorization
+} from '@/utils/preAuthorizationSampleLock';
+import './styles.less';
 
 type Props = {
   order: any;
@@ -115,26 +120,22 @@ const Tests = forwardRef<any, Props>(
 
     const { data: labCatLovQueryResponse } = useGetLovValuesByCodeQuery('LAB_CATEGORIES');
 
-    const { data: allTestsResponse } = useGetAllDiagnosticTestsQuery({
-      page: 0,
-      size: 10000
-    });
-
-    const allTests = allTestsResponse?.data ?? [];
+    const [fetchDiagnosticTestsByIds, { data: diagnosticTestsByIds }] =
+      useLazyGetDiagnosticTestsByIdsQuery();
 
     const {
       data: notesResponse,
       isFetching: isNotesFetching,
       refetch: refetchNotes
     } = useGetNotesByOrderTestIdQuery(
-  selectedNoteTestId
-    ? {
-        orderTestId: selectedNoteTestId,
-        page: 0,
-        size: 100
-      }
-    : skipToken
-);
+      selectedNoteTestId
+        ? {
+          orderTestId: selectedNoteTestId,
+          page: 0,
+          size: 100
+        }
+        : skipToken
+    );
 
 
     const [createNote, { isLoading: isSendingNote }] =
@@ -180,7 +181,9 @@ const Tests = forwardRef<any, Props>(
     );
 
     const orderTests = testsResponse?.data ?? [];
-
+    useEffect(() => {
+      onTestsLoaded?.(testsResponse?.data ?? []);
+    }, [testsResponse?.data, onTestsLoaded]);
     useImperativeHandle(ref, () => ({
       fetchTest
     }));
@@ -195,20 +198,73 @@ const Tests = forwardRef<any, Props>(
     const [rejectTest] = useRejectDiagnosticOrderTestMutation();
     const [undoAcceptTest, { isLoading: isUndoing }] = useUndoAcceptDiagnosticOrderTestMutation();
 
+    const orderTestIds = useMemo(
+      () =>
+        Array.from(
+          new Set(
+            (orderTests ?? [])
+              .map((item: any) => item.testId)
+              .filter((id): id is number => id != null)
+          )
+        ),
+      [orderTests]
+    );
+
+    useEffect(() => {
+      if (!orderTestIds.length) return;
+
+      fetchDiagnosticTestsByIds({ ids: orderTestIds });
+    }, [fetchDiagnosticTestsByIds, orderTestIds]);
+
     const testsMap = useMemo(() => {
-      return new Map(allTests.map(t => [t.id, t]));
-    }, [allTests]);
+      return new Map((diagnosticTestsByIds ?? []).map((t: any) => [t.id, t]));
+    }, [diagnosticTestsByIds]);
 
-    const { data: allLabsResponse } = useGetAllLaboratoriesQuery({
-      page: 0,
-      size: 10000
-    });
+    const [fetchLaboratoryByTestId] = useLazyGetLaboratoriesByTestIdsQuery();
+    const [labsByTestIdMapState, setLabsByTestIdMapState] = useState<Record<number, any>>({});
 
-    const allLabs = allLabsResponse?.data ?? [];
+    useEffect(() => {
+      if (!orderTestIds.length) {
+        setLabsByTestIdMapState({});
+        return;
+      }
+
+      let isMounted = true;
+
+      Promise.all(
+        orderTestIds.map(async (testId) => {
+          const lab = await fetchLaboratoryByTestId({ testIds: [testId] }).unwrap();
+          return [testId, lab[0]] as const;
+        })
+      )
+        .then((entries) => {
+          if (!isMounted) return;
+
+          const nextMap: Record<number, any> = {};
+          entries.forEach(([testId, lab]) => {
+            if (lab != null) {
+              nextMap[testId] = lab;
+            }
+          });
+
+          setLabsByTestIdMapState(nextMap);
+        })
+        .catch(() => {
+          if (isMounted) {
+            setLabsByTestIdMapState({});
+          }
+        });
+
+      return () => {
+        isMounted = false;
+      };
+    }, [fetchLaboratoryByTestId, orderTestIds]);
 
     const labByTestIdMap = useMemo(() => {
-      return new Map(allLabs.map(lab => [lab.testId, lab]));
-    }, [allLabs]);
+      return new Map(
+        Object.entries(labsByTestIdMapState).map(([testId, lab]) => [Number(testId), lab])
+      );
+    }, [labsByTestIdMapState]);
 
     const normalizedOrderTests = useMemo(() => {
       return orderTests.map(orderTest => {
@@ -612,16 +668,34 @@ const Tests = forwardRef<any, Props>(
         width: 60,
         align: 'center',
         render: (rowData: any) => {
+          const blockedByPreAuthorization = isSampleBlockedByPreAuthorization(rowData);
           const canCollectSample =
             rowData.status === DiagnosticOrderTestStatus.SUBMITTED &&
-            rowData.processingStatus !== DiagnosticOrderTestStatus.REJECTED;
+            rowData.processingStatus !== DiagnosticOrderTestStatus.REJECTED &&
+            !blockedByPreAuthorization;
+          // Accept requires a collected sample, so later statuses also mean collected
+          const isSampleCollected = [
+            DiagnosticOrderTestStatus.SAMPLE_COLLECTED,
+            DiagnosticOrderTestStatus.ACCEPTED,
+            DiagnosticOrderTestStatus.RESULT_READY,
+            DiagnosticOrderTestStatus.RESULT_APPROVED,
+            DiagnosticOrderTestStatus.RESULT_REJECTED
+          ].includes(rowData.processingStatus);
           return (
             <HStack spacing={10}>
               <FontAwesomeIcon
                 icon={faVialCircleCheck}
                 className="icon-laboratory-size"
-                style={{ fontSize: '1em', cursor: canCollectSample ? 'pointer' : 'not-allowed' }}
+                style={{
+                  fontSize: '1em',
+                  cursor: canCollectSample ? 'pointer' : 'not-allowed',
+                  ...(isSampleCollected && { color: 'var(--primary-blue)' })
+                }}
                 onClick={() => {
+                  if (blockedByPreAuthorization) {
+                    dispatch(notify({ msg: PRE_AUTHORIZATION_SAMPLE_LOCK_MESSAGE, sev: 'warning' }));
+                    return;
+                  }
                   if (!canCollectSample) {
                     dispatch(
                       notify({
@@ -647,6 +721,15 @@ const Tests = forwardRef<any, Props>(
         render: (rowData: any) => <>{formatEnumString(rowData.processingStatus ?? '—')}</>
       },
       {
+        key: 'preAuthorizationStatus',
+        title: <Translate>PRE-AUTH</Translate>,
+        width: 110,
+        align: 'center',
+        render: (rowData: any) => (
+          <PreAuthorizationStatusBadge status={rowData.preAuthorizationStatus} />
+        )
+      },
+      {
         key: 'action',
         dataKey: '',
         title: <Translate>ACTION</Translate>,
@@ -667,7 +750,8 @@ const Tests = forwardRef<any, Props>(
             ![
               DiagnosticOrderTestStatus.RESULT_READY,
               DiagnosticOrderTestStatus.RESULT_APPROVED,
-              DiagnosticOrderTestStatus.REJECTED
+              DiagnosticOrderTestStatus.REJECTED,
+              DiagnosticOrderTestStatus.ACCEPTED
             ].includes(rowData.processingStatus);
 
           const canUndoAccept =
@@ -751,7 +835,7 @@ const Tests = forwardRef<any, Props>(
         align: 'center',
         render: (rowData: any) => <PrintSampleLabelAction rowData={rowData} />
       },
-      
+
       {
         key: 'acceptedatby',
         dataKey: '',
@@ -828,7 +912,16 @@ const Tests = forwardRef<any, Props>(
             <MyButton
               prefixIcon={() => <FontAwesomeIcon icon={faVialCircleCheck} />}
               disabled={!selectedRows.length}
-              onClick={() => setOpenBulkSampleModal(true)}
+              onClick={() => {
+                const blocked = normalizedOrderTests.some(
+                  t => selectedRows.includes(t.id) && isSampleBlockedByPreAuthorization(t)
+                );
+                if (blocked) {
+                  dispatch(notify({ msg: PRE_AUTHORIZATION_SAMPLE_LOCK_MESSAGE, sev: 'warning' }));
+                  return;
+                }
+                setOpenBulkSampleModal(true);
+              }}
             >
               Bulk Collect Sample
             </MyButton>
@@ -859,6 +952,12 @@ const Tests = forwardRef<any, Props>(
             </MyButton>
           </span>
         </Whisper>
+
+        <Whisper placement="top" speaker={<Tooltip>Print Selected Sample Labels</Tooltip>}>
+          <span style={{ display: 'inline-block' }}>
+            <PrintSelectedSampleLabelsAction orderTestIds={selectedRows} />
+          </span>
+        </Whisper>
       </HStack>
     );
 
@@ -872,8 +971,8 @@ const Tests = forwardRef<any, Props>(
             width={200}
             placeholder="Select Category"
             selectData={labCatLovQueryResponse?.object}
-             selectDataLabel="lovDisplayVale"
- disableByField='isValid'
+            selectDataLabel="lovDisplayVale"
+            disableByField='isValid'
 
             selectDataValue="key"
             record={testKeyFilter}
@@ -914,7 +1013,7 @@ const Tests = forwardRef<any, Props>(
               onRowsPerPageChange={e =>
                 setPaginationParams(prev => ({ ...prev, size: Number(e.target.value), page: 0 }))
               }
-              
+
               onSortChange={(column, type) => {
                 const invalidSortFields = ['action', 'check', 'collectsample', 'print'];
 

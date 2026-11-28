@@ -4,11 +4,13 @@ import MyBadgeStatus from '@/components/MyBadgeStatus/MyBadgeStatus';
 import SectionContainer from '@/components/SectionsoContainer';
 import Translate from '@/components/Translate';
 import { useAppDispatch, useAppSelector } from '@/hooks';
+import { useIsAmendmentOpen } from '@/pages/encounter/useIsAmendmentOpen';
 import { formatDateWithoutSeconds, formatEnumString } from '@/utils';
 import { notify } from '@/utils/uiReducerActions';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faCheckDouble,
+  faTriangleExclamation,
   faXmark
 } from '@fortawesome/free-solid-svg-icons';
 import CheckRoundIcon from '@rsuite/icons/CheckRound';
@@ -18,7 +20,6 @@ import { useGetActiveIngredientsQuery } from '@/services/setup/activeIngredients
 
 import {
   useFilterUccMedicationOrdersQuery,
-  useAdministerUccMedicationOrderMutation,
   useDiscardUccMedicationOrderMutation,
   useDoubleCheckUccMedicationOrderMutation
 } from '@/services/medicalsheetsEncounter/uccMedicationOrder/uccMedicationOrderService';
@@ -29,6 +30,11 @@ import { useEnumOptions } from '@/services/enumsApi';
 import CancellationModal from '@/components/CancellationModal';
 import { useGetUserFullNameByLoginQuery } from '@/services/userService';
 import { skipToken } from '@reduxjs/toolkit/query';
+import MedicationAdministrationModal from '@/pages/encounter/urgent-care/MedicationAdministrationModal';
+import MedicationAdministrationLogs from '@/pages/encounter/urgent-care/MedicationAdministrationLogs';
+import { Tooltip, Whisper } from 'rsuite';
+import { useLocation } from 'react-router-dom';
+import UccCreatePlanIcon from './UccCreatePlanIcon';
 
 type Props = {
   patient: any;
@@ -42,12 +48,29 @@ type MedicationOrderRow = {
   };
 
   activeIngredientId?: number;
+
   instructionText?: string;
+
+  dose?: number;
+  doseUnit?: string;
+  route?: string;
+
+  frequency?: string;
+  frequencyNumber?: number;
+  frequencyUnit?: string;
+  duration?: number;
+  startTime?: string;
+  doseTime?: string;
+  orderGroupId?: number;
+
   status?: string;
   isHighAlert?: boolean;
 
   createdBy?: string;
   createdDate?: string;
+
+  doubleCheckedBy?: string | null;
+  doubleCheckedDate?: string | null;
 
   administeredBy?: string;
   administeredDate?: string;
@@ -84,27 +107,36 @@ const MedicationClassCell = ({
 };
 
 const InstructionsCell = ({
-  text,
+  row,
   unitMap,
-  frequencyMap,
   roaMap
 }: any) => {
-  const parsed = useMemo(() => {
-    if (!text) return '-';
+  // Manual instructions are stored directly in instructionText
+  if (row?.instructionType === 'MANUAL_INSTRUCTIONS') {
+    return <>{row?.instructionText || '-'}</>;
+  }
 
-    const parts = text.split(',').map((x: string) => x.trim());
+  const parts = [
+    row?.dose,
+    row?.doseUnit
+      ? unitMap[String(row.doseUnit)] || row.doseUnit
+      : null,
+    row?.frequency
+      ? formatEnumString(row.frequency)
+      : row?.frequencyNumber && row?.frequencyUnit
+        ? `${row.frequencyNumber} ${formatEnumString(row.frequencyUnit)}`
+        : null,
+    row?.route
+      ? roaMap[String(row.route)] || row.route
+      : null
+  ].filter(
+    value =>
+      value !== null &&
+      value !== undefined &&
+      value !== ''
+  );
 
-    return parts
-      .map((part: string, index: number) => {
-        if (index === 1) return unitMap[part] || part;
-        if (index === 2) return frequencyMap[part] || part;
-        if (index === 3) return roaMap[part] || part;
-        return part;
-      })
-      .join(', ');
-  }, [text]);
-
-  return <>{parsed}</>;
+  return <>{parts.length > 0 ? parts.join(', ') : '-'}</>;
 };
 
 const formatDate = (date: any) => {
@@ -117,9 +149,16 @@ const formatDate = (date: any) => {
   return d.toISOString().split('T')[0];
 };
 
-const UCCMedications = ({ patient }: Props) => {
+const UCCMedications = ({ patient, ...props }: Props) => {
   const dispatch = useAppDispatch();
+  const location = useLocation();
+  const isAmendmentOpen = useIsAmendmentOpen();
+  const edit = isAmendmentOpen || (props.edit ?? location.state?.edit ?? false);
+  const [administrationModalOpen, setAdministrationModalOpen] =
+    useState(false);
 
+  const [selectedOrderId, setSelectedOrderId] =
+    useState<number | null>(null);
   const user = useAppSelector(
     (state: any) => state.auth.user
   );
@@ -129,10 +168,11 @@ const UCCMedications = ({ patient }: Props) => {
   const weekAgo = new Date();
   weekAgo.setDate(today.getDate() - 7);
 
+  // Newest medication first; its doses in time order (first dose on top)
   const [orderedParams, setOrderedParams] = useState({
     page: 0,
     size: 10,
-    sort: 'createdDate,desc'
+    sort: ['orderGroupId,desc', 'doseTime,asc', 'id,asc']
   });
 
   const [adminParams, setAdminParams] = useState({
@@ -180,7 +220,7 @@ const UCCMedications = ({ patient }: Props) => {
 
   const orderedRows = orderedResponse?.data || [];
   const administeredRows = adminResponse?.data || [];
-    const { data: activeIngredientsRes } = useGetActiveIngredientsQuery({
+  const { data: activeIngredientsRes } = useGetActiveIngredientsQuery({
     page: 0,
     size: 1000
   });
@@ -200,8 +240,6 @@ const UCCMedications = ({ patient }: Props) => {
   const { data: unitLov } =
     useGetLovValuesByCodeQuery('UOM');
 
-  const { data: frequencyLov } =
-    useGetLovValuesByCodeQuery('MED_FREQUENCY');
 
   const roaOptions =
     useEnumOptions('RouteOfAdministration');
@@ -216,16 +254,6 @@ const UCCMedications = ({ patient }: Props) => {
     return map;
   }, [unitLov]);
 
-  const frequencyMap = useMemo(() => {
-    const map: Record<string, string> = {};
-
-    (frequencyLov?.object || []).forEach((item: any) => {
-      map[String(item.key)] = item.lovDisplayVale;
-    });
-
-    return map;
-  }, [frequencyLov]);
-
   const roaMap = useMemo(() => {
     const map: Record<string, string> = {};
 
@@ -236,10 +264,7 @@ const UCCMedications = ({ patient }: Props) => {
     return map;
   }, [roaOptions]);
 
-  const [
-    administerOrder,
-    { isLoading: administering }
-  ] = useAdministerUccMedicationOrderMutation();
+
 
   const [
     discardOrder,
@@ -262,35 +287,9 @@ const UCCMedications = ({ patient }: Props) => {
       discardReason: ''
     });
 
-  const handleAdminister = async (
-    row: MedicationOrderRow
-  ) => {
-    try {
-      await administerOrder(row.id).unwrap();
-
-      dispatch(
-        notify({
-          msg: 'Medication administered successfully',
-          sev: 'success'
-        })
-      );
-
-      refetchOrdered();
-      refetchAdmin();
-    } catch (e: any) {
-      dispatch(
-        notify({
-          msg:
-            e?.data?.detail ||
-            'Administer failed',
-          sev: 'error'
-        })
-      );
-    }
-  };
 
   const handleDiscard = async () => {
-    if (!selectedRow) return;
+    if (isAmendmentOpen || !selectedRow) return;
 
     try {
       await discardOrder({
@@ -325,13 +324,13 @@ const UCCMedications = ({ patient }: Props) => {
   const handleDoubleCheck = async (
     row: MedicationOrderRow
   ) => {
+    if (isAmendmentOpen) return;
     try {
       await doubleCheckOrder(row.id).unwrap();
 
       dispatch(
         notify({
-          msg:
-            'Medication double checked successfully',
+          msg: 'Medication double checked successfully',
           sev: 'success'
         })
       );
@@ -339,11 +338,14 @@ const UCCMedications = ({ patient }: Props) => {
       refetchOrdered();
       refetchAdmin();
     } catch (e: any) {
+      const errorMessage =
+        e?.data?.detail === 'same_user_double_check'
+          ? 'Double-check must be performed by another user'
+          : e?.data?.detail || 'Double check failed';
+
       dispatch(
         notify({
-          msg:
-            e?.data?.detail ||
-            'Double check failed',
+          msg: errorMessage,
           sev: 'error'
         })
       );
@@ -386,12 +388,22 @@ const UCCMedications = ({ patient }: Props) => {
       minWidth: 300,
       render: (row: MedicationOrderRow) => (
         <InstructionsCell
-          text={row.instructionText}
+          row={row}
           unitMap={unitMap}
-          frequencyMap={frequencyMap}
           roaMap={roaMap}
         />
       )
+    },
+    {
+      key: 'doseTime',
+      title: (
+        <Translate>DOSE TIME</Translate>
+      ),
+      minWidth: 160,
+      render: (row: MedicationOrderRow) =>
+        row.doseTime
+          ? formatDateWithoutSeconds(row.doseTime)
+          : '-'
     },
     {
       key: 'prescribed',
@@ -413,6 +425,19 @@ const UCCMedications = ({ patient }: Props) => {
       )
     },
     {
+      key: 'highAlert',
+      title: <Translate>HIGH ALERT</Translate>,
+      minWidth: 120,
+      align: 'center',
+      render: (row: MedicationOrderRow) =>
+        row.isHighAlert && (
+          <FontAwesomeIcon
+            icon={faTriangleExclamation}
+            color="red"
+          />
+        )
+    },
+    {
       key: 'status',
       title: (
         <Translate>STATUS</Translate>
@@ -420,83 +445,135 @@ const UCCMedications = ({ patient }: Props) => {
       minWidth: 140,
       render: (row: MedicationOrderRow) =>
         formatEnumString(row.status)
-    },    {
+    },
+    {
       key: 'actions',
       title: <Translate>ACTIONS</Translate>,
-      width: 120,
+      width: 150,
       align: 'center',
       render: (row: MedicationOrderRow) => {
-        if (row.status === 'SUBMITTED') {
-          return (
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'center',
-                gap: 12
-              }}
-            >
-              <CheckRoundIcon
-                className="medication-record-order-icons-size"
-                style={{ cursor: 'pointer' }}
-                onClick={() => handleAdminister(row)}
-              />
+        return (
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'center',
+              alignItems: 'center',
+              gap: 12
+            }}
+          >
+            {row.status === 'SUBMITTED' && (
+              <>
+                <Whisper
+                  placement="top"
+                  speaker={
+                    <Tooltip>
+                      <Translate>Administer</Translate>
+                    </Tooltip>
+                  }
+                >
+                  <CheckRoundIcon
+                    className="icons-style medication-record-order-icons-size"
+                    style={{
+                      cursor:
+                        edit
+                          ? 'not-allowed'
+                          : 'pointer',
+                      opacity:
+                        edit
+                          ? 0.5
+                          : 1
+                    }}
+                    onClick={() => {
+                      if(edit) return
+                      setSelectedOrderId(row.id);
+                      setAdministrationModalOpen(true);
+                    }}
+                  />
+                </Whisper>
 
-              <FontAwesomeIcon
-                icon={faXmark}
-                className="medication-record-order-icons-size"
-                style={{ cursor: 'pointer' }}
-                onClick={() => {
-                  setSelectedRow(row);
-                  setCancelObject({
-                    discardReason: ''
-                  });
-                  setOpenDiscardModal(true);
-                }}
-              />
-            </div>
-          );
-        }
 
-        if (row.status === 'WAITING_DOUBLE_CHECK') {
-          const currentUser =
-            user?.login || user?.username;
+                <Whisper
+                  placement="top"
+                  speaker={
+                    <Tooltip>
+                      <Translate>Discard</Translate>
+                    </Tooltip>
+                  }
+                >
+                  <FontAwesomeIcon
+                    icon={faXmark}
+                    className="icons-style medication-record-order-icons-size"
+                    style={{
+                      cursor:
+                        edit
+                          ? 'not-allowed'
+                          : 'pointer',
+                      opacity:
+                        edit
+                          ? 0.5
+                          : 1
+                    }}
+                    onClick={() => {
+                      if(edit) return
+                      setSelectedRow(row);
+                      setCancelObject({
+                        discardReason: ''
+                      });
+                      setOpenDiscardModal(true);
+                    }}
+                  />
+                </Whisper>
 
-          const isSameUser =
-            row.administeredBy &&
-            currentUser &&
-            row.administeredBy.toLowerCase() ===
-              currentUser.toLowerCase();
+                <UccCreatePlanIcon row={row} disabled={edit} onSaved={() => refetchOrdered()} />
 
-          return (
-            <FontAwesomeIcon
-              icon={faCheckDouble}
-              className="medication-record-order-icons-size"
-              style={{
-                cursor: isSameUser
-                  ? 'not-allowed'
-                  : 'pointer',
-                opacity: isSameUser ? 0.4 : 1
-              }}
-              onClick={() => {
-                if (isSameUser) {
-                  dispatch(
-                    notify({
-                      msg:
-                        'Double check must be done by another user',
-                      sev: 'warning'
-                    })
-                  );
-                  return;
+              </>
+            )}
+
+            {row.status === 'WAITING_DOUBLE_CHECK' && (
+              <Whisper
+                placement="top"
+                speaker={
+                  <Tooltip>
+                    <Translate>Double Check</Translate>
+                  </Tooltip>
                 }
+              >
+                <FontAwesomeIcon
+                  icon={faCheckDouble}
+                  className="medication-record-order-icons-size"
+                  style={{
+                    cursor: 'pointer'
+                  }}
+                  onClick={() => handleDoubleCheck(row)}
+                />
+              </Whisper>
 
-                handleDoubleCheck(row);
-              }}
+            )}
+
+            <MedicationAdministrationLogs
+              order={row}
             />
-          );
-        }
-
-        return null;
+          </div>
+        );
       }
+    },
+    {
+    key: 'doubleSignByAt',
+    title: <Translate>DOUBLE SIGN BY/AT</Translate>,
+    minWidth: 220,
+    expandable: true,
+    render: (row: MedicationOrderRow) =>
+      row.doubleCheckedBy || row.doubleCheckedDate ? (
+        <>
+          <UserFullName login={row.doubleCheckedBy ?? undefined} />
+          <br />
+          {row.doubleCheckedDate
+            ? formatDateWithoutSeconds(row.doubleCheckedDate)
+            : '-'}
+        </>
+      ) : (
+        '-'
+      )
     }
   ];
 
@@ -505,13 +582,11 @@ const UCCMedications = ({ patient }: Props) => {
     orderedFetching ||
     adminLoading ||
     adminFetching ||
-    administering ||
+
     discarding ||
     doubleChecking;
 
-    console.log('patient', patient);
-    console.log('patient.id', patient?.id);
-    console.log('patient.key', patient?.key);
+
 
 
   return (
@@ -575,7 +650,15 @@ const UCCMedications = ({ patient }: Props) => {
           />
         }
       />
-
+      <MedicationAdministrationModal
+        orderId={selectedOrderId}
+        open={administrationModalOpen}
+        setOpen={setAdministrationModalOpen}
+        onSuccess={async () => {
+          await refetchOrdered();
+          await refetchAdmin();
+        }}
+      />
       <CancellationModal
         open={openDiscardModal}
         setOpen={setOpenDiscardModal}

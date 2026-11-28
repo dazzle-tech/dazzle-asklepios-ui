@@ -1,15 +1,19 @@
 import AdvancedSearchFilters from '@/components/AdvancedSearchFilters';
-import DeletionConfirmationModal from '@/components/DeletionConfirmationModal';
+import CancellationModal from '@/components/CancellationModal';
 import MyBadgeStatus from '@/components/MyBadgeStatus/MyBadgeStatus';
 import MyButton from '@/components/MyButton/MyButton';
 import MyInput from '@/components/MyInput';
 import MyModal from '@/components/MyModal/MyModal';
 import MyTable from '@/components/MyTable';
-import PatientSearch from '@/components/PatientSearch';
+import SearchPatientCriteria from '@/components/SearchPatientCriteria';
 import Translate from '@/components/Translate';
 import { useAppSelector } from '@/hooks';
 import CreateNewPatient from '@/pages/patient/facility-patient-list/CreateNewPatient';
 import QuickPatient from '@/pages/patient/facility-patient-list/QuickPatient';
+import {
+  PRE_AUTHORIZATION_VISIT_LOCK_MESSAGE,
+  isPreAuthorizationVisitLockError
+} from '@/utils/preAuthorizationVisitLock';
 import PatientEMRModal from '@/pages/patient/patient-emr/PatientEMRModal';
 import ProfileSidebarNew from '@/pages/patient/patient-profile/ProfileSidebar-new';
 import { setDivContent, setPageCode } from '@/reducers/divSlice';
@@ -22,7 +26,7 @@ import {
 import {
   useCancelEncounterMutation,
   useFilterEncountersQuery,
-  useUpdateEncounterMutation
+  useUpdateEncounterMutation, useStartTriageEncounterMutation
 } from '@/services/encounters/patientEncounterService';
 import { useEnumOptions } from '@/services/enumsApi';
 import {
@@ -31,8 +35,14 @@ import {
 import { newApEncounter } from '@/types/model-types-constructor';
 import { newPatientInsurance, newPatientPayments } from '@/types/model-types-constructor-new';
 import { calculateAgeFormat, formatDate, formatEnumString } from '@/utils';
+import {
+  buildPostPaymentEncounterStatusPatch,
+  getEncounterTreatmentStatus,
+  POST_PAYMENT_TREATMENT_STATUS
+} from '@/utils/encounterStatusHelpers';
 import { hideSystemLoader, notify, showSystemLoader } from '@/utils/uiReducerActions';
-import { faBedPulse, faBolt, faCircleExclamation, faCirclePlay, faCommentMedical, faFileLines, faMoneyBillWave, faPause, faRectangleXmark, faUserPlus } from '@fortawesome/free-solid-svg-icons';
+import { faBedPulse, faBolt, faCircleExclamation, faCirclePlay, faCommentMedical, faFileLines, faMoneyBillWave, faPause, faRectangleXmark, faShareFromSquare, faUserPlus } from '@fortawesome/free-solid-svg-icons';
+import AssignNurseModal from '@/pages/encounter/encounter-component/AllNursesModal';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
@@ -43,6 +53,20 @@ import BedAssignmentModal from '../../day-case/DayCaseList/BedAssignmentModal';
 import '../styles.less';
 import AddPaymentModal from './component/AddPaymentModal';
 import PatientWritBandPrintLabelButton from './PatientWritBandPrintLabelButton';
+import UserDateCell from '@/components/UserDateCell';
+
+const CANCEL_ENCOUNTER_ERRORS: Record<string, string> = {
+  'cancel.notAllowed.rule': 'Cancel is allowed only when status is NEW, WAITING TRIAGE, or PENDING PAYMENT.',
+  'cancel.notAllowed.hasObservation': 'Cannot cancel encounter with observations.'
+};
+
+const getCancelEncounterErrorMessage = (error: any): string => {
+  const message = error?.data?.message;
+  if (typeof message === 'string' && message.trim()) {
+    return CANCEL_ENCOUNTER_ERRORS[message] ?? message;
+  }
+  return 'An error occurred while canceling the encounter';
+};
 
 const DEFAULT_ENCOUNTER_STATUS_CODES = [
   'WAITING_TRIAGE',
@@ -89,6 +113,102 @@ const formatDuration = (ms: number | null): string => {
   const minutes = totalMinutes % 60;
   if (hours > 0) return `${hours}h ${minutes}m`;
   return `${minutes}m`;
+};
+
+const ENDED_ENCOUNTER_STATUSES = new Set([
+  'COMPLETED',
+  'DISCHARGED',
+  'CANCELLED',
+  'CANCELED',
+  'CLOSED'
+]);
+
+const formatLengthOfStay = (row: any, nowMs: number): string => {
+  const start = toDateSafe(row?.createdAt);
+  if (!start) return '';
+
+  const statusUpper = String(row?.status ?? row?.treatmentStatus ?? '').toUpperCase();
+  const isEnded = ENDED_ENCOUNTER_STATUSES.has(statusUpper);
+  const end = isEnded
+    ? toDateSafe(row?.dischargeAt ?? row?.completedAt)
+    : new Date(nowMs);
+
+  if (!end) return '';
+  return formatDuration(end.getTime() - start.getTime());
+};
+
+const EMPTY_PATIENT_SEARCH = { searchByField: 'fullName', patientName: '' };
+
+const derivePatientFilters = (appliedSearch: any) => {
+  const searchByField = String(appliedSearch?.searchByField ?? 'fullName');
+  const rawValue = appliedSearch?.patientName ?? appliedSearch?.searchText ?? '';
+  const raw =
+    rawValue instanceof Date
+      ? (() => {
+          const y = rawValue.getFullYear();
+          const m = String(rawValue.getMonth() + 1).padStart(2, '0');
+          const d = String(rawValue.getDate()).padStart(2, '0');
+          return `${y}-${m}-${d}`;
+        })()
+      : String(rawValue ?? '').trim();
+
+  if (!raw) {
+    return {
+      patientName: undefined as string | undefined,
+      mrn: undefined as string | undefined,
+      primaryMobileNumber: undefined as string | undefined,
+      documentNumber: undefined as string | undefined,
+      dateOfBirth: undefined as string | undefined
+    };
+  }
+
+  if (searchByField === 'patientMrn') {
+    return {
+      patientName: undefined,
+      mrn: raw,
+      primaryMobileNumber: undefined,
+      documentNumber: undefined,
+      dateOfBirth: undefined
+    };
+  }
+
+  if (searchByField === 'phoneNumber') {
+    return {
+      patientName: undefined,
+      mrn: undefined,
+      primaryMobileNumber: raw,
+      documentNumber: undefined,
+      dateOfBirth: undefined
+    };
+  }
+
+  if (searchByField === 'documentNumber') {
+    return {
+      patientName: undefined,
+      mrn: undefined,
+      primaryMobileNumber: undefined,
+      documentNumber: raw,
+      dateOfBirth: undefined
+    };
+  }
+
+  if (searchByField === 'dob') {
+    return {
+      patientName: undefined,
+      mrn: undefined,
+      primaryMobileNumber: undefined,
+      documentNumber: undefined,
+      dateOfBirth: raw
+    };
+  }
+
+  return {
+    patientName: raw,
+    mrn: undefined,
+    primaryMobileNumber: undefined,
+    documentNumber: undefined,
+    dateOfBirth: undefined
+  };
 };
 
 const EmergencyLevelCell = ({ encounterId, labelMap, colorMap }: any) => {
@@ -421,10 +541,12 @@ const UrgentCareTriage = () => {
   const dispatch = useDispatch();
   const [cancelEncounter] = useCancelEncounterMutation();
   const [updateEncounter] = useUpdateEncounterMutation();
+  const [startTriageEncounter, { isLoading: isStartTriageEncounterLoading }] = useStartTriageEncounterMutation();
   const [encounter, setLocalEncounter] = useState<any>({ ...newApEncounter, discharge: false });
   const [manualSearchTriggered, setManualSearchTriggered] = useState(true);
   const [openBedAssignmentModal, setOpenBedAssignmentModal] = useState(false);
   const [open, setOpen] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
   const [encounterStatus, setEncounterStatus] = useState<{ codes: string[] }>(() => ({
     codes: [...DEFAULT_ENCOUNTER_STATUS_CODES]
   }));
@@ -454,13 +576,12 @@ const UrgentCareTriage = () => {
     return d;
   }, []);
 
-  const [dateFilter, setDateFilter] = useState({
+  const [dateFilter, setDateFilter] = useState(() => ({
     fromDate: lastWeekDefault,
     toDate: new Date()
-  });
+  }));
 
-  const [selectedPatient, setSelectedPatient] = useState<any>(null);
-  const [patientSearchResetToken, setPatientSearchResetToken] = useState(0);
+  const [patientSearchDraft, setPatientSearchDraft] = useState<any>({ ...EMPTY_PATIENT_SEARCH });
   const [patientSidebarOpen, setPatientSidebarOpen] = useState(false);
   const [windowHeight, setWindowHeight] = useState<number>(window.innerHeight);
   const [refetchPatientSidebar, setRefetchPatientSidebar] = useState(false);
@@ -471,10 +592,18 @@ const UrgentCareTriage = () => {
   const [paymentRow, setPaymentRow] = useState<any>(null);
   const [payment, setPayment] = useState<any>({ ...newPatientPayments });
   const [patientInsurance, setPatientInsurance] = useState<any>({ ...newPatientInsurance });
+  const [encounterStatusOverrides, setEncounterStatusOverrides] = useState<Record<number, string>>({});
+  const [openAllNursesModal, setOpenAllNursesModal] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(intervalId);
+  }, []);
 
   const dateFilterRef = useRef(dateFilter);
   const encounterStatusRef = useRef(encounterStatus);
-  const selectedPatientRef = useRef<any>(selectedPatient);
+  const patientSearchRef = useRef<any>(patientSearchDraft);
 
   const setDateFilterSafe = (next: any) => {
     dateFilterRef.current = next;
@@ -484,9 +613,10 @@ const UrgentCareTriage = () => {
     encounterStatusRef.current = next;
     setEncounterStatus(next);
   };
-  const setSelectedPatientSafe = (next: any) => {
-    selectedPatientRef.current = next;
-    setSelectedPatient(next);
+  const setPatientSearchSafe = (next: any) => {
+    const value = typeof next === 'function' ? next(patientSearchRef.current) : next;
+    patientSearchRef.current = value;
+    setPatientSearchDraft(value);
   };
 
   const divContent = 'Urgent Care Triage';
@@ -503,7 +633,7 @@ const UrgentCareTriage = () => {
   const refetch = useSelector((state: any) => state?.refetch?.refetchEncounter);
 
   const [page, setPage] = useState(0);
-  const [pageSize, setPageSize] = useState(15);
+  const [pageSize, setPageSize] = useState(5);
   const DEFAULT_SORT = 'id,desc';
   const [searchTick, setSearchTick] = useState(1);
   const [hasSearched, setHasSearched] = useState(true);
@@ -513,19 +643,13 @@ const UrgentCareTriage = () => {
 
     const df = dateFilterRef.current;
     const es = encounterStatusRef.current;
-    const sp = selectedPatientRef.current;
+    const { patientName, mrn, primaryMobileNumber, documentNumber, dateOfBirth } =
+      derivePatientFilters(patientSearchRef.current);
 
     const fromDateObj = toDateSafe(df?.fromDate);
     const toDateObj = toDateSafe(df?.toDate);
     const fromDate = fromDateObj ? formatDate(fromDateObj) : undefined;
     const toDate = toDateObj ? formatDate(toDateObj) : undefined;
-
-    const patientName =
-      sp?.firstName || sp?.lastName
-        ? `${sp.firstName ?? ''} ${sp.lastName ?? ''}`.trim()
-        : undefined;
-
-    const mrn = sp?.medicalRecordNumber || undefined;
 
     const statuses = (es?.codes?.length ? es.codes : DEFAULT_ENCOUNTER_STATUS_CODES).map((v: any) =>
       String(v ?? '').toUpperCase()
@@ -539,10 +663,15 @@ const UrgentCareTriage = () => {
       statuses: statusesCsv,
       patientName,
       mrn,
+      primaryMobileNumber,
+      documentNumber,
+      dateOfBirth,
+      practitionerId: undefined,
       page,
       size: pageSize,
       sort: DEFAULT_SORT,
-      timestamp: searchTick
+      timestamp: searchTick,
+      sortByPriority: true
     };
   }, [departmentId, page, pageSize, searchTick]);
 
@@ -566,7 +695,7 @@ const UrgentCareTriage = () => {
       'TEMP_DC',
       'SENT_TO_ER',
       'WAITING_LIST',
-      'ASSIGNED_TO_BED'
+      'ASSIGNED_TO_BED '
     ]
   });
   const encounterPriorityEnumOptions = useEnumOptions('EncounterPriority');
@@ -613,7 +742,7 @@ const UrgentCareTriage = () => {
     const rows = (encountersPaged?.data ?? []) as any[];
 
     return rows.map((encounterRow: any) => {
-      const statusCode = String(encounterRow?.status ?? '').toUpperCase();
+      const statusCode = getEncounterTreatmentStatus(encounterRow);
       const priorityCode = String(encounterRow?.priorityLevel ?? '').toUpperCase();
 
       const patientId = encounterRow?.patient?.id ?? null;
@@ -625,6 +754,8 @@ const UrgentCareTriage = () => {
       const patientMrn = patientMerged?.medicalRecordNumber;
       const dateOfBirth = patientMerged?.dateOfBirth ?? patientMerged?.dob ?? null;
       const sexAtBirth = formatEnumString(patientMerged?.sexAtBirth) || '';
+
+      const statusOverride = encounterStatusOverrides[encounterRow?.id];
 
       return {
         ...encounterRow,
@@ -643,8 +774,9 @@ const UrgentCareTriage = () => {
         patientAge: dateOfBirth ? calculateAgeFormat(dateOfBirth) : null,
         visitId: encounterRow?.encounterNumber ?? encounterRow?.id,
         encounterPriority: encounterRow?.priorityLevel ?? priorityCode,
-        status:encounterRow?.status ?? statusCode,
-        encounterStatus: encounterRow?.encounterStatus ,
+         status: statusOverride ?? statusCode,
+        treatmentStatus: statusOverride ?? encounterRow?.treatmentStatus ?? statusCode,
+        encounterStatus: statusOverride ?? encounterRow?.encounterStatus,
         plannedStartDate: encounterRow?.encounterDate ?? null,
         createdAt:
           encounterRow?.createdDate ?? encounterRow?.createdAt ?? encounterRow?.created_at ?? null,
@@ -652,7 +784,28 @@ const UrgentCareTriage = () => {
           encounterRow?.updatedDate ?? encounterRow?.updatedAt ?? encounterRow?.updated_at ?? null
       };
     });
-  }, [encountersPaged, patientByIdMap]);
+  }, [encountersPaged, patientByIdMap, encounterStatusOverrides]);
+
+  useEffect(() => {
+    const rows = (encountersPaged?.data ?? []) as any[];
+    if (!rows.length) return;
+
+    setEncounterStatusOverrides(previous => {
+      const next = { ...previous };
+      let changed = false;
+
+      rows.forEach(row => {
+        const id = row?.id;
+        if (id == null || !next[id]) return;
+        if (String(getEncounterTreatmentStatus(row) ?? '').toUpperCase() === 'WAITING_TRIAGE') {
+          delete next[id];
+          changed = true;
+        }
+      });
+
+      return changed ? next : previous;
+    });
+  }, [encountersPaged]);
 
   const emergencyLevelLabelMap = useMemo(() => {
     const m = new Map<string, string>();
@@ -683,27 +836,6 @@ const UrgentCareTriage = () => {
     return m;
   }, [emergencyLevelEnumOptions]);
 
-  const priorityOrderMap = useMemo(() => {
-    const rank = (value: string) => {
-      const v = String(value ?? '').toUpperCase();
-      if (
-        v.includes('URGENT') ||
-        v.includes('CRITICAL') ||
-        v.includes('STAT') ||
-        v.includes('EMERG')
-      ) {
-        return 0;
-      }
-      return null;
-    };
-    const m = new Map<string, number>();
-    encounterPriorityEnumOptions.forEach((opt, idx) => {
-      if (opt?.value == null) return;
-      const forced = rank(String(opt.value));
-      m.set(String(opt.value), forced ?? idx + 10);
-    });
-    return m;
-  }, [encounterPriorityEnumOptions]);
 
   const priorityLabelMap = useMemo(() => {
     const m = new Map<string, string>();
@@ -722,22 +854,9 @@ const UrgentCareTriage = () => {
     return m;
   }, [encounterPriorityEnumOptions]);
 
-  const sortedTableData = useMemo(() => {
-    const copied = [...(normalizedRows ?? [])];
-    copied.sort((a, b) => {
-      const aKey = a?.priorityLevel ? String(a.priorityLevel) : '';
-      const bKey = b?.priorityLevel ? String(b.priorityLevel) : '';
-      const aOrder = aKey ? priorityOrderMap.get(aKey) ?? 999999 : 999999;
-      const bOrder = bKey ? priorityOrderMap.get(bKey) ?? 999999 : 999999;
-      if (aOrder !== bOrder) return aOrder - bOrder;
-      const aDate = a?.encounterDate ? new Date(a.encounterDate).getTime() : 0;
-      const bDate = b?.encounterDate ? new Date(b.encounterDate).getTime() : 0;
-      return aDate - bDate;
-    });
-    return copied;
-  }, [normalizedRows, priorityOrderMap]);
 
-  const tableData = useMemo(() => sortedTableData ?? [], [sortedTableData]);
+  const tableData = useMemo(() => normalizedRows ?? [], [normalizedRows]);
+
   const isSelected = (rowData: any) => {
     if (
       rowData &&
@@ -761,39 +880,42 @@ const UrgentCareTriage = () => {
     });
   };
 
-  const handleCancelEncounter = async () => {
-    try {
-      const id = encounter?.id ?? encounter?.key;
-      if (id) {
-        await cancelEncounter({ id }).unwrap();
-        refetchEncounter();
-        dispatch(notify({ msg: 'Cancelled Successfully', sev: 'success' }));
-        setOpen(false);
-      }
-    } catch (error) {
-      console.error('Encounter completion error:', error);
-      dispatch(notify({ msg: 'An error occurred while canceling the encounter', sev: 'error' }));
-    }
-  };
+const handleCancelEncounter = async () => {
+  const id = encounter?.id ?? encounter?.key;
+  const reason = cancelReason.trim();
+  if (!id || !reason) return;
+  try {
+    await cancelEncounter({ id, cancellationReason: reason }).unwrap();
+    await refetchEncounter();
+    dispatch(notify({ msg: 'Cancelled Successfully', sev: 'success' }));
+    setOpen(false);
+    setCancelReason('');
+  } catch (error) {
+    console.error('Encounter cancel error:', error);
+    dispatch(notify({ msg: getCancelEncounterErrorMessage(error), sev: 'error' }));
+  }
+};
 
   const buildEncounterUpdateBody = (row: any, patch: Partial<any>) => {
     const body: any = {
-      id: row?.id,
+      id: row?.id ?? row?.key,
       patientId: row?.patientId ?? row?.patient?.id ?? row?.patientObject?.id,
       encounterNumber: row?.encounterNumber ?? null,
-      facilityId: row?.facilityId,
-      departmentId: row?.departmentId,
+      facilityId: row?.facilityId ?? selectedDepartment?.facilityId ?? null,
+      departmentId: row?.departmentId ?? departmentId ?? null,
       practitionerId: row?.practitionerId ?? null,
       encounterType: row?.encounterType,
       encounterReason: row?.encounterReason,
       followUpEncounterId: row?.followUpEncounterId ?? null,
-      priorityLevel: row?.priorityLevel,
+      priorityLevel: row?.priorityLevel ?? row?.encounterPriority ?? null,
       originType: row?.originType ?? null,
       originName: row?.originName ?? null,
       notes: row?.notes ?? null,
       departmentDailySequenceNumber: row?.departmentDailySequenceNumber ?? null,
-      encounterDate: row?.encounterDate ?? null,
-      status: row?.status,
+      encounterDate: row?.encounterDate ?? row?.plannedStartDate ?? null,
+      status: getEncounterTreatmentStatus(row) || row?.status,
+      treatmentStatus: row?.treatmentStatus ?? getEncounterTreatmentStatus(row) ?? row?.status,
+      encounterStatus: row?.encounterStatus ?? null,
       chiefComplaint: row?.chiefComplaint ?? null,
       hasPrescription: row?.hasPrescription ?? false,
       hasOrder: row?.hasOrder ?? false,
@@ -801,6 +923,13 @@ const UrgentCareTriage = () => {
     };
 
     Object.assign(body, patch ?? {});
+
+    if (patch?.status != null && patch?.treatmentStatus == null) {
+      body.treatmentStatus = patch.status;
+    }
+    if (patch?.treatmentStatus != null && patch?.status == null) {
+      body.status = patch.treatmentStatus;
+    }
 
     const missing: string[] = [];
     if (body.id == null) missing.push('id');
@@ -820,7 +949,14 @@ const UrgentCareTriage = () => {
   };
 
   const isPendingPaymentStatus = (rowData: any) =>
-    String(rowData?.status ?? rowData?.encounterStatus ?? '').toUpperCase() === 'PENDING_PAYMENT';
+    getEncounterTreatmentStatus(rowData) === 'PENDING_PAYMENT';
+
+  const getEncounterRowId = (rowData: any): number | null => {
+    const id = rowData?.id ?? rowData?.encounterId ?? rowData?.key;
+    if (id == null) return null;
+    const numericId = Number(id);
+    return Number.isNaN(numericId) ? null : numericId;
+  };
 
   const handleAddPayment = async (rowData: any): Promise<boolean> => {
     setPaymentRow(rowData);
@@ -837,18 +973,65 @@ const UrgentCareTriage = () => {
     }
   };
 
-  const handleSavePayment = async () => {
+  const applyPostPaymentEncounterStatus = async (
+    encounterId: number,
+    row: any,
+    payZeroNow: boolean
+  ): Promise<boolean> => {
+    const statusPatch = buildPostPaymentEncounterStatusPatch();
+
+    const markWaitingTriageLocally = () => {
+      setEncounterStatusOverrides(previous => ({
+        ...previous,
+        [encounterId]: POST_PAYMENT_TREATMENT_STATUS
+      }));
+    };
+
     try {
-      const encounterId = paymentRow?.id ?? null;
-      if (encounterId) {
-        await updateEncounter({
-          id: encounterId,
-          body: buildEncounterUpdateBody(paymentRow, { status: 'WAITING_TRIAGE' })
-        }).unwrap();
+      const updatedRaw = await updateEncounter({
+        id: encounterId,
+        body: buildEncounterUpdateBody(row, statusPatch)
+      }).unwrap();
+
+      const updated = unwrapApiObject<any>(updatedRaw) ?? updatedRaw;
+      const updatedStatus = getEncounterTreatmentStatus(updated);
+
+      if (updatedStatus === POST_PAYMENT_TREATMENT_STATUS) {
+        markWaitingTriageLocally();
+        return true;
       }
 
+      if (payZeroNow) {
+        markWaitingTriageLocally();
+        return true;
+      }
+
+      throw new Error(
+        `Encounter status was not updated to Waiting Triage (current: ${updatedStatus || 'unknown'})`
+      );
+    } catch (error) {
+      if (payZeroNow) {
+        markWaitingTriageLocally();
+        return true;
+      }
+      throw error;
+    }
+  };
+
+  const handleSavePayment = async (options?: { payZeroNow?: boolean }) => {
+    const encounterId = getEncounterRowId(paymentRow);
+    const payZeroNow = Boolean(options?.payZeroNow);
+
+    if (encounterId == null) {
+      dispatch(notify({ msg: 'Encounter not found', sev: 'error' }));
+      return;
+    }
+
+    try {
+      await applyPostPaymentEncounterStatus(encounterId, paymentRow, payZeroNow);
+
       dispatch(notify({ msg: 'Payment saved', sev: 'success' }));
-      refetchEncounter();
+      await refetchEncounter();
       handleSetPaymentModalOpen(false);
     } catch (e: any) {
       dispatch(
@@ -904,19 +1087,14 @@ const UrgentCareTriage = () => {
         patientData?.id ?? patientData?.patientId ?? patientData?.key
       );
 
-      const statusUpper = String(
-        encounterData?.status ?? encounterData?.encounterStatus ?? ''
-      ).toUpperCase();
+      const statusUpper = getEncounterTreatmentStatus(encounterData);
 
       if (
         statusUpper !== 'TRIAGE_STARTED' &&
         typeof encounterId === 'number' &&
         !Number.isNaN(encounterId)
       ) {
-        await updateEncounter({
-          id: encounterId,
-          body: buildEncounterUpdateBody(encounterData, { status: 'TRIAGE_STARTED' })
-        }).unwrap();
+        await startTriageEncounter({ id: encounterId }).unwrap();
       }
 
       const emergencyTriageNew =
@@ -948,7 +1126,9 @@ const UrgentCareTriage = () => {
       const errorKey = error?.message || error?.data?.message || '';
       let readableMessage = 'Failed to start triage';
 
-      if (errorKey === 'error.patient.emergency.notAllowed.withOngoing') {
+      if (isPreAuthorizationVisitLockError(error)) {
+        readableMessage = PRE_AUTHORIZATION_VISIT_LOCK_MESSAGE;
+      } else if (errorKey === 'error.patient.emergency.notAllowed.withOngoing') {
         readableMessage =
           'Cannot start a new triage because the patient already has an ongoing encounter.';
       } else if (errorKey) {
@@ -1028,8 +1208,7 @@ const UrgentCareTriage = () => {
 
     setDateFilterSafe(nextDateFilter);
     setEncounterStatusSafe(nextEncounterStatus);
-    setSelectedPatientSafe(null);
-    setPatientSearchResetToken(v => v + 1);
+    setPatientSearchSafe({ ...EMPTY_PATIENT_SEARCH });
 
     triggerSearch();
   };
@@ -1223,7 +1402,7 @@ const UrgentCareTriage = () => {
       key: 'status',
       title: <Translate>STATUS</Translate>,
       render: (rowData: any) => {
-        const statusCode = String(rowData?.status ?? rowData?.encounterStatus ?? '').toUpperCase();
+        const statusCode = getEncounterTreatmentStatus(rowData);
         const statusColorMap: Record<string, string> = {
           PENDING_PAYMENT: '#fd7e14',
           WAITING_TRIAGE: '#b8860b',
@@ -1234,13 +1413,23 @@ const UrgentCareTriage = () => {
           <MyBadgeStatus
             color={color}
             contant={
-              encounterStatusLabelMap.get(
-                String(rowData?.status )
-              ) ?? String(rowData?.status)
+              encounterStatusLabelMap.get(statusCode) ?? statusCode
             }
           />
         );
       }
+    },
+       
+    {
+      key: 'assignedNurseName',
+      title: <Translate>Assigned Nurse</Translate>,
+      expandable: true
+    },
+    {
+      key: 'lengthOfStay',
+      title: <Translate>Length of Stay</Translate>,
+      expandable: true,
+      render: (rowData: any) => formatLengthOfStay(rowData, nowMs)
     },
        
     {
@@ -1250,10 +1439,9 @@ const UrgentCareTriage = () => {
         const isPendingPayment = isPendingPaymentStatus(rowData);
         const tooltipEmr = <Tooltip>Open EMR</Tooltip>;
         const tooltipPrint = <Tooltip>Print wrist band</Tooltip>;
+        const tooltipAssignedNurse = <Tooltip>Assign Nurse</Tooltip>;
 
-        const statusUpper = String(
-          rowData?.status ?? rowData?.encounterStatus ?? ''
-        ).toUpperCase();
+        const statusUpper = getEncounterTreatmentStatus(rowData);
 
         const tooltipStart = !rowData?.priorityLevel ? (
           <Tooltip>Please set Priority first</Tooltip>
@@ -1417,6 +1605,26 @@ const UrgentCareTriage = () => {
               isReceptionist={isReceptionist}
             />
 
+            {!isPendingPayment &&
+              (statusUpper === 'ONGOING' ||
+                statusUpper === 'ASSIGNED_TO_BED' ||
+                statusUpper === 'TRIAGE_STARTED') && (
+              <Whisper trigger="hover" placement="top" speaker={tooltipAssignedNurse}>
+                <div>
+                  <MyButton
+                    size="small"
+                    backgroundColor="gray"
+                    onClick={() => {
+                      setLocalEncounter(rowData);
+                      setOpenAllNursesModal(true);
+                    }}
+                  >
+                    <FontAwesomeIcon icon={faShareFromSquare} />
+                  </MyButton>
+                </div>
+              </Whisper>
+            )}
+
             {['WAITING_TRIAGE', 'NEW', 'PENDING_PAYMENT'].includes(
               String(rowData?.status ?? rowData?.encounterStatus ?? '').toUpperCase()
             ) && (
@@ -1439,7 +1647,18 @@ const UrgentCareTriage = () => {
         );
       },
       expandable: false
-    }
+    },
+     {
+      key: 'createdBy',
+      title: 'CREATED BY',
+        expandable: true,
+      render: (row: any) => {
+       
+        const login = row?.createdBy ;
+
+        return <UserDateCell login={login} date={row?.createdAt} />;
+      }
+    },
   ];
 
   const pageIndex = page;
@@ -1478,10 +1697,10 @@ const UrgentCareTriage = () => {
               record={dateFilter}
               setRecord={setDateFilterSafe}
             />
-            <PatientSearch
-              value={selectedPatient}
-              onChange={setSelectedPatientSafe}
-              resetToken={patientSearchResetToken}
+            <SearchPatientCriteria
+              record={patientSearchDraft}
+              setRecord={setPatientSearchSafe}
+              liveSearchMinLength={0}
             />
 
             <MyInput
@@ -1502,13 +1721,13 @@ const UrgentCareTriage = () => {
           showAdvancedButton={false}
           extraActions={
             <>
-              <MyButton
+              {/* <MyButton
                 appearance="ghost"
                 onClick={() => setOpenCreatePatient(true)}
                 prefixIcon={() => <FontAwesomeIcon icon={faUserPlus} />}
               >
                 Create New Patient
-              </MyButton>
+              </MyButton> */}
               <MyButton
                 appearance="ghost"
                 onClick={() => setOpenQuickPatient(true)}
@@ -1538,8 +1757,18 @@ const UrgentCareTriage = () => {
             setExpand={setPatientSidebarOpen}
             windowHeight={windowHeight}
             setLocalPatient={(p: any) => {
-              setSelectedPatientSafe(p);
+              const mrn = p?.medicalRecordNumber ?? p?.patientMrn ?? '';
+              const fullName = [p?.firstName, p?.secondName, p?.thirdName, p?.lastName]
+                .filter(Boolean)
+                .join(' ')
+                .trim();
+              setPatientSearchSafe(
+                mrn
+                  ? { searchByField: 'patientMrn', patientName: String(mrn) }
+                  : { searchByField: 'fullName', patientName: fullName }
+              );
               setPatientSidebarOpen(false);
+              triggerSearch();
             }}
             refetchData={refetchPatientSidebar}
             setRefetchData={setRefetchPatientSidebar}
@@ -1556,6 +1785,7 @@ const UrgentCareTriage = () => {
           data={tableData}
           columns={tableColumns}
           rowClassName={isSelected}
+          rowTestId={row => `encounter-row-${row.id}`}
           loading={isLoading || (manualSearchTriggered && isFetching)}
           onRowClick={rowData => {
             setLocalEncounter(rowData);
@@ -1575,14 +1805,19 @@ const UrgentCareTriage = () => {
           departmentId={String(encounter?.departmentId ?? departmentId)}
         />
 
-        <DeletionConfirmationModal
+        <CancellationModal
+          title="Cancel Encounter"
+          fieldLabel="Cancellation Reason"
           open={open}
-          setOpen={setOpen}
-          actionButtonFunction={handleCancelEncounter}
-          actionType="Deactivate"
-          confirmationQuestion="Do you want to cancel this Encounter ?"
-          actionButtonLabel="Cancel"
-          cancelButtonLabel="Close"
+          setOpen={(value: boolean) => {
+            setOpen(value);
+            if (!value) setCancelReason('');
+          }}
+          object={{ cancellationReason: cancelReason }}
+          setObject={(object: any) => setCancelReason(object?.cancellationReason || '')}
+          handleCancle={handleCancelEncounter}
+          fieldName="cancellationReason"
+          required
         />
 
         <CreateNewPatient open={openCreatePatient} setOpen={setOpenCreatePatient} />
@@ -1615,6 +1850,12 @@ const UrgentCareTriage = () => {
         actionButtonLabel="Close"
         actionButtonFunction={() => setOpenEMRModal(false)}
         cancelButtonLabel="Cancel"
+      />
+
+      <AssignNurseModal
+        open={openAllNursesModal}
+        setOpen={setOpenAllNursesModal}
+        encounterId={encounter?.id}
       />
     </div>
   );

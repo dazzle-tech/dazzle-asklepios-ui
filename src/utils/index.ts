@@ -1,6 +1,15 @@
+import { store } from '@/store';
 import { ListRequest } from '@/types/types';
 
 export { extractErrorMessage } from './extractErrorMessage';
+export { getConfig, useGetConfig, isConfigEnabled } from './getConfig';
+export type { GetConfigArgs, ResolvedConfiguration } from './getConfig';
+export {
+  extractApiErrorMessage,
+  extractEligibilityErrorMessage,
+  WASEEL_ELIGIBILITY_ERROR_MAP,
+  WALLET_REFUND_ERROR_MAP
+} from './apiErrorMessage';
 export { default as toThousands } from './toThousands';
 export { default as highlightValue } from './highlightValue';
 export { default as formatValue } from './formatValue';
@@ -23,8 +32,10 @@ export const conjureValuesFromEnumList = (
 };
 
 export const fromCamelCaseToDBName = word => {
+  if (word == null) return '';
+  const text = String(word);
   let final = '';
-  for (const char of word) {
+  for (const char of text) {
     if (char === char.toUpperCase() && char !== char.toLowerCase()) {
       final += '_' + char.toLowerCase();
     } else {
@@ -159,11 +170,9 @@ export const addFilterToListRequest = (
   return listRequest;
 };
 
-export const camelCaseToLabel = (input: string): string => {
-  // Replace capital letters with space followed by the lowercase letter
-  const result = input.replace(/([A-Z])/g, ' $1');
-
-  // Capitalize the first letter and trim any leading spaces
+export const camelCaseToLabel = (input?: string | null): string => {
+  if (input == null || input === '') return '';
+  const result = String(input).replace(/([A-Z])/g, ' $1');
   return (
     result.charAt(0).toUpperCase() + result.slice(1).replace('Lkey', '').replace(' Key', '')
   ).trim();
@@ -323,9 +332,25 @@ export function formatDateWithoutSeconds(dateString) {
 export const formatEnumString = (input: string): string => {
   if (!input) return '';
 
+  const state = store.getState();
+
+  const lang = state.ui.lang;
+  const translations = state.ui.translations;
+
+  const translated =
+    lang && translations?.[lang]?.[input];
+
+  if (translated) {
+    return translated;
+  }
+
   return input
     .split('_')
-    .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .map(
+      word =>
+        word.charAt(0).toUpperCase() +
+        word.slice(1).toLowerCase()
+    )
     .join(' ');
 };
 

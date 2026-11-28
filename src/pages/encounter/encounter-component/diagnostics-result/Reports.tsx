@@ -1,3 +1,4 @@
+import AdvancedSearchFilters from '@/components/AdvancedSearchFilters';
 import ChatModal from '@/components/ChatModal';
 import MyInput from '@/components/MyInput';
 import MyModal from '@/components/MyModal/MyModal';
@@ -8,7 +9,6 @@ import { useAppDispatch } from '@/hooks';
 import EncounterAttachment from '@/pages/patient/patient-profile/tabs/Attachment-new/EncounterAttachment';
 import AddReportModal from '@/pages/rad-module/radiologist-worklist/AddReportModal';
 import {
-  useFilterDiagnosticOrdersQuery,
   useLazyGetDiagnosticOrderByIdQuery
 } from '@/services/diagnosic-order/diagnosticOrderService';
 import {
@@ -18,14 +18,16 @@ import {
   useGetReportCommentsByReportIdQuery
 } from '@/services/setup/diagnosticTest/diagnosticOrderTestReportCommentsService';
 import {
-  useFilterRadiologyReportsQuery
+  PacsStudyDTO,
+  useFilterRadiologyReportsQuery,
+  useLazyGetStudyImageLinkByReportIdQuery
 } from '@/services/setup/diagnosticTest/diagnosticOrderTestReportService';
 import {
   useLazyGetDiagnosticTestByIdQuery
 } from '@/services/setup/diagnosticTest/diagnosticTestService';
 import { formatEnumString } from '@/utils';
 import { notify } from '@/utils/uiReducerActions';
-import { faComment, faFileLines } from '@fortawesome/free-solid-svg-icons';
+import { faComment, faFileLines, faImage } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { skipToken } from '@reduxjs/toolkit/query';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -33,7 +35,31 @@ import { MdAttachFile } from 'react-icons/md';
 import { Checkbox, Form, HStack, Tooltip, Whisper } from 'rsuite';
 import RadiologyReportButton from './RadiologyReportButton';
 import UserDateCell from '@/components/UserDateCell';
+import { useDispatch } from 'react-redux';
+import StudyImageViewerModal from '@/pages/rad-module/radiologist-worklist/StudyImageViewrModal';
 
+const notifyFromApiError = (dispatch: any, e: any, fallbackMsg = 'Operation failed') => {
+  const status = e?.status || e?.originalStatus || e?.data?.status;
+
+  const message = e?.data?.message || e?.data?.detail || e?.error || fallbackMsg;
+
+  if (status === 400 || status === 409 || status === 422) {
+    dispatch(
+      notify({
+        msg: message,
+        sev: 'warning'
+      })
+    );
+    return;
+  }
+
+  dispatch(
+    notify({
+      msg: message,
+      sev: 'error'
+    })
+  );
+};
 const startOfDay = (d: Date) => {
   const x = new Date(d);
   x.setHours(0, 0, 0, 0);
@@ -46,9 +72,18 @@ const endOfDay = (d: Date) => {
   return x;
 };
 
+const getDefaultDateRange = (): { fromDate: Date | null; toDate: Date | null } => {
+  const weekAgo = new Date();
+  weekAgo.setDate(weekAgo.getDate() - 3);
+
+  return {
+    fromDate: weekAgo,
+    toDate: new Date()
+  };
+};
+
 const Reports = ({ patient }) => {
   const dispatch = useAppDispatch();
-  const today = new Date();
   const patientId = patient?.id;
 
   const [page, setPage] = useState(0);
@@ -62,61 +97,38 @@ const Reports = ({ patient }) => {
   const [selectedReportIds, setSelectedReportIds] = useState<number[]>([]);
   const [selectedReportForAttachments, setSelectedReportForAttachments] =
     useState<any>(null);
+const [openStudiesModal, setOpenStudiesModal] = useState(false);
 
-  const [orderDate, setOrderDate] = useState({
-    fromDate: today,
-    toDate: today
-  });
+const [studies, setStudies] = useState<PacsStudyDTO[]>([]);
+  const [orderDate, setOrderDate] = useState(getDefaultDateRange);
+  const [appliedDate, setAppliedDate] = useState(orderDate);
 
   const [fetchOrderTestById] = useLazyGetDiagnosticOrderTestByIdQuery();
   const [fetchDiagnosticTestById] = useLazyGetDiagnosticTestByIdQuery();
   const [fetchOrderById] = useLazyGetDiagnosticOrderByIdQuery();
 
-
-  const ordersQueryParams = useMemo(() => {
-    if (!patientId) return skipToken;
-
-    return {
-      patientId,
-      page: 0,
-      size: 1000,
-      sort: 'id,desc'
-    };
-  }, [patientId]);
-
-  const {
-    data: ordersResponse,
-    isFetching: isOrdersFetching
-  } = useFilterDiagnosticOrdersQuery(ordersQueryParams);
-
-  const orders = ordersResponse?.data ?? [];
-
-  const orderIds = useMemo(
-    () => orders.map((o: any) => o.id).filter(Boolean),
-    [orders]
-  );
-
+ const [fetchStudyImageLinkByReportId] =
+    useLazyGetStudyImageLinkByReportIdQuery();
   const queryParams = useMemo(() => {
     if (!patientId) return null;
-    if (isOrdersFetching) return null;
-    if (!orderIds.length) return null;
 
     return {
-      processingStatus: 'RESULT_APPROVED',
+      processingStatusIn: ['RESULT_APPROVED'],
       reviewed: true,
-      orderIdIn: orderIds,
-      ...(orderDate.fromDate
-        ? { approvedDateFrom: startOfDay(orderDate.fromDate).toISOString() }
+      patientIdIn: [patientId],
+      ...(appliedDate.fromDate
+        ? { approvedDateFrom: startOfDay(appliedDate.fromDate).toISOString() }
         : {}),
-      ...(orderDate.toDate
-        ? { approvedDateTo: endOfDay(orderDate.toDate).toISOString() }
+      ...(appliedDate.toDate
+        ? { approvedDateTo: endOfDay(appliedDate.toDate).toISOString() }
         : {})
     };
-  }, [patientId, isOrdersFetching, orderIds, orderDate]);
+  }, [patientId, appliedDate]);
 
   const {
     data,
-    isFetching
+    isFetching,
+    refetch
   } = useFilterRadiologyReportsQuery(
     queryParams
       ? {
@@ -184,7 +196,41 @@ const handleSelectReport = (
     );
   }
 };
+const handleViewImage = async (reportId: number) => {
+  try {
+    const response =
+      await fetchStudyImageLinkByReportId(reportId).unwrap();
 
+    if (!response?.length) {
+      dispatch(
+        notify({
+          msg: 'No study found for this report',
+          sev: 'warning'
+        })
+      );
+      return;
+    }
+
+    if (response.length === 1) {
+      window.open(
+        response[0].link,
+        '_blank',
+        'noopener,noreferrer'
+      );
+      return;
+    }
+
+    setStudies(response);
+    setOpenStudiesModal(true);
+
+  } catch (e) {
+    notifyFromApiError(
+      dispatch,
+      e,
+      'Failed to load radiology image'
+    );
+  }
+};
 
   const reportColumns: ColumnConfig[] = [
     {
@@ -235,33 +281,24 @@ const handleSelectReport = (
           ? new Date(rowData.createdDate).toLocaleString()
           : ''
     },
-    {
-      key: 'report',
-      title: <Translate>Report</Translate>,
-      render: (rowData: any) => {
-        const isSelected = selectedReport?.id === rowData.id;
-
-        return (
-          <HStack spacing={10}>
-            <FontAwesomeIcon
-              icon={faFileLines}
-              style={{
-                cursor: 'pointer',
-                color: isSelected ? '#1675e0' : '#666'
-              }}
-              onClick={() => {
-                setSelectedReport(rowData);
-              }}
-            />
-            {isSelected && (
-              <span style={{ color: '#1675e0', fontSize: 12 }}>
-                Selected
-              </span>
-            )}
-          </HStack>
-        );
-      }
-    },
+     {
+          key: 'report',
+          title: <Translate>REPORT</Translate>,
+          render: (rowData: any) => (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+    
+              <FontAwesomeIcon
+                icon={faFileLines}
+                style={{ cursor: 'pointer', color: '#a4a4a4' }}
+                onClick={() => {
+                  setSelectedReport(rowData);
+                  setOpenReportModal(true);
+                }}
+              />
+            </div>
+          )
+        },
+    
     {
       key: 'comment',
       title: 'COMMENTS',
@@ -293,6 +330,25 @@ const handleSelectReport = (
       title: <Translate>REPORT STATUS</Translate>,
       render: (rowData: any) => formatEnumString(rowData.processingStatus)
     },
+    {
+      key :'image',
+      title:<Translate>Image</Translate>,
+
+     render:(rowData: any) => {
+     return <Whisper speaker={<Tooltip>View X-Ray Image</Tooltip>}>
+                    <span>
+                      <FontAwesomeIcon
+                        icon={faImage}
+                        className="icon-radiologist-worklist-size"
+                        style={{
+                          cursor: 'pointer',
+                          opacity: 1,
+                          color: '#1675e0'
+                        }}
+                        onClick={() => handleViewImage(rowData.id)}
+                      />
+                    </span>
+                  </Whisper>}},
     {
       key: 'attachment',
       title: <Translate>ATTACHMENT</Translate>,
@@ -348,8 +404,27 @@ const handleSelectReport = (
     }
   ];
 
+  const handleSearch = () => {
+    setPage(0);
+    if (
+      orderDate.fromDate?.valueOf() === appliedDate.fromDate?.valueOf() &&
+      orderDate.toDate?.valueOf() === appliedDate.toDate?.valueOf()
+    ) {
+      refetch();
+      return;
+    }
+    setAppliedDate({ ...orderDate });
+  };
+
+  const handleClearFilters = () => {
+    const defaults = getDefaultDateRange();
+    setOrderDate(defaults);
+    setAppliedDate(defaults);
+    setPage(0);
+  };
+
   const filters = (
-    <Form layout="inline" fluid>
+    <Form layout="inline" fluid className="filter-form-disable-fix">
       <MyInput
         column
         width={180}
@@ -367,6 +442,11 @@ const handleSelectReport = (
         fieldName="toDate"
         record={orderDate}
         setRecord={setOrderDate}
+      />
+      <AdvancedSearchFilters
+        showAdvancedButton={false}
+        searchOnClick={handleSearch}
+        clearOnClick={handleClearFilters}
       />
     </Form>
   );
@@ -419,7 +499,7 @@ const handleSelectReport = (
 
   useEffect(() => {
     setPage(0);
-  }, [patientId, orderDate]);
+  }, [patientId, appliedDate]);
 
   if (!patientId) {
     return null;
@@ -432,7 +512,7 @@ const handleSelectReport = (
         tableButtons={tableButtons}
         columns={reportColumns}
         data={reports}
-        loading={isOrdersFetching || isFetching || (!!reports.length && !isDataLoaded)}
+        loading={isFetching ||(!!reports.length && !isDataLoaded)}
         page={page}
         rowsPerPage={rowsPerPage}
         totalCount={totalCount}
@@ -457,18 +537,18 @@ const handleSelectReport = (
         disabled
       />
 
-      {openReportModal && selectedReport && (
-        <AddReportModal
-          key={selectedReport.id}
-          open={openReportModal}
-          setOpen={closeModal}
-          report={selectedReport}
-          setReport={setSelectedReport}
-          disableEdit
-          disableDefaultTemplate
-        />
-      )}
 
+ {openReportModal && selectedReport && (
+    <AddReportModal
+      key={selectedReport.id}
+      open={openReportModal}
+      setOpen={setOpenReportModal}
+      report={selectedReport}
+      setReport={setSelectedReport}
+      disableEdit
+      disableDefaultTemplate
+    />
+  )}
       <MyModal
         open={attachmentsModalOpen}
         setOpen={setAttachmentsModalOpen}
@@ -486,6 +566,11 @@ const handleSelectReport = (
             />
           )
         }
+      />
+      <StudyImageViewerModal
+        open={openStudiesModal}
+        onClose={() => setOpenStudiesModal(false)}
+        studies={studies}
       />
     </>
   );

@@ -23,11 +23,32 @@ export const PractitionerService = createApi({
   tagTypes: ['Practitioner'],
   endpoints: builder => ({
     // Get all practitioners
-    getAllPractitioners: builder.query<PagedResult<any>, PagedParams>({
-      query: ({ page, size, sort = 'id,asc' }) => ({
+    // Optional filters are ANDed by the backend; empty ones are left out
+    getAllPractitioners: builder.query<
+      PagedResult<any>,
+      PagedParams & {
+        isActive?: boolean;
+        facilityId?: number | string;
+        name?: string;
+        specialty?: string;
+        jobRole?: string;
+        linkedToUser?: boolean | string;
+      }
+    >({
+      query: ({ page, size, sort = 'id,asc', isActive, facilityId, name, specialty, jobRole, linkedToUser }) => ({
         url: '/api/setup/practitioner',
         method: 'GET',
-        params: { page, size, sort }
+        params: {
+          page,
+          size,
+          sort,
+          isActive,
+          facilityId: facilityId || undefined,
+          name: name?.trim() || undefined,
+          specialty: specialty || undefined,
+          jobRole: jobRole || undefined,
+          linkedToUser: linkedToUser === '' ? undefined : linkedToUser
+        }
       }),
       transformResponse: (response: any[], meta) => {
         const headers = meta?.response?.headers;
@@ -82,6 +103,26 @@ export const PractitionerService = createApi({
       providesTags: ['Practitioner']
     }),
 
+    getPractitionersByJobRole: builder.query<
+      PagedResult<any>,
+      { jobRole: string } & PagedParams
+    >({
+      query: ({ jobRole, page, size, sort = 'id,asc' }) => ({
+        url: `/api/setup/practitioner/by-jobRole/${jobRole}`,
+        method: 'GET',
+        params: { page, size, sort }
+      }),
+      transformResponse: (response: any[], meta) => {
+        const headers = meta?.response?.headers;
+        return {
+          data: response,
+          totalCount: Number(headers?.get('X-Total-Count') ?? 0),
+          links: parseLinkHeader(headers?.get('Link'))
+        };
+      },
+      providesTags: ['Practitioner']
+    }),
+
     // Get active practitioners by sub-specialty
     getActivePractitionersBySubSpecialty: builder.query<
       PagedResult<any>,
@@ -120,6 +161,27 @@ export const PractitionerService = createApi({
       providesTags: ['Practitioner']
     }),
 
+    // Get practitioners by specialty and department
+    getPractitionersBySpecialityAndDepartment: builder.query<
+      PagedResult<any>,
+      { departmentId: number | string; specialty: string } & PagedParams
+    >({
+      query: ({ departmentId, specialty, page, size, sort = 'id,asc' }) => ({
+        url: '/api/setup/practitioner/list-by-speciality-and-department',
+        method: 'GET',
+        params: { departmentId, specialty, page, size, sort }
+      }),
+      transformResponse: (response: any[], meta) => {
+        const headers = meta?.response?.headers;
+        return {
+          data: response,
+          totalCount: Number(headers?.get('X-Total-Count') ?? 0),
+          links: parseLinkHeader(headers?.get('Link'))
+        };
+      },
+      providesTags: ['Practitioner']
+    }),
+
     // Get practitioners by department
     getPractitionerByDepartment: builder.query<
       PagedResult<any>,
@@ -131,6 +193,54 @@ export const PractitionerService = createApi({
         params: { departmentId, page, size, sort }
       }),
       transformResponse: (response: any[], meta) => {
+        const headers = meta?.response?.headers;
+        return {
+          data: response,
+          totalCount: Number(headers?.get('X-Total-Count') ?? 0),
+          links: parseLinkHeader(headers?.get('Link'))
+        };
+      },
+      providesTags: ['Practitioner']
+    }),
+
+    // Get specialist practitioners by department (optional specialty filter)
+    getSpecialistPractitionersByDepartment: builder.query<
+      PagedResult<any>,
+      { departmentId: number | string; specialty?: string } & PagedParams
+    >({
+      query: ({ departmentId, specialty, page, size, sort = 'id,asc' }) => ({
+        url: '/api/setup/practitioner/specialists/by-department',
+        method: 'GET',
+        params: {
+          departmentId,
+          ...(specialty ? { specialty } : {}),
+          page,
+          size,
+          sort
+        }
+      }),
+      transformResponse: (response: any[], meta) => {
+        const headers = meta?.response?.headers;
+        return {
+          data: response,
+          totalCount: Number(headers?.get('X-Total-Count') ?? 0),
+          links: parseLinkHeader(headers?.get('Link'))
+        };
+      },
+      providesTags: ['Practitioner']
+    }),
+
+    // Get distinct specialties (sub-specialties) by department
+    getSpecialtiesByDepartment: builder.query<
+      PagedResult<string>,
+      { departmentId: number | string } & PagedParams
+    >({
+      query: ({ departmentId, page, size, sort = 'id,asc' }) => ({
+        url: '/api/setup/practitioner/specialties/by-department',
+        method: 'GET',
+        params: { departmentId, page, size, sort }
+      }),
+      transformResponse: (response: string[], meta) => {
         const headers = meta?.response?.headers;
         return {
           data: response,
@@ -298,7 +408,50 @@ export const PractitionerService = createApi({
         };
       },
       providesTags: ['Practitioner']
-    })
+    }),
+
+    getPractitionersByLinkedUser: builder.query<
+      PagedResult<any>,
+      { linked: boolean | string } & PagedParams
+    >({
+      query: ({ linked, page, size, sort = 'id,asc' }) => ({
+        url: '/api/setup/practitioner/by-linked-user',
+        method: 'GET',
+        params: { linked, page, size, sort },
+      }),
+      transformResponse: (response: any[], meta) => {
+        const headers = meta?.response?.headers;
+
+        return {
+          data: response,
+          totalCount: Number(headers?.get('X-Total-Count') ?? 0),
+          links: parseLinkHeader(headers?.get('Link')),
+        };
+      },
+      providesTags: ['Practitioner'],
+    }),
+
+    getPractitionersByStatus: builder.query<
+      PagedResult<any>,
+      { isActive: boolean | string } & PagedParams
+    >({
+      query: ({ isActive, page, size, sort = "id,asc" }) => ({
+        url: "/api/setup/practitioner/by-status",
+        method: "GET",
+        params: { isActive, page, size, sort },
+      }),
+      transformResponse: (response: any[], meta) => {
+        const headers = meta?.response?.headers;
+
+        return {
+          data: response,
+          totalCount: Number(headers?.get("X-Total-Count") ?? 0),
+          links: parseLinkHeader(headers?.get("Link")),
+        };
+      },
+      providesTags: ["Practitioner"],
+    }),
+
   })
 });
 
@@ -312,8 +465,14 @@ export const {
   useLazyGetActivePractitionersBySubSpecialtyQuery,
   useGetPractitionerByNameQuery,
   useLazyGetPractitionerByNameQuery,
+  useGetPractitionersBySpecialityAndDepartmentQuery,
+  useLazyGetPractitionersBySpecialityAndDepartmentQuery,
   useGetPractitionerByDepartmentQuery,
   useLazyGetPractitionerByDepartmentQuery,
+  useGetSpecialistPractitionersByDepartmentQuery,
+  useLazyGetSpecialistPractitionersByDepartmentQuery,
+  useGetSpecialtiesByDepartmentQuery,
+  useLazyGetSpecialtiesByDepartmentQuery,
   useGetPractitionerByIdQuery,
   useLazyGetPractitionerByIdQuery,
   useGetActiveAppointablePractitionersQuery,
@@ -333,5 +492,11 @@ export const {
   useGetAllActivePractitionersQuery,
   useLazyGetAllActivePractitionersQuery,
   useGetActivePractitionersByFacilityQuery,
-  useLazyGetActivePractitionersByFacilityQuery
+  useLazyGetActivePractitionersByFacilityQuery,
+  useLazyGetPractitionersByJobRoleQuery,
+  useGetPractitionersByLinkedUserQuery,
+  useLazyGetPractitionersByLinkedUserQuery,
+  useGetPractitionersByStatusQuery,
+  useLazyGetPractitionersByStatusQuery,
+
 } = PractitionerService;

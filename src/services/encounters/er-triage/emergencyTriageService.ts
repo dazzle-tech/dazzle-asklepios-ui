@@ -6,7 +6,8 @@ import type {
   EmergencyTriageDestinationUpdate,
   EmergencyTriageEyeAssessmentUpdate,
   EmergencyTriageLevelAssessmentUpdate,
-  EmergencyTriageCompleteUpdate
+  EmergencyTriageCompleteUpdate,
+  CTASEmergencyTriageLevelUpdate
 } from '@/types/model-types-new';
 
 type EmergencyTriageId = number | string;
@@ -68,6 +69,21 @@ export const emergencyTriageService = createApi({
           : ['EmergencyTriageLatest']
     }),
 
+    updateCTASEmergencyTriageLevel: builder.mutation<
+      EmergencyTriage,
+      CTASEmergencyTriageLevelUpdate
+    >({
+      query: ({ id, ...payload }) => ({
+        url: `/api/patient/emergency-triage/${id}/ctas-level`,
+        method: 'PUT',
+        body: { id, ...payload }
+      }),
+      invalidatesTags: (result) =>
+        result?.encounterId != null
+          ? [{ type: 'EmergencyTriageLatest', id: result.encounterId }]
+          : ['EmergencyTriageLatest']
+    }),
+
     updateEmergencyTriageDestination: builder.mutation<
       EmergencyTriage,
       EmergencyTriageDestinationUpdate
@@ -105,7 +121,10 @@ export const emergencyTriageService = createApi({
       query: encounterIds => ({
         url: '/api/patient/emergency-triage/bulk-byEncounter',
         method: 'GET',
-        params: { encounterIds }
+        // Spring List<Long> accepts CSV (same pattern as active-list/by-beds).
+        params: {
+          encounterIds: (encounterIds ?? []).map(String).join(',')
+        }
       })
     }),
   })
@@ -122,5 +141,6 @@ export const {
   useHardDeleteEmergencyTriageMutation,
   useGetEmergencyTriageBulkByEncounterIdsQuery,
   useLazyGetEmergencyTriageBulkByEncounterIdsQuery,
+  useUpdateCTASEmergencyTriageLevelMutation
 } = emergencyTriageService;
 

@@ -34,7 +34,7 @@ const AppointmentLogsModal: React.FC<Props> = ({ open, setOpen, appointment }) =
     { skip: !appointmentId }
   );
 
-   const { data: users = [] } = useGetUserQuery();
+  const { data: users = [] } = useGetUserQuery();
 
   useEffect(() => {
     if (open && appointmentId) {

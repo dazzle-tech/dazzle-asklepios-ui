@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { skipToken } from '@reduxjs/toolkit/query';
 
 import { useAppDispatch, useAppSelector } from '@/hooks';
-import { notify } from '@/utils/uiReducerActions';
+import { hideSystemLoader, notify, showSystemLoader } from '@/utils/uiReducerActions';
+import type { PreAuthorizationAlertItem } from '@/pages/billing-module/accounting/components/PreAuthorizationAlertModal';
 
 import {
   useCreateDiagnosticOrderMutation,
@@ -12,6 +13,7 @@ import {
 } from '@/services/diagnosic-order/diagnosticOrderService';
 
 import {
+  useBulkCancelDiagnosticOrderTestsMutation,
   useCancelDiagnosticOrderTestMutation,
   useCreateDiagnosticOrderTestMutation,
   useFilterDiagnosticOrderTestsQuery,
@@ -39,24 +41,52 @@ import type {
   DiagnosticOrderTestUpdateDTO
 } from '@/types/model-types-new';
 
-import { DiagnosticOrderTestStatus, DiagnosticStatus } from '@/types/model-types-new';
+import { DiagnosticOrderTestStatus, DiagnosticStatus, BillingEventType } from '@/types/model-types-new';
 import { useGetAgeGroupsQuery } from '@/services/setup/ageGroupService';
 import { formatEnumString } from '@/utils';
+import { useEvaluateBillingRuleMutation, useCheckInsurancePriceListCoverageMutation } from '@/services/billing/billingTransactionService';
+import {
+  buildBillingRuleEvaluationRequest,
+  extractBillingRuleErrorMessage,
+  formatBillingRuleEvaluationMessage,
+  resolveDiagnosticBillingItemType
+} from '@/utils/billingRuleEvaluationUtils';
+import { isUncoveredCashCancelled } from '@/utils/uncoveredInsuranceConfirm';
+
 
 type UseDiagnosticsOrderArgs = {
-    patient?: any;
-    encounter?: any;
-    edit?: boolean;
-
-    patientPrevTestsRef?: React.RefObject<any>;
+  patient?: any;
+  encounter?: any;
+  edit?: boolean;
+  setLoading?: (value: boolean) => void;
+  patientPrevTestsRef?: React.RefObject<any>;
 };
 const extractErrorMessage = (error: any) => {
+  if (isUncoveredCashCancelled(error)) {
+    return '';
+  }
+
   const data = error?.data;
 
+  if (typeof data === 'string' && data.trim()) {
+    return data;
+  }
+
+  if (
+    data?.params === 'test_already_started' ||
+    data?.detail?.toLowerCase()?.includes('already started') ||
+    data?.message?.toLowerCase()?.includes('already started')
+  ) {
+    return data?.detail || data?.message || 'Cannot cancel because this test has already started';
+  }
+
   let msg =
-    data?.properties?.message ||
-    data?.message ||
     data?.detail ||
+    data?.message ||
+    data?.properties?.message ||
+    (data?.title && data?.title !== 'Bad Request' ? data?.title : undefined) ||
+    data?.properties?.messageKey ||
+    data?.messageKey ||
     data?.title ||
     error?.error ||
     'Operation failed';
@@ -68,8 +98,9 @@ const extractErrorMessage = (error: any) => {
   return msg;
 };
 
-export const useDiagnosticsOrder = ({ patient, encounter, edit, patientPrevTestsRef }: UseDiagnosticsOrderArgs) => {
+export const useDiagnosticsOrder = ({ patient, encounter, edit, patientPrevTestsRef, setLoading }: UseDiagnosticsOrderArgs) => {
   const dispatch = useAppDispatch();
+  const [preAuthAlert, setPreAuthAlert] = useState<PreAuthorizationAlertItem[] | null>(null);
   const authSlice = useAppSelector(state => state.auth);
   const selectedDepartment = authSlice.selectedDepartment;
   const patientId = patient?.id;
@@ -109,7 +140,7 @@ export const useDiagnosticsOrder = ({ patient, encounter, edit, patientPrevTests
 
   const [paginationParams, setPaginationParams] = useState({
     page: 0,
-    size: 100,
+    size: 1000,
     sort: 'id,asc',
     // timestamp: Date.now()
 
@@ -140,6 +171,8 @@ export const useDiagnosticsOrder = ({ patient, encounter, edit, patientPrevTests
   const departments = departmentsResponse?.data ?? [];
 
   const resolveFromDepartmentId = () => {
+    if (encounter?.departmentId) return encounter.departmentId;
+
     const selectedDeptId = selectedDepartment?.departmentId;
     const selectedDeptName = selectedDepartment?.departmentName ?? selectedDepartment?.name;
     const selectedFacilityId = selectedDepartment?.facilityId;
@@ -198,13 +231,14 @@ export const useDiagnosticsOrder = ({ patient, encounter, edit, patientPrevTests
   // Transfer list state
   const [selectedTestsList, setSelectedTestsList] = useState<any[]>([]);
   const [leftItems, setLeftItems] = useState<any[]>([]);
+  const prevOpenTestsModalRef = React.useRef(false);
 
   useEffect(() => {
-    if (openTestsModal) {
-      setLeftItems(testsList);
+    if (openTestsModal && !prevOpenTestsModalRef.current) {
       setSelectedTestsList([]);
     }
-  }, [openTestsModal, testsList]);
+    prevOpenTestsModalRef.current = openTestsModal;
+  }, [openTestsModal]);
 
   useEffect(() => {
     const selectedIds = new Set(selectedTestsList.map(t => t.id ?? t.key));
@@ -218,11 +252,17 @@ export const useDiagnosticsOrder = ({ patient, encounter, edit, patientPrevTests
 
   const isSubmitDisabled = !orderId || orders?.status !== 'NEW';
 
-  const { data: ordersListResponse, refetch: ordersRefetch } = useFilterDiagnosticOrdersQuery(
+  const {
+    data: ordersListResponse,
+    refetch: ordersRefetch,
+    isSuccess: ordersSuccess,
+    isError: ordersError
+  } = useFilterDiagnosticOrdersQuery(
     patientId && encounterId ? { patientId, encounterId } : skipToken
   );
 
   const ordersList = ordersListResponse?.data ?? [];
+  const ordersLoaded = ordersSuccess || ordersError || !(patientId && encounterId);
 
   const hasOpenOrder = ordersList.some((o: any) => o.status === 'NEW' || o.saveDraft === true);
 
@@ -296,7 +336,7 @@ export const useDiagnosticsOrder = ({ patient, encounter, edit, patientPrevTests
 
 
 
-  
+
   const { data: favoriteTests, isFetching: loadingFavorites } = useGetDiagnosticTestsByIdsQuery(
     favoriteTestIds.length ? { ids: favoriteTestIds } : skipToken
   );
@@ -318,6 +358,71 @@ export const useDiagnosticsOrder = ({ patient, encounter, edit, patientPrevTests
   const [updateOrder] = useUpdateDiagnosticOrderMutation();
   const [createOrderTest] = useCreateDiagnosticOrderTestMutation();
   const [updateOrderTest] = useUpdateDiagnosticOrderTestMutation();
+  const [evaluateBillingRule] = useEvaluateBillingRuleMutation();
+  const [checkInsuranceCoverage] = useCheckInsurancePriceListCoverageMutation();
+  const [bulkCancel, { isLoading: isBulkCancelLoading }] =
+    useBulkCancelDiagnosticOrderTestsMutation();
+
+  const shouldAcceptUncoveredAsCash = async (
+    testId: number,
+    orderType?: string | null
+  ) => {
+    if (!encounterId) {
+      return false;
+    }
+
+    try {
+      const result = await checkInsuranceCoverage({
+        encounterId,
+        billingItemType: resolveDiagnosticBillingItemType(orderType) ?? 'LABORATORY',
+        diagnosticTestId: testId
+      }).unwrap();
+      return Boolean(result.requiresCashConfirmation);
+    } catch {
+      return false;
+    }
+  };
+
+  const validateDiagnosticBillingRule = async (
+    testId: number,
+    orderType?: string | null,
+    options?: { notify?: boolean }
+  ) => {
+    const shouldNotify = options?.notify !== false;
+    const billingItemType = resolveDiagnosticBillingItemType(orderType);
+
+    if (!billingItemType) {
+      if (shouldNotify) {
+        dispatch(
+          notify({
+            msg: 'Unable to determine billing item type for this diagnostic test.',
+            sev: 'warning'
+          })
+        );
+      }
+      return false;
+    }
+
+    const evaluation = await evaluateBillingRule(
+      buildBillingRuleEvaluationRequest(billingItemType, BillingEventType.ITEM_ORDERED, {
+        diagnosticTestId: testId
+      })
+    ).unwrap();
+
+    if (!evaluation.ruleFound) {
+      if (shouldNotify) {
+        dispatch(
+          notify({
+            msg: formatBillingRuleEvaluationMessage(evaluation),
+            sev: 'error'
+          })
+        );
+      }
+      return false;
+    }
+
+    return true;
+  };
 
 
   // Modals state
@@ -325,15 +430,36 @@ export const useDiagnosticsOrder = ({ patient, encounter, edit, patientPrevTests
   const [openConfirmDeleteModel, setConfirmDeleteModel] = useState(false);
   const [previewDiagnosticsOrder, setPreviewDiagnosticsOrder] = useState<any | null>(null);
 
+  const suppressAutoSelectRef = useRef(false);
+
   const handleClearDiagnostics = () => {
     setOrderTest({ ...newDiagnosticOrderTest });
     setTest({ ...newDiagnosticTest });
     setPreviewDiagnosticsOrder(null);
   };
 
+  const handleSelectOrder = useCallback((item: any) => {
+    suppressAutoSelectRef.current = false;
+    setOrders(item ?? {});
+    handleClearDiagnostics();
+  }, []);
+
+  const handleClearSelection = useCallback(() => {
+    suppressAutoSelectRef.current = true;
+    setOrders({ ...newDiagnosticOrder });
+    handleClearDiagnostics();
+    setSelectedRows([]);
+    setOpenDetailsModel(false);
+    setConfirmDeleteModel(false);
+  }, []);
+
   useEffect(() => {
     if (!ordersList?.length) return;
-    if (orders?.id) return;
+    if (orders?.id) {
+      suppressAutoSelectRef.current = false;
+      return;
+    }
+    if (suppressAutoSelectRef.current) return;
 
     const draftOrder = ordersList.find((o: any) => o.saveDraft === true && o.status === 'NEW');
     if (draftOrder) setOrders(draftOrder);
@@ -369,6 +495,14 @@ export const useDiagnosticsOrder = ({ patient, encounter, edit, patientPrevTests
       }
 
       if (!orderTestId) {
+        const billingRuleReady = await validateDiagnosticBillingRule(
+          testId,
+          resolveOrderType(test)
+        );
+        if (!billingRuleReady) {
+          return;
+        }
+
         const createPayload: DiagnosticOrderTestCreateDTO = {
           orderId: _orderId,
           testId,
@@ -377,6 +511,10 @@ export const useDiagnosticsOrder = ({ patient, encounter, edit, patientPrevTests
           notes: orderTest?.notes,
           orderType: resolveOrderType(test),
           icdDiagnosisId: orderTest?.icdDiagnosisId,
+          acceptUncoveredAsCash: await shouldAcceptUncoveredAsCash(
+            testId,
+            resolveOrderType(test)
+          )
         };
 
         await createOrderTest(createPayload).unwrap();
@@ -404,40 +542,76 @@ export const useDiagnosticsOrder = ({ patient, encounter, edit, patientPrevTests
       setOpenDetailsModel(false);
       dispatch(notify({ msg: 'Saved successfully', sev: 'success' }));
     } catch (error: any) {
+      if (isUncoveredCashCancelled(error)) {
+        return;
+      }
       console.error('Save test failed', error);
-      dispatch(notify({ msg: extractErrorMessage(error), sev: 'error' }));
+      dispatch(
+        notify({
+          msg: extractBillingRuleErrorMessage(error) || extractErrorMessage(error),
+          sev: 'error'
+        })
+      );
     }
   };
 
   const handleCheckboxChange = (id: number) => {
     setSelectedRows(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
   };
-
   const handleCancle = async () => {
+    if (!selectedRows.length) {
+      dispatch(notify({ msg: 'Select tests first', sev: 'warning' }));
+      return;
+    }
     try {
-      await Promise.all(
-        selectedRows.map((itemId: number) =>
-          cancelDiagnosticOrderTest({
-            id: itemId,
-            body: { cancellationReason: reson.cancellationReason }
-          }).unwrap()
-        )
+      await bulkCancel({ ids: selectedRows, cancellationReason: reson.cancellationReason }).unwrap();
+      dispatch(
+        notify({ msg: `Cancel ${selectedRows.length} tests successfully`, sev: 'success' })
       );
-
-      dispatch(notify({ msg: 'Cancelled successfully', sev: 'success' }));
       setSelectedRows([]);
       CloseConfirmDeleteModel();
       await orderTestRefetch();
-      
       patientPrevTestsRef?.current?.refetchPrevTests();
-    } catch (error) {
-      console.error('Cancel failed:', error);
-      dispatch(notify({ msg: 'Cancel failed', sev: 'error' }));
-      CloseConfirmDeleteModel();
-      orderTestRefetch()
-
+    } catch (e: any) {
+      const msg = extractErrorMessage(e) || 'Cancel failed';
+      const isWarning =
+        e?.data?.params === 'test_already_started' ||
+        msg.toLowerCase().includes('already started') ||
+        e?.status === 400 ||
+        e?.data?.status === 400;
+      dispatch(notify({ msg, sev: isWarning ? 'warning' : 'error' }));
     }
   };
+  // const handleCancle = async () => {
+  //   console.log("Selected Rows",selectedRows)
+  //   try {
+  //     setLoading(true);
+  //     await Promise.all(
+  //       selectedRows.map((itemId: number) =>
+  //         cancelDiagnosticOrderTest({
+  //           id: itemId,
+  //           body: { cancellationReason: reson.cancellationReason }
+  //         }).unwrap()
+  //       )
+  //     );
+
+  //     dispatch(notify({ msg: 'Cancelled successfully', sev: 'success' }));
+  //     setSelectedRows([]);
+  //     CloseConfirmDeleteModel();
+  //     await orderTestRefetch();
+
+  //     patientPrevTestsRef?.current?.refetchPrevTests();
+  //   } catch (error) {
+  //     console.error('Cancel failed:', error);
+  //     dispatch(notify({ msg: 'Cancel failed', sev: 'error' }));
+  //     CloseConfirmDeleteModel();
+  //     orderTestRefetch()
+
+  //   }
+  //   finally {
+  //     setLoading(false);
+  //   }
+  // };
 
 
   const convertToMonths = (value: number, unit?: string) => {
@@ -569,23 +743,27 @@ export const useDiagnosticsOrder = ({ patient, encounter, edit, patientPrevTests
     return warnings;
   };
 
-  const handleSaveTests = async () => {
+  // Resolves true when every selected test was saved without errors
+  const handleSaveTests = async (): Promise<boolean> => {
     setOpenTestsModal(false);
+
 
     const _orderId = toNumericId(orders?.id ?? orders?.key);
     const fromDepartmentId = resolveFromDepartmentId();
 
     if (!_orderId || !patientId || !encounterId) {
       dispatch(notify({ msg: 'Missing order or patient info', sev: 'warning' }));
-      return;
+      return false;
     }
 
     if (!fromDepartmentId) {
       dispatch(notify({ msg: 'Missing department info', sev: 'error' }));
-      return;
+      return false;
     }
 
     try {
+      setLoading(true);
+
       const pickTestId = (t: any) =>
         toNumericId(t?.testId ?? t?.id ?? t?.key ?? t?.test?.id);
 
@@ -625,7 +803,9 @@ export const useDiagnosticsOrder = ({ patient, encounter, edit, patientPrevTests
       );
 
       let added: string[] = [];
+      let held: PreAuthorizationAlertItem[] = [];
       let duplicates: string[] = [];
+      let failed: string[] = [];
 
       await Promise.all(
         validTests.map(async item => {
@@ -638,15 +818,40 @@ export const useDiagnosticsOrder = ({ patient, encounter, edit, patientPrevTests
           }
 
           try {
-            await createOrderTest({
+            const billingRuleReady = await validateDiagnosticBillingRule(
+              testId,
+              item.type || 'LABORATORY',
+              { notify: false }
+            );
+            if (!billingRuleReady) {
+              failed.push(`${testName}: billing rule is not configured`);
+              return;
+            }
+
+            const created = await createOrderTest({
               orderId: _orderId,
               testId,
-              orderType: item.type || 'LABORATORY'
+              orderType: item.type || 'LABORATORY',
+              acceptUncoveredAsCash: await shouldAcceptUncoveredAsCash(
+                testId,
+                item.type || 'LABORATORY'
+              )
             }).unwrap();
 
-            added.push(testName);
-          } catch (e) {
-            console.warn('❌ Failed test:', testId, e);
+            // Radiology does not stop the order screen: it is notified on submit instead.
+            const isRadiology = String(item.type ?? '').toUpperCase() === 'RADIOLOGY';
+            if (created?.coveragePreApprovalPending && !isRadiology) {
+              held.push({ label: testName });
+            } else {
+              added.push(testName);
+            }
+          } catch (e: any) {
+            if (isUncoveredCashCancelled(e)) {
+              return;
+            }
+            const message =
+              extractBillingRuleErrorMessage(e) || extractErrorMessage(e);
+            failed.push(`${testName}: ${message}`);
           }
         })
       );
@@ -660,6 +865,10 @@ export const useDiagnosticsOrder = ({ patient, encounter, edit, patientPrevTests
         );
       }
 
+      if (held.length) {
+        setPreAuthAlert(held);
+      }
+
       if (duplicates.length) {
         dispatch(
           notify({
@@ -669,49 +878,87 @@ export const useDiagnosticsOrder = ({ patient, encounter, edit, patientPrevTests
         );
       }
 
+      if (failed.length) {
+        dispatch(
+          notify({
+            msg:
+              'Could not add the following test(s):\n\n' +
+              failed.join('\n'),
+            sev: 'error'
+          })
+        );
+      }
+
       await orderTestRefetch();
       patientPrevTestsRef?.current?.refetchPrevTests();
+      return failed.length === 0;
     } catch (error: any) {
+      if (isUncoveredCashCancelled(error)) {
+        return false;
+      }
       console.error('Save tests failed:', error);
-      dispatch(notify({ msg: extractErrorMessage(error), sev: 'error' }));
+      dispatch(
+        notify({
+          msg: extractBillingRuleErrorMessage(error) || extractErrorMessage(error),
+          sev: 'error'
+        })
+      );
+      return false;
+    }
+    finally {
+      console.log("Fainaly ")
+      setLoading(false);
+
     }
   };
 
+  const createNewOrder = async () => {
+    const createPayload: DiagnosticOrderCreateDTO = {
+      patientId,
+      encounterId,
+      labStatus: DiagnosticStatus.NEW,
+      radStatus: DiagnosticStatus.NEW,
+      fromDepartmentId: encounter?.departmentId || selectedDepartment?.departmentId,
+      fromFacilityId: encounter?.facilityId || selectedDepartment?.facilityId
+    };
+
+    const response = await createOrder(createPayload).unwrap();
+    setOrders(response);
+
+    dispatch(
+      notify({
+        msg: `New Order Created (ID: ${response?.orderNumber ?? response?.id})`,
+        sev: 'success'
+      })
+    );
+
+    await ordersRefetch();
+    return response;
+  };
+
   const handleSaveOrders = async () => {
+    setLoading(true);
+
     if (!patientId || !encounterId) {
       dispatch(notify({ msg: 'Missing patient or encounter', sev: 'warning' }));
       return;
     }
 
     try {
-      const createPayload: DiagnosticOrderCreateDTO = {
-        patientId,
-        encounterId,
-        labStatus: DiagnosticStatus.NEW,
-        radStatus: DiagnosticStatus.NEW,
-        fromDepartmentId: selectedDepartment?.departmentId,
-        fromFacilityId: selectedDepartment?.facilityId
-      };
-
-      const response = await createOrder(createPayload).unwrap();
-      setOrders(response);
+      await createNewOrder();
       setOpenTestsModal(true);
-
-      dispatch(
-        notify({
-          msg: `New Order Created (ID: ${response?.orderNumber ?? response?.id})`,
-          sev: 'success'
-        })
-      );
-
-      await ordersRefetch();
     } catch (error) {
       console.error('Create order failed:', error);
       dispatch(notify({ msg: 'Failed to create order', sev: 'error' }));
     }
+    finally {
+      setLoading(false);
+
+    }
   };
 
   const handleSubmitPres = async () => {
+
     const _orderId = orders?.id;
     if (!_orderId) {
       dispatch(notify({ msg: 'Missing order id', sev: 'warning' }));
@@ -730,6 +977,7 @@ export const useDiagnosticsOrder = ({ patient, encounter, edit, patientPrevTests
     }
 
     try {
+      setLoading(true);
       await updateOrder({
         id: _orderId,
         body: {
@@ -744,6 +992,22 @@ export const useDiagnosticsOrder = ({ patient, encounter, edit, patientPrevTests
 
       dispatch(notify({ msg: 'Submitted Successfully', sev: 'success' }));
 
+      // Radiology tests waiting on pre-authorization are not sent to the department on submit
+      // (they stay New until the decision); the alert lists them.
+      const radiologyHeldForApproval: PreAuthorizationAlertItem[] = orderTestList
+        .filter(
+          (t: any) =>
+            String(t.orderType ?? '').toUpperCase() === 'RADIOLOGY' &&
+            t.preAuthorizationBlocked === true
+        )
+        .map((t: any) => ({
+          patientServiceProductId: null,
+          label: t.test?.testName ?? t.test?.name ?? t.testName ?? 'Radiology test'
+        }));
+      if (radiologyHeldForApproval.length) {
+        setPreAuthAlert(radiologyHeldForApproval);
+      }
+
 
       await ordersRefetch();
       await orderTestRefetch();
@@ -752,9 +1016,15 @@ export const useDiagnosticsOrder = ({ patient, encounter, edit, patientPrevTests
       handleClearDiagnostics();
       return true;
     } catch (error) {
+      if (isUncoveredCashCancelled(error)) {
+        return;
+      }
       console.error('Submit failed', error);
       dispatch(notify({ msg: 'Submit failed', sev: 'error' }));
       return false;
+    }
+    finally {
+      setLoading(false);
     }
   };
 
@@ -786,8 +1056,81 @@ export const useDiagnosticsOrder = ({ patient, encounter, edit, patientPrevTests
     setRescheduleAppointmentsModalOpen(true);
   };
 
-  const handleRecallFavoriteTest = async (t: any) => {
-    const _orderId = orders?.id;
+  const isDraftOrder = (o: any) => o?.status === 'NEW' || o?.saveDraft === true;
+
+  // recall into the open draft order if there is one, otherwise create a new order first
+  const handleRecallFavoriteTests = async (tests: any[]) => {
+    if (!tests?.length) return;
+
+    if (!patientId || !encounterId) {
+      dispatch(notify({ msg: 'Missing patient or encounter', sev: 'warning' }));
+      return;
+    }
+
+    let targetOrderId = orders?.id && isDraftOrder(orders) ? orders.id : null;
+
+    if (!targetOrderId) {
+      const draftOrder = ordersList.find(isDraftOrder);
+      if (draftOrder) {
+        setOrders(draftOrder);
+        targetOrderId = draftOrder.id;
+      }
+    }
+
+    if (!targetOrderId) {
+      try {
+        setLoading(true);
+        const newOrder = await createNewOrder();
+        targetOrderId = newOrder?.id;
+      } catch (error) {
+        console.error('Create order failed:', error);
+        dispatch(notify({ msg: 'Failed to create order', sev: 'error' }));
+        return;
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    // sequential: each test may open the uncovered-as-cash confirmation
+    for (const t of tests) {
+      await handleRecallFavoriteTest(t, targetOrderId);
+    }
+  };
+
+  // open Select Tests on the open draft order if there is one, otherwise create a new order first
+  const handleOpenTestsSelection = async (): Promise<boolean> => {
+    if (!patientId || !encounterId) {
+      dispatch(notify({ msg: 'Missing patient or encounter', sev: 'warning' }));
+      return false;
+    }
+
+    if (String(authSlice.user?.jobRole ?? '').toUpperCase() === 'NURSE') {
+      dispatch(notify({ msg: 'Nurses cannot create diagnostic orders', sev: 'warning' }));
+      return false;
+    }
+
+    const draftOrder = orders?.id && isDraftOrder(orders) ? orders : ordersList.find(isDraftOrder);
+
+    try {
+      setLoading?.(true);
+      if (draftOrder) {
+        setOrders(draftOrder);
+      } else {
+        await createNewOrder();
+      }
+      setOpenTestsModal(true);
+      return true;
+    } catch (error) {
+      console.error('Create order failed:', error);
+      dispatch(notify({ msg: 'Failed to create order', sev: 'error' }));
+      return false;
+    } finally {
+      setLoading?.(false);
+    }
+  };
+
+  const handleRecallFavoriteTest = async (t: any, targetOrderId?: number) => {
+    const _orderId = targetOrderId ?? orders?.id;
 
     if (!_orderId || !patientId || !encounterId) {
       dispatch(notify({ msg: 'Missing order or patient info', sev: 'warning' }));
@@ -795,16 +1138,22 @@ export const useDiagnosticsOrder = ({ patient, encounter, edit, patientPrevTests
     }
 
     try {
+      setLoading(true);
+      const acceptUncoveredAsCash = await shouldAcceptUncoveredAsCash(t.id, t.type);
       await createOrderTest({
         orderId: _orderId,
         testId: t.id,
-        orderType: t.type
+        orderType: t.type,
+        acceptUncoveredAsCash
       }).unwrap();
 
       dispatch(notify({ msg: 'Test recalled successfully', sev: 'success' }));
       await orderTestRefetch();
       patientPrevTestsRef?.current?.refetchPrevTests();
     } catch (error: any) {
+      if (isUncoveredCashCancelled(error)) {
+        return;
+      }
       const msg = extractErrorMessage(error);
 
       dispatch(
@@ -814,17 +1163,20 @@ export const useDiagnosticsOrder = ({ patient, encounter, edit, patientPrevTests
         })
       );
     }
+    finally {
+      setLoading(false);
+    }
   };
 
 
 
   // Normalization + sorting
-    const diagnosticTestsByIds = diagnosticTestsByIdsResponse ?? [];
+  const diagnosticTestsByIds = diagnosticTestsByIdsResponse ?? [];
 
-    const testsMap = useMemo(
-      () => new Map((diagnosticTestsByIds ?? []).map((t: any) => [t.id, t])),
-      [diagnosticTestsByIds]
-    );
+  const testsMap = useMemo(
+    () => new Map((diagnosticTestsByIds ?? []).map((t: any) => [t.id, t])),
+    [diagnosticTestsByIds]
+  );
 
 
   const STATUS_PRIORITY: Record<string, number> = {
@@ -851,7 +1203,7 @@ export const useDiagnosticsOrder = ({ patient, encounter, edit, patientPrevTests
 
   const selectableRowIds = useMemo(() => {
     return normalizedOrderTestList
-      .filter((row: any) => row.status === 'NEW')
+      .filter((row: any) => row.status !== 'CANCELLED')
       .map((row: any) => Number(row.id))
       .filter(Boolean);
   }, [normalizedOrderTestList]);
@@ -873,6 +1225,8 @@ export const useDiagnosticsOrder = ({ patient, encounter, edit, patientPrevTests
     // route data
     patient,
     encounter,
+    preAuthAlert,
+    clearPreAuthAlert: () => setPreAuthAlert(null),
     edit,
     reson,
     setReson,
@@ -905,6 +1259,7 @@ export const useDiagnosticsOrder = ({ patient, encounter, edit, patientPrevTests
     loadTests,
     hasOpenOrder,
     isSubmitDisabled,
+    ordersLoaded,
 
     // filters
     filters,
@@ -966,6 +1321,8 @@ export const useDiagnosticsOrder = ({ patient, encounter, edit, patientPrevTests
 
     // actions
     handleClearDiagnostics,
+    handleClearSelection,
+    handleSelectOrder,
     handleSaveOrders,
     handleSaveTests,
     handleSaveTest,
@@ -976,6 +1333,8 @@ export const useDiagnosticsOrder = ({ patient, encounter, edit, patientPrevTests
     handleEdit,
     handleOpenRescheduleAppointments,
     handleRecallFavoriteTest,
+    handleRecallFavoriteTests,
+    handleOpenTestsSelection,
 
     // helpers
     normalizeOrderTest,

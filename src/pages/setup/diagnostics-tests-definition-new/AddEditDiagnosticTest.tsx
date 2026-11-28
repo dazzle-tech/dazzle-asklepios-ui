@@ -1,5 +1,9 @@
 import MyButton from '@/components/MyButton/MyButton';
 import MyInput from '@/components/MyInput';
+import BillingRuleSelect, {
+  testTypeToBillingItemType
+} from '@/components/BillingRuleSelect/BillingRuleSelect';
+import LoincSearchable from '@/components/LoincSearchComponent';
 import MyModal from '@/components/MyModal/MyModal';
 import { useAppDispatch, useAppSelector } from '@/hooks';
 import { useEnumCapitalized, useEnumOptions } from '@/services/enumsApi';
@@ -359,7 +363,15 @@ const AddEditDiagnosticTest: React.FC<AddEditDiagnosticTestProps> = ({
                   selectDataValue="value"
                   record={diagnosticsTest}
                   setRecord={setDiagnosticsTest}
-
+                  onSelectItem={() => {
+                    setDiagnosticsTest(prev => ({
+                      ...prev,
+                      billingRuleId: null,
+                      loincCodeId: null,
+                      loincCode: null,
+                      loincDescription: null
+                    }));
+                  }}
                 />
               </div>
               <div className="container-of-field-diagnostic">
@@ -371,10 +383,30 @@ const AddEditDiagnosticTest: React.FC<AddEditDiagnosticTestProps> = ({
                   setRecord={setDiagnosticsTest}
                 />
               </div>
+               <div className="container-of-field-diagnostic">
+                <MyInput
+               
+                  width="100%"
+                  fieldName="shortName"
+                  record={diagnosticsTest}
+                  setRecord={setDiagnosticsTest}
+                />
+              </div>
             </div>
 
             {diagnosticsTest.type === 'LABORATORY' && (
               <>
+                <br />
+                <div className="container-of-two-fields-diagnostic">
+                  <div className="container-of-two-loinc-diagnostic">
+                    <LoincSearchable
+                      object={diagnosticsTest}
+                      setOpject={setDiagnosticsTest}
+                      fieldName="loincCodeId"
+                      label="LOINC"
+                    />
+                  </div>
+                </div>
                 <br />
                 <div className="container-of-two-fields-diagnostic">
                   <div className="container-of-field-diagnostic">
@@ -435,7 +467,6 @@ const AddEditDiagnosticTest: React.FC<AddEditDiagnosticTestProps> = ({
                         placeholder="Selected LOV"
                       />
                     </div>
-
                   )}
 
                   {diagnosticsTest.defaultProfileResultType === 'NUMBER' && (
@@ -452,7 +483,21 @@ const AddEditDiagnosticTest: React.FC<AddEditDiagnosticTestProps> = ({
                         record={diagnosticsTest}
                         setRecord={setDiagnosticsTest}
                       />
-                    </div>)}
+                    </div>
+                  )}
+
+                  {diagnosticsTest.defaultProfileResultType === 'TEXT' && (
+                    <div className="container-of-field-diagnostic">
+                      <MyInput
+                        width="100%"
+                        fieldLabel="Text Result"
+                        fieldName="defaultProfileResultType"
+                        disabled
+                        record={diagnosticsTest}
+                        setRecord={setDiagnosticsTest}
+                      />
+                    </div>
+                  )}
                 </div>
               </>
             )}
@@ -464,6 +509,14 @@ const AddEditDiagnosticTest: React.FC<AddEditDiagnosticTestProps> = ({
                   required
                   width="100%"
                   fieldName="internalCode"
+                  record={diagnosticsTest}
+                  setRecord={setDiagnosticsTest}
+                />
+                 <MyInput
+                  
+                  width="100%"
+                  fieldLabel='Integration Code'
+                  fieldName="hl7IntegrationCode"
                   record={diagnosticsTest}
                   setRecord={setDiagnosticsTest}
                 />
@@ -487,6 +540,7 @@ const AddEditDiagnosticTest: React.FC<AddEditDiagnosticTestProps> = ({
                     width="100%"
                     fieldName="price"
                     fieldType='number'
+                    allowDecimal
                     record={diagnosticsTest}
                     setRecord={setDiagnosticsTest}
                   />
@@ -501,6 +555,18 @@ const AddEditDiagnosticTest: React.FC<AddEditDiagnosticTestProps> = ({
                     selectData={Currency ?? []}
                     selectDataLabel="label"
                     selectDataValue="value"
+                    record={diagnosticsTest}
+                    setRecord={setDiagnosticsTest}
+                  />
+                </div>
+              </div>
+              <br />
+              <div className="container-of-two-fields-diagnostic">
+                <div className="container-of-field-diagnostic">
+                  <BillingRuleSelect
+                    billingItemType={testTypeToBillingItemType(
+                      diagnosticsTest?.type
+                    )}
                     record={diagnosticsTest}
                     setRecord={setDiagnosticsTest}
                   />

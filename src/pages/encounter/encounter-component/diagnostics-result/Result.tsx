@@ -1,3 +1,4 @@
+import AdvancedSearchFilters from '@/components/AdvancedSearchFilters';
 import ChatModal from '@/components/ChatModal';
 import MyButton from '@/components/MyButton/MyButton';
 import MyInput from '@/components/MyInput';
@@ -18,7 +19,8 @@ import React, { forwardRef, useEffect, useMemo, useState } from 'react';
 import { Checkbox, Form, HStack, Message, Panel, Tooltip, useToaster, Whisper } from 'rsuite';
 
 import {
-  useFilterDiagnosticOrderTestResultsQuery
+  useFilterDiagnosticOrderTestResultsQuery,
+  useLazyGetDiagnosticOrderTestResultIdsQuery
 } from '@/services/setup/diagnosticTest/diagnosticOrderTestResultService';
 
 import {
@@ -33,26 +35,20 @@ import {
   useFilterDiagnosticOrdersQuery
 } from '@/services/diagnosic-order/diagnosticOrderService';
 
-import { useGetAllDiagnosticTestProfilesQuery } from '@/services/setup/diagnosticTest/diagnosticTestProfileService';
-import { useGetAllDiagnosticTestsQuery } from '@/services/setup/diagnosticTest/diagnosticTestService';
-import {
-  useGenerateLabResultsPdfMutation
-} from '@/services/setup/resultReportApi';
-import {
-  useGetLovAllValuesQuery,
-  useGetLovsQuery,
-  useGetLovValuesByCodeQuery
-} from '@/services/setupService';
-import {
-  initialListRequest,
-  initialListRequestAllValues
-} from '@/types/types';
+import { useGetDiagnosticTestProfilesByIdsMutation } from '@/services/setup/diagnosticTest/diagnosticTestProfileService';
+import { useGetDiagnosticTestsByIdsQuery } from '@/services/setup/diagnosticTest/diagnosticTestService';
+
 import LaboratoryReportButton from './LaboratoryReportButton';
 import LabInterpretationAI from './LabInterpretationAI';
-
+import LovValueCell from '@/components/LovValueCell';
+import { useGetLovValuesByCodeQuery } from '@/services/setupService';
 type Props = {
   patient: any;
 };
+const getResultType = (row: any) =>
+  (row?.resultTypeAtEntry ?? row?.profile?.resultType)?.toUpperCase()?.trim();
+
+const isLovProfile = (row: any) => getResultType(row) === 'LOV';
 
 const startOfDay = (date: Date) => {
   const d = new Date(date);
@@ -66,7 +62,7 @@ const endOfDay = (date: Date) => {
   return d;
 };
 
-const renderMarker = (marker?: string) => {
+export const renderMarker = (marker?: string) => {
   const isCritical =
     marker === 'CRITICAL_UPPER' || marker === 'CRITICAL_LOWER';
 
@@ -105,6 +101,14 @@ const renderMarker = (marker?: string) => {
   }
 };
 
+const getDefaultDateFilter = () => {
+  const toDate = new Date();
+  const fromDate = new Date(toDate);
+  fromDate.setDate(fromDate.getDate() - 3);
+
+  return { fromDate, toDate };
+};
+
 const ReviewedResults = forwardRef<any, Props>(({ patient }, ref) => {
   const patientId = patient?.id;
 
@@ -113,10 +117,11 @@ const ReviewedResults = forwardRef<any, Props>(({ patient }, ref) => {
   const [selectedResultId, setSelectedResultId] = useState<number | null>(null);
   const [selectedResult, setSelectedResult] = useState<any>(null);
   const [showAbnormal, setShowAbnormal] = useState(false);
-  const [dateFilter, setDateFilter] = useState<any>({
-    fromDate: null,
-    toDate: null
-  });
+  const [dateFilter, setDateFilter] = useState<any>(getDefaultDateFilter);
+  const [appliedFilters, setAppliedFilters] = useState<any>(() => ({
+    ...dateFilter,
+    showAbnormal
+  }));
   const [selectedRows, setSelectedRows] = useState<number[]>([]);
   const [openNotesModal, setOpenNotesModal] = useState(false);
 
@@ -132,26 +137,16 @@ const ReviewedResults = forwardRef<any, Props>(({ patient }, ref) => {
     };
   }, [patientId]);
 
-  const {
-    data: ordersResponse,
-    isFetching: isOrdersFetching
-  } = useFilterDiagnosticOrdersQuery(ordersQueryParams);
+  // Orders are only needed to display the order number; results are filtered by patient directly.
+  const { data: ordersResponse } = useFilterDiagnosticOrdersQuery(ordersQueryParams);
 
   const orders = ordersResponse?.data ?? [];
 
-  const orderIds = useMemo(
-    () => orders.map((o: any) => o.id).filter(Boolean),
-    [orders]
-  );
   const queryParams = useMemo(() => {
     if (!patientId) return skipToken;
 
-    if (isOrdersFetching) return skipToken;
-
-    if (!orderIds.length) return skipToken;
-
     const params: any = {
-      orderIdIn: orderIds,
+      patientIdIn: [patientId],
       page: pageIndex,
       size: rowsPerPage,
       processingStatus: 'RESULT_APPROVED',
@@ -159,7 +154,7 @@ const ReviewedResults = forwardRef<any, Props>(({ patient }, ref) => {
       reviewed: true
     };
 
-    if (showAbnormal) {
+    if (appliedFilters.showAbnormal) {
       params.markerIn = [
         'UPPER_LIMIT',
         'LOWER_LIMIT',
@@ -169,29 +164,29 @@ const ReviewedResults = forwardRef<any, Props>(({ patient }, ref) => {
       ];
     }
 
-    if (dateFilter.fromDate) {
-      params.approvedDateFrom = startOfDay(dateFilter.fromDate).toISOString();
+    if (appliedFilters.fromDate) {
+      params.approvedDateFrom = startOfDay(appliedFilters.fromDate).toISOString();
     }
 
-    if (dateFilter.toDate) {
-      params.approvedDateTo = endOfDay(dateFilter.toDate).toISOString();
+    if (appliedFilters.toDate) {
+      params.approvedDateTo = endOfDay(appliedFilters.toDate).toISOString();
     }
 
     return params;
   }, [
     patientId,
-    orderIds,
     pageIndex,
     rowsPerPage,
-    showAbnormal,
-    dateFilter,
-    isOrdersFetching
+    appliedFilters
   ]);
 
   const {
     data: response,
-    isFetching: isResultsFetching
+    isFetching: isResultsFetching,
+    refetch: refetchResults
   } = useFilterDiagnosticOrderTestResultsQuery(queryParams);
+  const [getAllResultIds] = useLazyGetDiagnosticOrderTestResultIdsQuery();
+    const { data: valueUnitLov } = useGetLovValuesByCodeQuery('VALUE_UNIT');
 
   const { data: notesResponse } = useGetNotesByResultIdQuery(
     openNotesModal && selectedResultId ? selectedResultId : skipToken
@@ -200,46 +195,46 @@ const ReviewedResults = forwardRef<any, Props>(({ patient }, ref) => {
   const results = response?.data ?? [];
   const totalCount = response?.totalCount ?? 0;
 
-  const { data: profilesResponse } = useGetAllDiagnosticTestProfilesQuery({
-    page: 0,
-    size: 10000
-  });
+  const profileIds = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          results
+            .map((result: any) => result.profileTestId)
+            .filter((id: any) => id !== null && id !== undefined)
+            .map((id: any) => Number(id))
+        )
+      ),
+    [results]
+  );
+
+  const [fetchProfilesByIds, { data: profilesResponse }] =
+    useGetDiagnosticTestProfilesByIdsMutation();
+
+  useEffect(() => {
+    if (profileIds.length > 0) {
+      fetchProfilesByIds(profileIds);
+    }
+  }, [profileIds, fetchProfilesByIds]);
 
   const profilesMap = useMemo(
-    () => new Map(profilesResponse?.data?.map((p: any) => [p.id, p]) ?? []),
+    () => new Map(profilesResponse?.map((profile: any) => [profile.id, profile]) ?? []),
     [profilesResponse]
   );
 
-  const { data: valueUnitLov } = useGetLovValuesByCodeQuery('VALUE_UNIT');
+    const resolveUnitDisplay = (row: any) => {
+      const profile = row.profile;
+      if (!profile || isLovProfile(row)) return null;
 
-  const { data: allLovValues } =
-    useGetLovAllValuesQuery({ ...initialListRequestAllValues });
+      if (!profile.resultUnit) return null;
 
-  const { data: lovDefinitions } =
-    useGetLovsQuery({ ...initialListRequest, pageSize: 1000 });
+      const unit = valueUnitLov?.object?.find(
+        (u: any) => String(u.key) === String(profile.resultUnit)
+      )?.lovDisplayVale;
 
-  const resolveLovDisplayValue = (lovId: any, key: any) => {
-    const fallback = "—";
+      return unit || null;
+    };
 
-
-    if (!lovId || key == null || !lovDefinitions?.object || !allLovValues?.object) {
-      return key;
-    }
-
-    const lovDef = lovDefinitions.object.find(
-      (d: any) => String(d.key) === String(lovId)
-    );
-
-    if (!lovDef?.lovCode) return key;
-
-    return (
-      allLovValues.object.find(
-        (v: any) =>
-          String(v.lovCode) === String(lovDef.lovCode) &&
-          String(v.key) === String(key)
-      )?.lovDisplayVale ?? fallback
-    );
-  };
 
   const orderTestIds = useMemo(
     () => results.map((r: any) => r.orderTestId).filter(Boolean),
@@ -262,18 +257,32 @@ const ReviewedResults = forwardRef<any, Props>(({ patient }, ref) => {
     [orderTests]
   );
 
-  const {
-    data: allTestsResponse,
-    isFetching: isAllTestsFetching
-  } = useGetAllDiagnosticTestsQuery(
-    patientId ? { page: 0, size: 10000 } : skipToken
+  const testIds = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          orderTests
+            .map((orderTest: any) => orderTest.testId)
+            .filter((id: any) => id !== null && id !== undefined)
+            .map((id: any) => Number(id))
+        )
+      ),
+    [orderTests]
   );
 
-  const allTests = allTestsResponse?.data ?? [];
+  const {
+    data: diagnosticTests = [],
+    isFetching: isAllTestsFetching
+  } = useGetDiagnosticTestsByIdsQuery(
+    { ids: testIds },
+    {
+      skip: testIds.length === 0
+    }
+  );
 
   const testMap = useMemo(
-    () => new Map(allTests.map((t: any) => [t.id, t])),
-    [allTests]
+    () => new Map(diagnosticTests.map((test: any) => [test.id, test])),
+    [diagnosticTests]
   );
 
 
@@ -284,70 +293,80 @@ const ReviewedResults = forwardRef<any, Props>(({ patient }, ref) => {
   );
 
   const normalizedResults = useMemo(() => {
-    return results.map((r: any) => {
-      const orderTest = orderTestMap.get(r.orderTestId);
-      const order = orderTest
-        ? orderMap.get(String(orderTest.orderId))
-        : null;
-      const test = orderTest ? testMap.get(orderTest.testId) : null;
-      const profile = profilesMap.get(r.profileTestId);
-      const isLovTest = profile?.resultType?.toUpperCase() === 'LOV';
+  return results.map((r: any) => {
+    const orderTest = orderTestMap.get(r.orderTestId);
 
-      let value = '';
-      let unit = '';
-      let normalRangeValue = ' ';
+    const order = orderTest
+      ? orderMap.get(String(orderTest.orderId))
+      : null;
 
-      if (isLovTest) {
-        value = resolveLovDisplayValue(profile?.listOfValueId, r.resultValueText);
+    const test = orderTest
+      ? testMap.get(orderTest.testId)
+      : null;
 
-        normalRangeValue = resolveLovDisplayValue(
-          profile?.listOfValueId,
-          r.viewNormalRange
-        );
-      } else {
-        value =
-          r.resultValueNumber !== null && r.resultValueNumber !== undefined
-            ? String(r.resultValueNumber)
-            : '';
+    const profile = profilesMap.get(r.profileTestId);
 
-        unit =
-          valueUnitLov?.object?.find(
-            (u: any) => String(u.key) === String(test?.defaultProfileResultUnit)
-          )?.lovDisplayVale ?? '';
 
-        normalRangeValue = r.viewNormalRange ?? ' ';
-      }
-      console.log("Order ", order)
-      return {
-        ...r,
-        orderId: orderTest?.orderId ?? '',
-        orderNumber: order?.orderNumber ?? '',
-        testName: profile?.name ?? ' ',
-        resultValue: value,
-        unit,
-        normalRange: normalRangeValue
-      };
-    });
-  }, [
-    results,
-    orderTestMap,
-    orderMap,
-    testMap,
-    profilesMap,
-    valueUnitLov,
-    lovDefinitions,
-    allLovValues
-  ]);
+    return {
+      ...r,
+      orderId: orderTest?.orderId ?? '',
+      orderNumber: order?.orderNumber ?? '',
+      testName: profile?.name ?? ' ',
+      profile,
+    };
+  });
+}, [
+  results,
+  orderTestMap,
+  orderMap,
+  testMap,
+  profilesMap
+
+]);
 
   const allSelected =
     normalizedResults.length > 0 &&
     normalizedResults.every(row => selectedRows.includes(row.id));
 
-  const handleSelectAll = (checked: boolean) => {
-    if (checked) {
-      setSelectedRows(normalizedResults.map(row => row.id));
-    } else {
-      setSelectedRows([]);
+  const handleSelectAll = async (checked: boolean) => {
+    const currentPageIds = normalizedResults.map(row => row.id);
+
+    if (!checked) {
+      setSelectedRows(prev => prev.filter(id => !currentPageIds.includes(id)));
+      return;
+    }
+
+    if (!patientId) return;
+
+    try {
+      const idsParams: any = {
+        patientIdIn: [patientId],
+        processingStatus: 'RESULT_APPROVED',
+        reviewed: true
+      };
+
+      if (appliedFilters.showAbnormal) {
+        idsParams.markerIn = [
+          'UPPER_LIMIT',
+          'LOWER_LIMIT',
+          'ABNORMAL_MARKER',
+          'CRITICAL_UPPER',
+          'CRITICAL_LOWER'
+        ];
+      }
+
+      if (appliedFilters.fromDate) {
+        idsParams.approvedDateFrom = startOfDay(appliedFilters.fromDate).toISOString();
+      }
+
+      if (appliedFilters.toDate) {
+        idsParams.approvedDateTo = endOfDay(appliedFilters.toDate).toISOString();
+      }
+
+      const ids = await getAllResultIds(idsParams).unwrap();
+      setSelectedRows(ids);
+    } catch (e) {
+      console.error(e);
     }
   };
 
@@ -395,32 +414,63 @@ const ReviewedResults = forwardRef<any, Props>(({ patient }, ref) => {
       title: <Translate>TEST NAME</Translate>,
       render: (row: any) => row.testName
     },
-    {
-      key: 'result',
-      title: <Translate>TEST RESULT, UNIT</Translate>,
-      render: (row: any) => {
-        const hasValue =
-          row.resultValue !== null &&
-          row.resultValue !== undefined &&
-          row.resultValue !== '';
+      {
+              key: 'resultValue',
+              title: <Translate>RESULT VALUE</Translate>,
+              render: (row: any) => {
+                const profile = row.profile;
+    
+                const value = row.resultValueNumber ?? row.resultValueText ?? '';
+    
+                if (isLovProfile(row)) {
+                  return (
+                    <LovValueCell
+                      valueKey={value}
+                    />
+                  );
+                }
+    
+                const unit = resolveUnitDisplay(row);
+    
+                return `${value ?? ''}${unit ? ` ${unit}` : ''}`;
+              }
+            },
 
-        return (
-          <>
-            <span>{row.resultValue}</span>
-            {hasValue && row.unit && (
-              <span style={{ marginLeft: 6, color: '#666' }}>
-                {row.unit}
-              </span>
-            )}
-          </>
-        );
-      }
-    },
     {
-      key: 'normalRange',
-      title: <Translate>NORMAL RANGE</Translate>,
-      render: (row: any) => row.normalRange ?? ' '
-    },
+              key: 'normalRange',
+              title: <Translate>NORMAL RANGE</Translate>,
+              render: (row: any) => {
+                const profile = row.profile;
+                const hasViewRange =
+                  row.normalRangeValue && row.normalRangeValue.trim() !== '';
+    
+                const hasMinMaxRange =
+                  row.minValue !== null &&
+                  row.minValue !== undefined &&
+                  row.maxValue !== null &&
+                  row.maxValue !== undefined;
+    
+                if (hasViewRange) {
+                  if (isLovProfile(row)) {
+                    return (
+                      <LovValueCell
+                        valueKey={String(row.normalRangeValue)}
+                      />
+                    );
+                  }
+    
+                  const unit = resolveUnitDisplay(row);
+                  return `${row.normalRangeValue}${unit ? ` ${unit}` : ''}`;
+                }
+    
+                if (hasMinMaxRange) {
+                  const unit = resolveUnitDisplay(row);
+                  return `${row.minValue} - ${row.maxValue}${unit ? ` ${unit}` : ''}`;
+                }
+    
+                return ' ';
+              }
+            },
     {
       key: 'marker',
       title: <Translate>MARKER</Translate>,
@@ -448,8 +498,29 @@ const ReviewedResults = forwardRef<any, Props>(({ patient }, ref) => {
     }
   ];
 
+  const handleSearch = () => {
+    setPageIndex(0);
+    if (
+      dateFilter.fromDate?.valueOf() === appliedFilters.fromDate?.valueOf() &&
+      dateFilter.toDate?.valueOf() === appliedFilters.toDate?.valueOf() &&
+      showAbnormal === appliedFilters.showAbnormal
+    ) {
+      refetchResults();
+      return;
+    }
+    setAppliedFilters({ ...dateFilter, showAbnormal });
+  };
+
+  const handleClearFilters = () => {
+    const defaults = getDefaultDateFilter();
+    setDateFilter(defaults);
+    setShowAbnormal(false);
+    setAppliedFilters({ ...defaults, showAbnormal: false });
+    setPageIndex(0);
+  };
+
   const filters = (
-    <Form fluid>
+    <Form fluid className="filter-form-disable-fix">
       <div className='diagnostics-result-filters-main-container'>
         <MyInput
           width={160}
@@ -477,6 +548,11 @@ const ReviewedResults = forwardRef<any, Props>(({ patient }, ref) => {
             Show Abnormal Result
           </Checkbox>
         </div>
+        <AdvancedSearchFilters
+          showAdvancedButton={false}
+          searchOnClick={handleSearch}
+          clearOnClick={handleClearFilters}
+        />
       </div>
     </Form>
   );
@@ -487,11 +563,12 @@ const ReviewedResults = forwardRef<any, Props>(({ patient }, ref) => {
 
   useEffect(() => {
     setPageIndex(0);
-  }, [patientId, dateFilter, showAbnormal]);
+  }, [patientId, appliedFilters]);
 
   if (!patientId) {
     return null;
   }
+
 
   return (
     <Panel defaultExpanded ref={ref}>
@@ -504,7 +581,6 @@ const ReviewedResults = forwardRef<any, Props>(({ patient }, ref) => {
         }}
         rowClassName={(row) => (row?.id === selectedResult?.id ? "selected-row" : "")}
         loading={
-          isOrdersFetching ||
           isResultsFetching ||
           isOrderTestsFetching ||
           isAllTestsFetching
@@ -526,8 +602,7 @@ const ReviewedResults = forwardRef<any, Props>(({ patient }, ref) => {
         handleSendMessage={{}}
         disabled
       />
-
-      <LabInterpretationAI patientId={patientId} />
+       <LabInterpretationAI patientId={patientId} />
     </Panel>
   );
 });

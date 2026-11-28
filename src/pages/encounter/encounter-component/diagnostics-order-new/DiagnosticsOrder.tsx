@@ -1,34 +1,46 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef,useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import { useIsAmendmentOpen } from '@/pages/encounter/useIsAmendmentOpen';
 
 import './styles.less';
 
 import DiagnosticsOrderHeader from './DiagnosticsOrderHeader';
 import DiagnosticsOrderModals from './DiagnosticsOrderModals';
+import PatientHistorySummaryModal from './PatientHistorySummaryModal';
 import RescheduleAppointmentsLookupModal from './RescheduleAppointmentsLookupModal';
 import DiagnosticsOrderTable from './DiagnosticsOrderTable';
+import PreAuthorizationAlertModal from '@/pages/billing-module/accounting/components/PreAuthorizationAlertModal';
 import { useDiagnosticsOrder } from './useDiagnosticsOrder';
-import PatientHistorySummaryModal from './PatientHistorySummaryModal';
 import clsx from 'clsx';
-
+import Backdrop from '@mui/material/Backdrop';
+import CircularProgress from '@mui/material/CircularProgress';
 const DiagnosticsOrder = (props: any) => {
   const patientPrevTestsRef = useRef<any>(null);
   const location = useLocation();
+  const [loading, setLoading] = useState(false);
+
+  // directTestsSelection: skip the order screen, create/reuse the draft order and open Select Tests directly
+  const directTestsSelection = props.directTestsSelection === true;
+  const closeDirect = () => props.onClose?.();
+
   //add new patient edits
-  const patient = location.state?.patient;
-  const encounter = location.state?.encounter;
+  const patient = (directTestsSelection && props.patient) || location.state?.patient;
+  const encounter = (directTestsSelection && props.encounter) || location.state?.encounter;
 
   const viewMode = location.state?.viewMode;
+  const isAmendmentOpen = useIsAmendmentOpen();
   const edit =
     viewMode === 'readOnly' ||
-    (props.edit ?? location.state?.edit ?? false);
+    (props.edit ?? location.state?.edit ?? false) ||
+    isAmendmentOpen;
 
-    const [openValidationSummaryModal, setOpenValidationSummaryModal] = useState(false);
+  const [openValidationSummaryModal, setOpenValidationSummaryModal] = useState(false);
     const vm = useDiagnosticsOrder({
         patient,
         encounter,
         edit,
-        patientPrevTestsRef
+        patientPrevTestsRef,
+        setLoading
     });
 
   const isInsideModalOrPopup = (node: EventTarget | null) => {
@@ -41,6 +53,37 @@ const DiagnosticsOrder = (props: any) => {
       `
       ) !== null
     );
+  };
+
+  const directStartedRef = useRef(false);
+  useEffect(() => {
+    if (!directTestsSelection || directStartedRef.current || !vm.ordersLoaded) return;
+    directStartedRef.current = true;
+    vm.handleOpenTestsSelection().then(ok => {
+      if (!ok) closeDirect();
+    });
+  }, [directTestsSelection, vm.ordersLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const setOpenTestsModal = (open: boolean) => {
+    vm.setOpenTestsModal(open);
+    if (directTestsSelection && !open) closeDirect();
+  };
+
+  const handleSaveTests = async () => {
+    const ok = await vm.handleSaveTests();
+    if (directTestsSelection) closeDirect();
+    return ok;
+  };
+
+  const handleSaveAndSubmitTests = async () => {
+    const ok = await vm.handleSaveTests();
+    if (ok) setOpenValidationSummaryModal(true);
+    else if (directTestsSelection) closeDirect();
+  };
+
+  const setValidationSummaryOpen = (open: boolean) => {
+    setOpenValidationSummaryModal(open);
+    if (directTestsSelection && !open) closeDirect();
   };
 
   useEffect(() => {
@@ -83,8 +126,10 @@ const DiagnosticsOrder = (props: any) => {
   return (
       <div
     dir={dir}
-    className={clsx({ 'disabled-panel': edit })}
+    // className={clsx({ 'disabled-panel': edit })}
   >
+      {!directTestsSelection && (
+      <>
       <DiagnosticsOrderHeader
         orders={vm.orders}
         ordersList={vm.ordersList}
@@ -101,7 +146,8 @@ const DiagnosticsOrder = (props: any) => {
         labCategoriesLovResponse={vm.labCategoriesLovResponse}
         radCategoriesLovResponse={vm.radCategoriesLovResponse}
         setOrders={vm.setOrders}
-        handleClearDiagnostics={vm.handleClearDiagnostics}
+        handleClearSelection={vm.handleClearSelection}
+        handleSelectOrder={vm.handleSelectOrder}
         handleSaveOrders={vm.handleSaveOrders}
         handleSubmitPres={vm.handleSubmitPres}
         setOpenTestsModal={vm.setOpenTestsModal}
@@ -138,7 +184,11 @@ const DiagnosticsOrder = (props: any) => {
         setPreviewDiagnosticsOrder={vm.setPreviewDiagnosticsOrder}
         patient={vm.patient}
         departments={vm.departments}
+        edit={vm.edit}
+        detailsLocked={vm.isSubmitDisabled}
       />
+      </>
+      )}
 
       <DiagnosticsOrderModals
         encounter={vm.encounter}
@@ -156,7 +206,7 @@ const DiagnosticsOrder = (props: any) => {
         attachmentsModalOpen={vm.attachmentsModalOpen}
         setAttachmentsModalOpen={vm.setAttachmentsModalOpen}
         openTestsModal={vm.openTestsModal}
-        setOpenTestsModal={vm.setOpenTestsModal}
+        setOpenTestsModal={setOpenTestsModal}
         openRequestTestModal={vm.openRequestTestModal}
         setOpenRequestTestModal={vm.setOpenRequestTestModal}
         recallFavoriteModal={vm.recallFavoriteModal}
@@ -181,22 +231,23 @@ const DiagnosticsOrder = (props: any) => {
         selectedDepartment={vm.selectedDepartment}
         resolveFromDepartmentId={vm.resolveFromDepartmentId}
         handleSaveTest={vm.handleSaveTest}
-        handleSaveTests={vm.handleSaveTests}
+        handleSaveTests={handleSaveTests}
+        handleSaveAndSubmitTests={handleSaveAndSubmitTests}
         handleCancle={vm.handleCancle}
         orderTestRefetch={vm.orderTestRefetch}
         setSelectedRows={vm.setSelectedRows}
-        handleRecallFavoriteTest={vm.handleRecallFavoriteTest}
+        handleRecallFavoriteTests={vm.handleRecallFavoriteTests}
         setOrderTest={vm.setOrderTest}
         edit={vm.edit}
         handleLoadMore={vm.handleLoadMore}
       />
-      
+
       <PatientHistorySummaryModal
         open={openValidationSummaryModal}
-        setOpen={setOpenValidationSummaryModal}
+        setOpen={setValidationSummaryOpen}
         handleSave={async () => {
           const ok = await vm.handleSubmitPres();
-          if (ok) setOpenValidationSummaryModal(false);
+          if (ok) setValidationSummaryOpen(false);
         }}
         payload={{
           patientId: patient?.id ?? patient?.key,
@@ -204,7 +255,7 @@ const DiagnosticsOrder = (props: any) => {
           orderNumber: vm.orders?.orderNumber
         }}
       />
-      
+
       <RescheduleAppointmentsLookupModal
         open={vm.rescheduleAppointmentsModalOpen}
         setOpen={vm.setRescheduleAppointmentsModalOpen}
@@ -212,6 +263,34 @@ const DiagnosticsOrder = (props: any) => {
         facilityId={vm.selectedDepartment?.facilityId}
         onClose={() => vm.setSelectedOrderTestForReschedule(null)}
       />
+      <PreAuthorizationAlertModal
+        open={Boolean(vm.preAuthAlert?.length)}
+        encounterId={vm.encounterId}
+        items={vm.preAuthAlert ?? []}
+        onClosed={vm.clearPreAuthAlert}
+      />
+      <Backdrop
+  open={loading}
+  sx={{
+    zIndex: 9999999,
+    backgroundColor: 'rgba(0,0,0,0.4)'
+  }}
+>
+  <div
+    style={{
+      background: 'white',
+      padding: '20px 30px',
+      borderRadius: '12px',
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      gap: '10px'
+    }}
+  >
+    <CircularProgress />
+    <span>Loading...</span>
+  </div>
+</Backdrop>
     </div>
   );
 };

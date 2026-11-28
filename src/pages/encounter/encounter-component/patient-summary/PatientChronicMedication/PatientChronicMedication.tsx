@@ -14,8 +14,9 @@ import { useGetAllChronicRawQuery } from '@/services/patients/Prescription/patie
 import Translate from '@/components/Translate';
 import { useGetLovValuesByCodeQuery } from '@/services/setupService';
 import { useGetActiveIngredientsByIdsMutation } from '@/services/setup/activeIngredients/activeIngredientsService';
+import ActiveIngredientLink from '@/components/ActiveIngredientLink';
 
-const PatientChronicMedication = ({ patient, title = null }) => {
+const PatientChronicMedication = ({ patient, title = null, loadingHeight = undefined }) => {
   const [open, setOpen] = useState(false);
   const [sortColumn, setSortColumn] = useState('id');
   const [sortType, setSortType] = useState<'asc' | 'desc'>('asc');
@@ -102,20 +103,32 @@ const activeIngredientsMap = useMemo(() => {
         flexGrow: 1,
         render: (rowData: any) => {
          const ingredient = activeIngredientsMap.get(rowData.activeIngredientId)
-          return ingredient?.name ? String(ingredient.name) : '-';
+          return <ActiveIngredientLink activeIngredientId={rowData.activeIngredientId} label={ingredient?.name} />;
         }
   
-      },
+    },
     {
-      key: 'medicationsId',
+      key: 'medicationName',
       dataKey: 'medicationsId',
       title: <Translate>Medication Name</Translate>,
-      flexGrow: 1,
+      flexGrow: 2,
       render: (rowData: any) => {
-        const medId = rowData.medicationsId ?? rowData.genericMedicationsId;
-        return genericMedicationListResponse?.data?.find(
-          (item: any) => String(item.id) === String(medId)
-        )?.name;
+        if (rowData?.otherMedicationName?.trim()) {
+          return rowData.otherMedicationName.trim();
+        }
+        const medId =
+          rowData?.medicationsId ??
+          rowData?.genericMedicationsId;
+
+        if (!medId) {
+          return '-';
+        }
+
+        return (
+          genericMedicationListResponse?.data?.find(
+            (item: any) => String(item.id) === String(medId)
+          )?.name ?? '-'
+        );
       }
     },
     {
@@ -248,6 +261,7 @@ const activeIngredientsMap = useMemo(() => {
           columns={tableColumns}
           totalCount={totalCount}
           loading={isLoading || isLoadingCustomeInstructions || isLoadingGenericMedication || isLoadingPredefinedInstructions}
+          loadingHeight={loadingHeight}
           data={chronicMedications?.data ?? []}
           page={paginationParams.page}
           rowsPerPage={paginationParams.size}

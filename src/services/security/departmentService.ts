@@ -23,10 +23,22 @@ export const departmentService = createApi({
   tagTypes: ['Department'],
   endpoints: builder => ({
     // GET /api/setup/department?page=&size=&sort=
-    getDepartments: builder.query<PagedResult<any>, PagedParams>({
-      query: ({ page, size, sort = 'id,asc', timestamp }) => ({
+    // Optional filters are ANDed by the backend; empty ones are left out
+    getDepartments: builder.query<
+      PagedResult<any>,
+      PagedParams & { isActive?: boolean; facilityId?: number | string; name?: string; type?: string }
+    >({
+      query: ({ page, size, sort = 'id,asc', timestamp, isActive, facilityId, name, type }) => ({
         url: '/api/setup/department',
-        params: { page, size, sort }
+        params: {
+          page,
+          size,
+          sort,
+          isActive,
+          facilityId: facilityId || undefined,
+          name: name?.trim() || undefined,
+          type: type || undefined
+        }
       }),
       transformResponse: (response: any[], meta): PagedResult<any> => {
         const headers = meta?.response?.headers;
@@ -342,6 +354,17 @@ export const departmentService = createApi({
         };
       },
       providesTags: ['Department']
+    }),
+
+    // GET /api/setup/department/{departmentId}/age-allowed?dateOfBirth=YYYY-MM-DD
+    isPatientAgeAllowed: builder.query<
+      boolean,
+      { departmentId: number | string; dateOfBirth: string }
+    >({
+      query: ({ departmentId, dateOfBirth }) => ({
+        url: `/api/setup/department/${departmentId}/age-allowed`,
+        params: { dateOfBirth }
+      })
     })
   })
 });
@@ -384,5 +407,7 @@ export const {
   useGetActiveDepartmentByTypeQuery,
   useGetActiveDepartmentByTypeAndFacilityQuery,
   useLazyGetActiveDepartmentByTypeAndFacilityQuery,
-  useLazyGetActiveDepartmentByTypeQuery
+  useLazyGetActiveDepartmentByTypeQuery,
+  useIsPatientAgeAllowedQuery,
+  useLazyIsPatientAgeAllowedQuery
 } = departmentService;

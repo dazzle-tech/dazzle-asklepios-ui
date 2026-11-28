@@ -5,6 +5,7 @@ import MyTagInput from '@/components/MyTagInput/MyTagInput';
 import { Form, Input, Text } from 'rsuite';
 import { useGetLovValuesByCodeQuery } from '@/services/setupService';
 import { useGetBrandMedicationByIdQuery } from '@/services/setup/brandmedication/BrandMedicationService';
+import { useGetPharmaceuticalByIdQuery } from '@/services/setup/activeIngredients/pharmaceuticalService';
 import { useGetCustomeInstructionsQuery } from '@/services/encounterService';
 import { useGetAllPrescriptionInstructionsQuery } from '@/services/setup/prescription-instruction/prescriptionInstructionService';
 import { useEnumOptions } from '@/services/enumsApi';
@@ -25,9 +26,14 @@ const PrescriptionPreview = ({ orderMedication }) => {
   const { data: frequencyLovQueryResponse } = useGetLovValuesByCodeQuery('MED_FREQUENCY');
 
   // Fetch medication data
+  // The pharmaceutical is what is prescribed; brand is only a fallback for older records.
+  const pharmaceuticalId = record?.pharmaceuticalId;
+  const { data: pharmaceuticalData } = useGetPharmaceuticalByIdQuery(pharmaceuticalId, {
+    skip: !pharmaceuticalId
+  });
   const medId = record?.medicationsId ?? record?.genericMedicationsId;
   const { data: medicationData } = useGetBrandMedicationByIdQuery(medId, {
-    skip: !medId
+    skip: !medId || !!pharmaceuticalId
   });
 
   // Fetch custom instructions
@@ -212,7 +218,7 @@ const PrescriptionPreview = ({ orderMedication }) => {
                 width="100%"
                 fieldType="text"
                 fieldLabel="Medication"
-                record={{ medicationName: medicationData?.name || '' }}
+                record={{ medicationName: pharmaceuticalData?.pharmaceuticalName || medicationData?.name || '' }}
                 fieldName="medicationName"
                 setRecord={noop}
               />
@@ -397,44 +403,9 @@ const PrescriptionPreview = ({ orderMedication }) => {
         title={<Text className="font-style">Refills and Parameters to Monitor</Text>}
         content={
           <Form fluid>
-            <MyTagInput tags={record.parametersToMonitor?.split(',') ?? []} setTags={noop} />
+            <MyTagInput tags={record.parametersToMonitor?.split(',') ?? []} setTags={noop} disabled/>
 
-            {/* <div className="prescription-refills-blocks">
-              <MyInput
-                disabled
-                width={140}
-                fieldType="number"
-                fieldLabel="Number of Refills"
-                fieldName="numberOfRefills"
-                record={record}
-                setRecord={noop}
-              />
-
-              <MyInput
-                disabled
-                width={180}
-                fieldType="number"
-                fieldLabel="Refill Interval Value"
-                fieldName="refillValue"
-                record={record}
-                setRecord={noop}
-              />
-
-              <MyInput
-                disabled
-                width={180}
-                fieldType="text"
-                fieldLabel="Refill Interval Unit"
-                record={{
-                  refillIntervalUnitText: getLov(
-                    refillunitQueryResponse,
-                    record.refillUnit ?? record.refillIntervalUnitLkey
-                  )
-                }}
-                fieldName="refillIntervalUnitText"
-                setRecord={noop}
-              />
-            </div> */}
+          
           </Form>
         }
       />

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Divider } from 'rsuite';
 
@@ -9,14 +9,20 @@ import EncounterAttachment from '@/pages/patient/patient-profile/tabs/Attachment
 
 import { useGetCustomeInstructionsQuery } from '@/services/encounterService';
 import { useGetAllBrandMedicationsQuery } from '@/services/setup/brandmedication/BrandMedicationService';
+import { useGetPharmaceuticalsByIdsQuery } from '@/services/setup/activeIngredients/pharmaceuticalService';
 import { useGetAllPrescriptionInstructionsQuery } from '@/services/setup/prescription-instruction/prescriptionInstructionService';
 import { useGetLovValuesByCodeQuery } from '@/services/setupService';
 
 import {
   useCreateOrGetPatientPrescriptionMutation,
   useGetPatientPrescriptionQuery,
+  useGetNahdiSyncStatusQuery,
+  useGetPrescriptionEditAfterSubmitAccessQuery,
+  useRefreshNahdiDispensingStatusMutation,
+  useResendPrescriptionToNahdiMutation,
   useSubmitPatientPrescriptionMutation
 } from '@/services/patients/Prescription/patientPrescriptionService';
+import { notify } from '@/utils/uiReducerActions';
 
 import {
   useDeletePatientPrescriptionMedicationMutation,
@@ -65,6 +71,7 @@ const Prescription = (props: Props) => {
 
   const [currentPrescription, setCurrentPrescription] = useState<PatientPrescription | null>(null);
   const [preKeyRecord, setPreKeyRecord] = useState<{ preKey: number | null }>({ preKey: null });
+  const suppressAutoSelectRef = useRef(false);
 
   const [openDetailsModal, setOpenDetailsModal] = useState(false);
   const [selectedRows, setSelectedRows] = useState<PatientPrescriptionMedication[]>([]);
@@ -179,19 +186,45 @@ const Prescription = (props: Props) => {
     showCanceled ? true : !isCanceledStatus(p.status)
   );
 
-  const prescriptionOptions = filteredPrescriptions.map(p => ({
-    key: p.id,
-    label: String(p.prescriptionNum ?? p.id)
-  }));
-
   const [createOrGetPrescription, { isLoading: isLoadingCreateOrGet }] =
     useCreateOrGetPatientPrescriptionMutation();
 
   const [deleteMedication] = useDeletePatientPrescriptionMedicationMutation();
   const [submitPrescription] = useSubmitPatientPrescriptionMutation();
+  const [resendPrescriptionToNahdi, { isLoading: isResending }] = useResendPrescriptionToNahdiMutation();
+
+  // The doctor finishes editing a submitted prescription, then sends its full current state to Nahdi again.
+  const handleResendToNahdi = async () => {
+    if (!currentPrescription?.id) return;
+    try {
+      const result = await resendPrescriptionToNahdi(Number(currentPrescription.id)).unwrap();
+      refetchNahdiSyncStatus();
+      if (result?.status === 'SUCCESS') {
+        dispatch(notify({ msg: `Sent to Nahdi${result.orderNumber ? ` (order ${result.orderNumber})` : ''}`, sev: 'success' }));
+      } else if (result?.status === 'SKIPPED') {
+        dispatch(notify({ msg: result.message || 'Nahdi integration is not enabled', sev: 'warning' }));
+      } else {
+        // The doctor's message (general for technical errors); the technical reason stays in the Nahdi log.
+        dispatch(notify({
+          msg: result?.message || 'Could not reach the pharmacy system. Try Resend later; if it keeps failing, contact IT.',
+          sev: 'error'
+        }));
+      }
+    } catch {
+      dispatch(notify({ msg: 'Resend to Nahdi failed', sev: 'error' }));
+    }
+  };
 
   useEffect(() => {
-    if (preKeyRecord.preKey !== null) return;
+    if (preKeyRecord.preKey !== null) {
+      suppressAutoSelectRef.current = false;
+      return;
+    }
+
+    if (suppressAutoSelectRef.current) {
+      setCurrentPrescription(null);
+      return;
+    }
 
     const draft = patientPrescriptions.find(
       p => String(p.status ?? '').toUpperCase() === 'DRAFT'
@@ -206,7 +239,6 @@ const Prescription = (props: Props) => {
     setCurrentPrescription(null);
   }, [patientPrescriptions, preKeyRecord.preKey]);
 
-  
   useEffect(() => {
     if (!preKeyRecord.preKey) {
       setCurrentPrescription(null);
@@ -220,6 +252,20 @@ const Prescription = (props: Props) => {
     }
   }, [preKeyRecord.preKey, patientPrescriptions]);
 
+  const handleClearSelection = useCallback(() => {
+    suppressAutoSelectRef.current = true;
+    setPreKeyRecord({ preKey: null });
+    setCurrentPrescription(null);
+    setSelectedRows([]);
+    setSelectedPreviewMedication(null);
+    setOpenDetailsModal(false);
+    setOpenToAdd(true);
+    setPatientPrescriptionMedicationObject({
+      ...newPatientPrescriptionMedication,
+      prescriptionHeaderId: null as any
+    });
+  }, []);
+
   const {
     data: patientPrescriptionMedicationsRaw,
     isLoading: isLoadingPrescriptionMedications,
@@ -231,12 +277,102 @@ const Prescription = (props: Props) => {
     { skip: !currentPrescription?.id }
   );
 
- const patientPrescriptionMedications = currentPrescription?.id
-  ? (asArray(patientPrescriptionMedicationsRaw) as PatientPrescriptionMedication[])
-  : [];
+  const patientPrescriptionMedications = currentPrescription?.id
+    ? (asArray(patientPrescriptionMedicationsRaw) as PatientPrescriptionMedication[])
+    : [];
   const visiblePatientPrescriptionMedications = patientPrescriptionMedications.filter(m =>
     showCanceled ? true : !isCanceledStatus((m as any)?.status)
   );
+
+  // Changes on a submitted prescription that were not sent to Nahdi yet (highlights the resend button).
+  const isCurrentPrescriptionSubmitted =
+    String(currentPrescription?.status ?? '').toUpperCase() === 'SUBMITTED';
+
+  // A submitted prescription can be changed and resent only by users the backend allows
+  // (SubmittedPrescriptionEditPolicy), also on a read-only (closed) visit opened from the EMR.
+  // Drafts and the rest of the visit follow the visit's own read-only state.
+  // Asked again whenever the screen opens, so a permission changed by an admin applies without a page reload.
+  const { data: editAfterSubmitAccess } = useGetPrescriptionEditAfterSubmitAccessQuery(undefined, {
+    refetchOnMountOrArgChange: true
+  });
+  const canEditSubmitted = editAfterSubmitAccess?.allowed === true;
+  const prescriptionEdit = isCurrentPrescriptionSubmitted ? !canEditSubmitted : edit;
+
+  const { data: nahdiSyncStatus, refetch: refetchNahdiSyncStatus } = useGetNahdiSyncStatusQuery(
+    Number(currentPrescription?.id),
+    { skip: !currentPrescription?.id || !isCurrentPrescriptionSubmitted }
+  );
+
+  // Medications reload after every add / edit / cancel, so the sync status is refreshed with them.
+  useEffect(() => {
+    if (currentPrescription?.id && isCurrentPrescriptionSubmitted) {
+      refetchNahdiSyncStatus();
+    }
+  }, [patientPrescriptionMedicationsRaw]);
+
+  // Which medications the pharmacy already dispensed (those cannot be edited or cancelled).
+  const [refreshNahdiDispensingStatus, { isLoading: isRefreshingDispensing }] =
+    useRefreshNahdiDispensingStatusMutation();
+
+  const refreshDispensingStatus = async (manual: boolean) => {
+    if (!currentPrescription?.id || !isCurrentPrescriptionSubmitted) return;
+    try {
+      const result = await refreshNahdiDispensingStatus(Number(currentPrescription.id)).unwrap();
+      await medicRefetch();
+      if (manual) {
+        dispatch(
+          notify(
+            result?.refreshed
+              ? { msg: 'Dispensing status updated', sev: 'success' }
+              : { msg: result?.message || 'Dispensing status is not available', sev: 'warning' }
+          )
+        );
+      }
+    } catch {
+      if (manual) dispatch(notify({ msg: 'Failed to refresh dispensing status', sev: 'error' }));
+    }
+  };
+
+  // Checked automatically whenever a submitted prescription is opened.
+  useEffect(() => {
+    refreshDispensingStatus(false);
+  }, [currentPrescription?.id, isCurrentPrescriptionSubmitted]);
+
+  // Medications are prescribed as pharmaceuticals; brand names remain only for older records.
+  const pharmaceuticalIds = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          patientPrescriptionMedications
+            .map((m: any) => m?.pharmaceuticalId)
+            .filter(Boolean)
+            .map((id: any) => Number(id))
+        )
+      ).sort((a, b) => a - b),
+    [patientPrescriptionMedications]
+  );
+
+  const { data: pharmaceuticalsForNames = [] } = useGetPharmaceuticalsByIdsQuery(
+    pharmaceuticalIds,
+    { skip: !pharmaceuticalIds.length }
+  );
+
+  const getMedicationDisplayName = (row: any): string => {
+    if (row?.otherMedicationName?.trim()) return row.otherMedicationName.trim();
+
+    if (row?.pharmaceuticalId) {
+      const pharmaceutical = pharmaceuticalsForNames.find(
+        (item: any) => String(item.id) === String(row.pharmaceuticalId)
+      );
+      if (pharmaceutical?.pharmaceuticalName) return pharmaceutical.pharmaceuticalName;
+    }
+
+    const brandId = row?.medicationsId ?? row?.genericMedicationsId;
+    const brandName = genericMedicationListResponse?.data?.find(
+      (item: any) => String(item.id) === String(brandId)
+    )?.name;
+    return brandName ? String(brandName) : '';
+  };
 
   const { data: customeInstructions } = useGetCustomeInstructionsQuery({
     ...({} as any)
@@ -428,7 +564,7 @@ const Prescription = (props: Props) => {
 
     const medicationsAsStrings: string[] = (meds ?? []).map((row: any) => {
       const medId = row?.medicationsId ?? row?.genericMedicationsId;
-      const medicationName = getMedicationName(brandMedicationsForNames, medId);
+      const medicationName = getMedicationDisplayName(row);
       const activeIngredientsText = formatActiveIngredientsLikeUI(medId);
 
       const instructionsText = formatInstructionsLikeTable(
@@ -478,7 +614,7 @@ const Prescription = (props: Props) => {
         encounterId: Number(encounter?.id ?? encounter?.key),
         prescriptionId: currentPrescription?.id
       };
-    }, [patient, encounter]);
+    }, [patient, encounter, currentPrescription?.id]);
 
   const isFormField = (node: EventTarget | null) => {
     if (!(node instanceof Element)) return false;
@@ -524,6 +660,7 @@ const Prescription = (props: Props) => {
   const {
     handleCancle,
     handleConfirmSubmitPres,
+    isSubmitting,
     handleNewPrescriptionAndAddMedication
   } = usePrescriptionActions({
     dispatch,
@@ -556,22 +693,28 @@ const Prescription = (props: Props) => {
   const isRTL = direction === 'RTL';
   const dir = isRTL ? 'rtl' : 'ltr';
 
-  const tableFilters = (
+  const prescriptionHeader = (
     <PrescriptionToolbar
-      edit={edit}
+      edit={prescriptionEdit}
       isNurse={isNurse}
       isLoadingPrescriptions={isLoadingPrescriptions}
       isLoadingCreateOrGet={isLoadingCreateOrGet}
       currentPrescription={currentPrescription}
-      preKeyRecord={preKeyRecord}
       setPreKeyRecord={setPreKeyRecord}
-      prescriptionOptions={prescriptionOptions}
+      prescriptions={filteredPrescriptions}
       selectedRows={selectedRows}
       patientPrescriptionMedicationObject={patientPrescriptionMedicationObject}
       setSelectedRows={setSelectedRows as any}
       setOpenCancellation={setOpenCancellation}
       setSummaryModalOpen={setSummaryModalOpen}
       handleNewPrescriptionAndAddMedication={handleNewPrescriptionAndAddMedication}
+      handleClearSelection={handleClearSelection}
+      handleResendToNahdi={handleResendToNahdi}
+      isResending={isResending}
+      hasUnsentChanges={Boolean(nahdiSyncStatus?.hasUnsentChanges)}
+      nahdiSyncStatus={nahdiSyncStatus}
+      handleRefreshDispensingStatus={() => refreshDispensingStatus(true)}
+      isRefreshingDispensing={isRefreshingDispensing}
     />
   );
 
@@ -581,15 +724,16 @@ const Prescription = (props: Props) => {
         <BrandActivesPrefetcher key={id} brandId={id} onLoaded={onActivesLoaded} />
       ))}
 
+      {prescriptionHeader}
+
       <Divider />
 
       <div ref={tableContainerRef}>
         <PrescriptionTable
-          edit={edit}
+          edit={prescriptionEdit}
           currentPrescription={currentPrescription}
           medications={visiblePatientPrescriptionMedications}
           loading={isLoadingPrescriptionMedications}
-          tableFilters={tableFilters}
           showCanceled={showCanceled}
           setShowCanceled={setShowCanceled}
           patientPrescriptionMedicationObject={patientPrescriptionMedicationObject}
@@ -601,6 +745,7 @@ const Prescription = (props: Props) => {
           setSelectedMedicationForAttachments={setSelectedMedicationForAttachments as any}
           setAttachmentsModalOpen={setAttachmentsModalOpen}
           genericMedicationListResponse={genericMedicationListResponse}
+          getMedicationDisplayName={getMedicationDisplayName}
           predefinedInstructionsListResponse={predefinedInstructionsListResponse}
           customeInstructions={customeInstructions}
           unitLovQueryResponse={unitLovQueryResponse}
@@ -627,7 +772,7 @@ const Prescription = (props: Props) => {
         preKey={currentPrescription?.id}
         openToAdd={openToAdd}
         medicRefetch={medicRefetch}
-        setOrderMedication={() => {}}
+        setOrderMedication={() => { }}
         drugKey={null}
         editing={false}
         existingMedications={patientPrescriptionMedications}
@@ -639,10 +784,12 @@ const Prescription = (props: Props) => {
         object={patientPrescriptionMedicationObject as any}
         setObject={setPatientPrescriptionMedicationObject as any}
         handleCancle={handleCancle}
-        withReason={false}
+        fieldLabel="Reason"
+        fieldName="cancellationReason"
+        withReason={true}
+        required={true}
         title="Cancellation"
-        size="30vw"
-        bodyheight="30vh"
+       
       />
 
       <PatientHistorySummaryModal
@@ -652,24 +799,17 @@ const Prescription = (props: Props) => {
         open={summaryModalOpen}
         setOpen={setSummaryModalOpen}
         handleSave={handleConfirmSubmitPres}
+        saving={isSubmitting}
         medicationValidationPayload={payload}
       />
 
       <MyModal
         open={attachmentsModalOpen}
         setOpen={setAttachmentsModalOpen}
-        title={`Attachments - ${
-          selectedMedicationForAttachments
-            ? genericMedicationListResponse?.data?.find(
-                (item: any) =>
-                  String(item.id) ===
-                  String(
-                    (selectedMedicationForAttachments as any)?.medicationsId ??
-                      (selectedMedicationForAttachments as any)?.genericMedicationsId
-                  )
-              )?.name || 'Medication'
+        title={`Attachments - ${selectedMedicationForAttachments
+            ? getMedicationDisplayName(selectedMedicationForAttachments) || 'Medication'
             : 'Medication'
-        }`}
+          }`}
         size="lg"
         hideActionBtn
         content={
@@ -678,7 +818,7 @@ const Prescription = (props: Props) => {
             source="PRESCRIPTION_ORDER_ATTACHMENT"
             sourceId={selectedMedicationForAttachments?.id ?? undefined}
             refetchAttachmentList={false}
-            setRefetchAttachmentList={() => {}}
+            setRefetchAttachmentList={() => { }}
           />
         }
       />

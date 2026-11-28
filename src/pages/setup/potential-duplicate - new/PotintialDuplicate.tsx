@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import Translate from '@/components/Translate';
-import { Form, Panel } from 'rsuite';
+import { Panel } from 'rsuite';
 import AddOutlineIcon from '@rsuite/icons/AddOutline';
 import { useAppDispatch } from '@/hooks';
 import { HiDocumentDuplicate } from 'react-icons/hi2';
@@ -23,11 +23,9 @@ import {
   useReactivateDuplicationCandidateMutation,
   useCreateDuplicationCandidateMutation,
   useUpdateDuplicationCandidateMutation,
-  useGetAvailableForRoleQuery
 } from '@/services/potintialDuplicateService';
 import { newCandidate } from '@/types/model-types-constructor-new';
 import { Candidate } from '@/types/model-types-new';
-import MyInput from '@/components/MyInput';
 import { useEnumByName } from '@/services/enumsApi';
 
 const PotintialDuplicate = () => {
@@ -54,9 +52,26 @@ const PotintialDuplicate = () => {
   const [createCandidate] = useCreateDuplicationCandidateMutation();
   const [deactivateCandidate] = useDeactivateDuplicationCandidateMutation();
   const [reactivateCandidate] = useReactivateDuplicationCandidateMutation();
-  const [searchTerm, setSearchTerm] = useState({ search: "" });
+  // Header filters: draft values typed in the inputs, applied on Enter / select change.
+  // Rule is text; each duplication field is '' (all) | 'true' | 'false'. Everything is ANDed by the backend.
+  const [headerFilters, setHeaderFilters] = useState<Record<string, string>>({ rule: '' });
+  const [appliedFilters, setAppliedFilters] = useState<Record<string, string>>({ rule: '' });
+  // 'all' sends no isActive param
+  const [statusFilter, setStatusFilter] = useState<'active' | 'inactive' | 'all'>('active');
+  const activeFilter = statusFilter === 'all' ? undefined : statusFilter === 'active';
 
-  const { data: candidateList, isLoading, refetch } = useGetDuplicationCandidatesQuery(searchTerm?.search || undefined);
+  const { rule: appliedRule, ...appliedFieldFilters } = appliedFilters;
+  const { data: candidateList, isFetching, refetch } = useGetDuplicationCandidatesQuery({
+    role: appliedRule,
+    isActive: activeFilter,
+    fieldsTrue: Object.keys(appliedFieldFilters).filter(key => appliedFieldFilters[key] === 'true'),
+    fieldsFalse: Object.keys(appliedFieldFilters).filter(key => appliedFieldFilters[key] === 'false')
+  });
+
+  // Reload the table after add/update/toggle
+  const refreshList = () => {
+    refetch();
+  };
 
   // Header page setUp
   const divContent = (
@@ -127,18 +142,52 @@ useEffect(() => {
   // Table columns
   const duplicationFields = useEnumByName("DuplicationField") || [];
 
+  // Applying one header filter also applies whatever is typed in the others
+  const applyHeaderFilter = (field: string, value: string) => {
+    const next = { ...headerFilters, [field]: value };
+    setHeaderFilters(next);
+    setAppliedFilters(next);
+    setPageIndex(0);
+  };
+
+  const headerSearch = (field: string, placeholder?: string) => ({
+    searchable: true,
+    searchPlaceholder: placeholder,
+    searchValue: headerFilters[field] ?? '',
+    onSearchChange: (value: string) => setHeaderFilters(prev => ({ ...prev, [field]: value })),
+    onSearchSubmit: (value?: string) => applyHeaderFilter(field, value ?? headerFilters[field] ?? '')
+  });
+
   const dynamicFieldColumns = duplicationFields.map(field => ({
     key: field,
     title: <Translate>{field.replace(/_/g, ' ')}</Translate>,
+    width: 150,
+    ...headerSearch(field),
+    searchType: 'select' as const,
+    searchOptions: [
+      { label: 'All', value: '' },
+      { label: 'True', value: 'true' },
+      { label: 'False', value: 'false' }
+    ],
     render: rowData => (rowData.fields?.[field] ? 'True' : 'False')
   }));
 
   const tableColumns = [
-    { key: 'role', title: <Translate>Rule</Translate>, render: rowData => rowData.rule },
+    { key: 'role', title: <Translate>Rule</Translate>, width: 160, ...headerSearch('rule', 'Rule'), render: rowData => rowData.rule },
     ...dynamicFieldColumns,
     {
       key: 'status',
       title: <Translate>Status</Translate>,
+      width: 120,
+      searchable: true,
+      searchType: 'select' as const,
+      searchOptions: [
+        { label: 'Active', value: 'active' },
+        { label: 'Inactive', value: 'inactive' },
+        { label: 'All', value: 'all' }
+      ],
+      searchValue: statusFilter,
+      onSearchChange: (value: string) => setStatusFilter(value as 'active' | 'inactive' | 'all'),
       render: rowData => (rowData.isActive ? 'active' : 'inactive')
     },
     {
@@ -161,7 +210,14 @@ useEffect(() => {
     setRowsPerPage(parseInt(event.target.value, 10));
     setPageIndex(0);
   };
-  const totalCount = candidateList?.length ?? 0;
+  // Changing the status filter starts again from the first page
+  useEffect(() => {
+    setPageIndex(0);
+  }, [statusFilter]);
+
+  const filteredData = React.useMemo(() => candidateList ?? [], [candidateList]);
+
+  const totalCount = filteredData.length;
 
   // Sorting state
   const [sortBy, setSortBy] = useState<string | null>(null);
@@ -169,10 +225,9 @@ useEffect(() => {
 
   // Sorting logic
   const sortedData = React.useMemo(() => {
-    if (!candidateList) return [];
-    if (!sortBy) return candidateList;
+    if (!sortBy) return filteredData;
 
-    return [...candidateList].sort((a, b) => {
+    return [...filteredData].sort((a, b) => {
       const valA = a[sortBy];
       const valB = b[sortBy];
       if (valA == null) return 1;
@@ -190,7 +245,7 @@ useEffect(() => {
       }
       return 0;
     });
-  }, [candidateList, sortBy, sortType]);
+  }, [filteredData, sortBy, sortType]);
 
   // Pagination on sorted data
   const paginatedData = sortedData.slice(
@@ -211,7 +266,7 @@ useEffect(() => {
       try {
 
         await createCandidate(candidate).unwrap().then(() => {
-          refetch();
+          refreshList();
         });
         dispatch(notify({ msg: 'The Role has been created successfully', sev: 'success' }));
       } catch (error) {
@@ -232,7 +287,7 @@ useEffect(() => {
         }).unwrap()
 
           .then(() => {
-            refetch();
+            refreshList();
           });
         dispatch(notify({ msg: 'The Role has been updated successfully', sev: 'success' }));
       } catch (error) {
@@ -251,7 +306,7 @@ useEffect(() => {
     deactivateCandidate(candidate.id)
       .unwrap()
       .then(() => {
-        refetch();
+        refreshList();
         dispatch(notify({ msg: 'The Role was successfully Deactivated', sev: 'success' }));
       })
       .catch(() => {
@@ -265,7 +320,7 @@ useEffect(() => {
     reactivateCandidate(candidate.id)
       .unwrap()
       .then(() => {
-        refetch();
+        refreshList();
         dispatch(notify({ msg: 'The Role was successfully Reactivated', sev: 'success' }));
       })
       .catch(() => {
@@ -281,27 +336,6 @@ useEffect(() => {
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
-  const filters = () => {
-    return (
-      <>
-        <Form layout="inline" fluid className="date-filter-form">
-          <MyInput
-            column
-            width='10vw'
-            showLabel={false}
-            fieldName="search"
-            record={searchTerm}
-            setRecord={setSearchTerm}
-            placeholder="Search by Role"
-          />
-
-        </Form>
-
-
-      </>
-    );
-  };
-
               // Direction handling for RTL/LTR
     const direction = localStorage.getItem('direction') || 'LTR';
     const isRTL = direction === 'RTL';
@@ -312,10 +346,9 @@ useEffect(() => {
     <Panel dir={dir}>
 
       <MyTable
-        filters={filters()}
         height={450}
         data={paginatedData ?? []}
-        // loading={isFetching}
+        loading={isFetching}
         columns={tableColumns}
         rowClassName={isSelected}
         onRowClick={rowData => {

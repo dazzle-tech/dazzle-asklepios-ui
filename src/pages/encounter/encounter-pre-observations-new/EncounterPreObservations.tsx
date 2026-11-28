@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
-import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Col, Divider, Drawer, Form, List, Panel, Row } from 'rsuite';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Divider, Form, Panel } from 'rsuite';
 
 import BackButton from '@/components/BackButton/BackButton';
 import MyButton from '@/components/MyButton/MyButton';
@@ -15,11 +15,12 @@ import { FaSearch } from 'react-icons/fa';
 
 import { useAppDispatch } from '@/hooks';
 import { setDivContent, setPageCode } from '@/reducers/divSlice';
-import { hideSystemLoader, notify, showSystemLoader } from '@/utils/uiReducerActions';
 
 import { MedicalSheets } from '@/config/modules-config';
-import { useCompleteEncounterMutation } from '@/services/encounters/patientEncounterService';
 import { useGetNurseMedicalSheetsByDepartmentQuery } from '@/services/MedicalSheetsService';
+import { useCompleteEncounterMutation } from '@/services/encounters/patientEncounterService';
+import { hideSystemLoader, notify, showSystemLoader } from '@/utils/uiReducerActions';
+import { useOpenAmendmentSession } from '../useIsAmendmentOpen';
 
 import clsx from 'clsx';
 import NurseSummeryReportButton from './NurseSummeryReportButton';
@@ -44,31 +45,72 @@ const NurseStation = ({
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const location = useLocation();
+
+  const selectedDeptId = useSelector(
+    (state: any) => state.auth?.selectedDepartment?.departmentId
+  );
+  
   const propsData = inModal
     ? { patient: modalPatient, encounter: modalEncounter, fromPage: 'PatientEMR', viewMode: 'readOnly' }
     : location.state;
   const fromPage = propsData?.fromPage;
   const pageSource = fromPage || '';
 
+useEffect(() => {
+  if (inModal) return;
+  if (!location.pathname.includes('/nurse-station')) return;
+
+  const fromPatientsLists = location.state?.fromPage === 'PatientsLists';
+  const fromOpdVisitList = location.state?.fromPage === 'OpdVisitList';
+  const encounterDeptId = propsData?.encounter?.departmentId;
+
+  if (
+    !fromPatientsLists &&
+    (
+      !propsData?.encounter ||
+      !encounterDeptId ||
+      encounterDeptId !== selectedDeptId
+    )
+  ) {
+    navigate('/encounter-list', { replace: true });
+  }
+}, [
+  inModal,
+  location.pathname,
+  location.state?.fromPage,
+  propsData?.encounter,
+  selectedDeptId,
+  navigate
+]);
+
   const [localEncounter, setLocalEncounter] = useState<any>({
     ...propsData?.encounter
   });
+
+  const nurseEncounterId = propsData?.encounter?.id;
+  const isAmendmentOpen = useOpenAmendmentSession(nurseEncounterId);
+  const [completeEncounter, completeEncounterMutation] = useCompleteEncounterMutation();
 
   const viewMode = propsData?.viewMode;
   const isFromEMR =
     location.state?.fromPage === 'PatientEMR' ||
     location.pathname.includes('emr');
 
-  const edit =
-    isFromEMR ||
-    viewMode === 'readOnly' ||
-    location.state?.edit ||
-    localEncounter?.status === 'COMPLETED';
+  const fromPatientsLists = location.state?.fromPage === 'PatientsLists';
+
+  const edit = fromPatientsLists
+    ? false
+    : isFromEMR ||
+      viewMode === 'readOnly' ||
+      location.state?.edit ||
+      localEncounter?.status === 'COMPLETED' ||
+      localEncounter?.status === 'DISCHARGED';
 
   const [currentHeader, setCurrentHeader] = useState<string>('Nurse Dashboard');
 
   const [searchTerm, setSearchTerm] = useState({ term: '' });
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [isGeneratingReport, setIsGeneratingReport] = useState(false);
 
   const { data: nurseSheets = [] } = useGetNurseMedicalSheetsByDepartmentQuery(
     localEncounter?.departmentId
@@ -116,8 +158,19 @@ const NurseStation = ({
   }, [currentHeader, dispatch, divContent]);
 
 
-  const [completeEncounter, completeEncounterMutation] = useCompleteEncounterMutation();
+  const currentFromPage = propsData?.fromPage || fromPage || '';
 
+  const sharedNavigationState = useMemo(
+    () => ({
+      patient: propsData?.patient,
+      encounter: propsData?.encounter,
+      edit,
+      isAmendmentOpen,
+      fromPage: currentFromPage,
+      viewMode: propsData?.viewMode
+    }),
+    [propsData?.patient, propsData?.encounter, edit, isAmendmentOpen, currentFromPage, propsData?.viewMode]
+  );
   useEffect(() => {
     if (
       localEncounter?.encounterType === 'INPATIENT' &&
@@ -132,18 +185,7 @@ const NurseStation = ({
       }
     }
   }, [completeEncounterMutation.status, localEncounter?.encounterType, navigate, pageSource]);
-  const currentFromPage = propsData?.fromPage || fromPage || '';
 
-  const sharedNavigationState = useMemo(
-    () => ({
-      patient: propsData?.patient,
-      encounter: propsData?.encounter,
-      edit,
-      fromPage: currentFromPage,
-      viewMode: propsData?.viewMode
-    }),
-    [propsData?.patient, propsData?.encounter, edit, currentFromPage, propsData?.viewMode]
-  );
   const handleCompleteEncounter = async () => {
     try {
       if (!localEncounter) return;
@@ -153,13 +195,15 @@ const NurseStation = ({
 
       dispatch(
         notify({
-          msg: 'Completed Successfully',
+          msg: isAmendmentOpen ? 'Visit amendment finished' : 'Completed Successfully',
           sev: 'success'
         })
       );
     } catch (err: any) {
       const errorMap: Record<string, string> = {
         'error.complete.notAllowed': 'Cannot complete unless status is ONGOING or TRIAGE STARTED',
+        'error.amendment.completeNotAllowed':
+          'This encounter has an open amendment. Finish the amendment before completing the encounter.',
         'error.id.notfound': 'Encounter not found'
       };
 
@@ -173,6 +217,16 @@ const NurseStation = ({
   };
 
   const handleGoBack = () => {
+    if (pageSource === 'PatientsLists') {
+      navigate('/patients-list');
+      return;
+    }
+
+    if (pageSource === 'OpdVisitList') {
+      navigate('/opd-visit-list');
+      return;
+    }
+
     if (pageSource === 'Urgent_Care_List') {
       navigate('/urgent-care-department-list', {
         state: {
@@ -192,12 +246,28 @@ const NurseStation = ({
     <div className="container">
       <div className="left-box">
         <Panel>
-          <div className="container-bt">
-            <div className="left">
+        <div
+          className="container-bt"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            width: '100%'
+          }}
+        >    
+        <div className="left">
               {!inModal && (
                 <BackButton
                   onClick={handleGoBack}
-                  text={pageSource === 'Urgent_Care_List' ? 'To Urgent Care list' : 'To Encounters list'}
+                  text={
+                    pageSource === 'PatientsLists'
+                      ? 'To Patients list'
+                      : pageSource === 'OpdVisitList'
+                        ? 'To OPD Visit List'
+                        : pageSource === 'Urgent_Care_List'
+                          ? 'To Urgent Care list'
+                          : 'To Encounters list'
+                  }
                 />
               )}
               {!inModal && (
@@ -224,23 +294,20 @@ const NurseStation = ({
               </Form>
             </div>
 
-            {!inModal && (
-              <div className="right">
-                <NurseSummeryReportButton encounterId={localEncounter?.id} />
-                <MyButton
-                  disabled={edit}
-                  prefixIcon={() => <FontAwesomeIcon icon={faCheckDouble} />}
-                  onClick={handleCompleteEncounter}
-                  appearance="ghost"
-                >
-                  <Translate>Complete Visit</Translate>
-                </MyButton>
-              </div>
-            )}
+          {!inModal && (
+            <div
+              className="right"
+              style={{
+                marginLeft: 'auto',
+                flexShrink: 0
+              }}
+            >
+              <NurseSummeryReportButton encounterId={localEncounter?.id} />
+            </div>
+          )}
           </div>
 
           <Divider />
-
           <div className="medical-sheets-tabs">
             <MyButton
               className={`medical-sheet-tab ${location.pathname === '/nurse-station' ? 'active' : ''}`}
@@ -294,6 +361,7 @@ const NurseStation = ({
                       patient: propsData?.patient,
                       encounter: propsData?.encounter,
                       edit,
+                      isAmendmentOpen,
                       setLocalEncounter
                     }}
                   />

@@ -33,14 +33,18 @@ import BookPatient from './components/BookPatient';
 import { useGetPatientsByIdsQuery } from '@/services/patient/patientService';
 import ScheduleFloatingActions from './components/ScheduleFloatingActions';
 import BulkRescheduleModal from './components/BulkRescheduleModal';
+import BulkTransferModal from './components/BulkTransferModal';
 import CancelledAppointmentsModal from './components/CancelledAppointmentsModal';
 import ApproveRequestAgendaModal from './components/ApproveRequestAgendaModal';
 import { skipToken } from '@reduxjs/toolkit/query';
-import { useApproveAppointmentRequestMutation, useCancelAppointmentRequestMutation, useGetAppointmentRequestsQuery } from '@/services/appointment/appointmentRequestService';
+import { useApproveAppointmentRequestMutation, useCancelAppointmentRequestMutation, useCountRequestedAppointmentRequestsQuery, useGetAppointmentRequestsQuery } from '@/services/appointment/appointmentRequestService';
 import ScheduleFiltersPanel from './components/ScheduleFiltersPanel';
 import ScheduleSummaryBar from './components/ScheduleSummaryBar';
 import ScheduleContentGrid from './components/ScheduleContentGrid';
 import RescheduleAppointmentModal from './components/RescheduleAppointmentModal';
+import { useResolvePatientIdsFromCriteria } from '@/components/SearchPatientCriteria/resolvePatientIdsFromCriteria';
+
+const EMPTY_PATIENT_SEARCH = { searchByField: 'fullName', patientName: '' };
 
 const getAppointmentPatientId = (appointment: any): number | null => {
   const raw =
@@ -83,11 +87,17 @@ const formatAppointmentRequestApproveError = (e: unknown): string => {
 
 const getAvailabilityTemplateName = (appointment: any): string => {
   return String(
-   
-      appointment?.availabilityGenerationBatch?.template?.templateName ??
-    
-      ''
+
+    appointment?.availabilityGenerationBatch?.template?.templateName ??
+
+    ''
   ).trim();
+};
+
+// Color picked for the resource on its availability template; drawn as a side stripe so the status keeps the card colors
+const getResourceColor = (appointment: any): string | null => {
+  const color = String(appointment?.availabilityGenerationBatch?.template?.templateColor ?? '').trim();
+  return /^#[0-9a-f]{6}$/i.test(color) ? color : null;
 };
 
 const APPOINTMENT_REQUEST_APPROVE_STATUS = 'APPROVED';
@@ -99,28 +109,28 @@ const SCHEDULE_LEGEND_ITEMS: {
   icon: IconDefinition;
   summaryIconBg: string;
 }[] = [
-  { label: 'No-Show',    color: '#FDE68A', icon: faUserSlash,    summaryIconBg: '#b45309' },
-  { label: 'Checked In', color: '#FDBA74', icon: faUserCheck,    summaryIconBg: '#ea580c' },
-  { label: 'Booked',     color: '#87CEFA', icon: faCalendarCheck, summaryIconBg: '#0284c7' },
-  { label: 'Reschedule', color: '#E9D5FF', icon: faCalendarCheck, summaryIconBg: '#7e22ce' },
-  { label: 'New',        color: '#E8F6EF', borderColor: '#89D0B2', icon: faCirclePlus, summaryIconBg: '#059669' },
-  { label: 'In Service', color: '#C7D2FE', icon: faStethoscope,  summaryIconBg: '#4f46e5' },
-  { label: 'Confirmed',  color: '#ADFF2F', icon: faCheckDouble,  summaryIconBg: '#65a30d' },
-  { label: 'Completed',  color: '#93C5FD', icon: faCircleCheck,  summaryIconBg: '#1d4ed8' },
-  { label: 'Cancel',     color: '#FECACA', icon: faXmark,        summaryIconBg: '#dc2626' },
-];
+    { label: 'No-Show', color: '#FDE68A', icon: faUserSlash, summaryIconBg: '#b45309' },
+    { label: 'Checked In', color: '#FDBA74', icon: faUserCheck, summaryIconBg: '#ea580c' },
+    { label: 'Booked', color: '#87CEFA', icon: faCalendarCheck, summaryIconBg: '#0284c7' },
+    { label: 'Reschedule', color: '#E9D5FF', icon: faCalendarCheck, summaryIconBg: '#7e22ce' },
+    { label: 'New', color: '#E8F6EF', borderColor: '#89D0B2', icon: faCirclePlus, summaryIconBg: '#059669' },
+    { label: 'In Service', color: '#C7D2FE', icon: faStethoscope, summaryIconBg: '#4f46e5' },
+    { label: 'Confirmed', color: '#ADFF2F', icon: faCheckDouble, summaryIconBg: '#65a30d' },
+    { label: 'Completed', color: '#93C5FD', icon: faCircleCheck, summaryIconBg: '#1d4ed8' },
+    { label: 'Cancel', color: '#FECACA', icon: faXmark, summaryIconBg: '#dc2626' },
+  ];
 
 
 const DARK_COLORS: Record<string, { color: string; borderColor?: string; summaryIconBg: string }> = {
-  'No-Show':    { color: '#FBBF24', summaryIconBg: '#92400e' },
+  'No-Show': { color: '#FBBF24', summaryIconBg: '#92400e' },
   'Checked In': { color: '#FB923C', summaryIconBg: '#c2410c' },
-  'Booked':     { color: '#38BDF8', summaryIconBg: '#075985' },
+  'Booked': { color: '#38BDF8', summaryIconBg: '#075985' },
   'Reschedule': { color: '#C084FC', summaryIconBg: '#6d28d9' },
-  'New':        { color: '#34D399', borderColor: '#6EE7B7', summaryIconBg: '#047857' },
+  'New': { color: '#34D399', borderColor: '#6EE7B7', summaryIconBg: '#047857' },
   'In Service': { color: '#818CF8', summaryIconBg: '#3730a3' },
-  'Confirmed':  { color: '#A3E635', summaryIconBg: '#4d7c0f' },
-  'Completed':  { color: '#60A5FA', summaryIconBg: '#1e40af' },
-  'Cancel':     { color: '#F87171', summaryIconBg: '#b91c1c' },
+  'Confirmed': { color: '#A3E635', summaryIconBg: '#4d7c0f' },
+  'Completed': { color: '#60A5FA', summaryIconBg: '#1e40af' },
+  'Cancel': { color: '#F87171', summaryIconBg: '#b91c1c' },
 };
 
 const normLegendStr = (str: string) => String(str ?? '').toLowerCase().replace(/[-_]/g, ' ').trim();
@@ -163,7 +173,9 @@ const appointmentStatusToLegendBucket = (rawStatus: string): string => {
 const ScheduleScreen = () => {
   const localizer = momentLocalizer(moment);
   const mode = useSelector((state: any) => state.ui.mode);
-  const [schedulePatientFilter, setSchedulePatientFilter] = useState<any | null>(null);
+  const [patientSearch, setPatientSearch] = useState<any>({ ...EMPTY_PATIENT_SEARCH });
+  const [resolvedPatientIds, setResolvedPatientIds] = useState<number[] | null>(null);
+  const { resolvePatientIds } = useResolvePatientIdsFromCriteria();
   const [bookPatientModalOpen, setBookPatientModalOpen] = useState(false);
   const [bookPatientReadOnly, setBookPatientReadOnly] = useState(false);
   const [followUpModalOpen, setFollowUpModalOpen] = useState(false);
@@ -178,12 +190,15 @@ const ScheduleScreen = () => {
   const [selectedSlot, setSelectedSlot] = useState(null);
   const [appRequestModalOpen, setAppRequestModalOpen] = useState(false);
   const [bulkRescheduleModalOpen, setBulkRescheduleModalOpen] = useState(false);
+  const [bulkTransferModalOpen, setBulkTransferModalOpen] = useState(false);
   const [cancelledAppointmentsModalOpen, setCancelledAppointmentsModalOpen] = useState(false);
   const FOLLOW_UP_VISIT_TYPE_LKEY = 'FOLLOW_UP';
   const dispatch = useAppDispatch();
 
   const [cancelAppointmentRequest] = useCancelAppointmentRequestMutation();
   const [approveAppointmentRequest] = useApproveAppointmentRequestMutation();
+  const { data: requestedAppointmentRequestCountRaw } = useCountRequestedAppointmentRequestsQuery();
+  const requestedAppointmentRequestCount = Number(requestedAppointmentRequestCountRaw ?? 0);
 
   const [requestApproveModalOpen, setRequestApproveModalOpen] = useState(false);
   const [requestToApprove, setRequestToApprove] = useState<any>(null);
@@ -203,8 +218,8 @@ const ScheduleScreen = () => {
   const [selectedResources, setSelectedResources] = useState<{ resourceKey: string | null }>({
     resourceKey: null
   });
-  const [selectedAppointmentStatus, setSelectedAppointmentStatus] = useState<{ status: string | null }>({
-    status: null
+  const [selectedAppointmentStatus, setSelectedAppointmentStatus] = useState<{ status: string[] }>({
+    status: []
   });
   const [selectedBookingMode, setSelectedBookingMode] = useState<{
     bookingMode: string | string[] | null;
@@ -218,6 +233,7 @@ const ScheduleScreen = () => {
   const [showReasonModal, setShowReasonModal] = useState(false);
   const [filtersCollapsed, setFiltersCollapsed] = useState(false);
   const [currentView, setCurrentView] = useState('day');
+  const [dateType, setDateType] = useState<'GREGORIAN' | 'HIJRI'>('GREGORIAN');
   const [calendarDate, setCalendarDate] = useState<Date | null>(null);
   const [finalAppointments, setFinalAppointments] = useState<any[]>([]);
   const [currentCalendarDate, setCurrentCalendarDate] = useState(new Date());
@@ -227,11 +243,31 @@ const ScheduleScreen = () => {
     reason: '',
   });
 
+  // null = no filter; single id → API patientId; empty → sentinel -1; multi → omit + client filter
   const schedulePatientIdForSearch = useMemo(() => {
-    if (!schedulePatientFilter) return null;
-    const n = Number(schedulePatientFilter.id ?? schedulePatientFilter.key ?? 0);
-    return Number.isFinite(n) && n > 0 ? n : null;
-  }, [schedulePatientFilter]);
+    if (resolvedPatientIds == null) return null;
+    if (resolvedPatientIds.length === 0) return -1;
+    if (resolvedPatientIds.length === 1) return resolvedPatientIds[0];
+    return null;
+  }, [resolvedPatientIds]);
+
+  const schedulePatientClientFilterIds = useMemo(() => {
+    if (resolvedPatientIds != null && resolvedPatientIds.length > 1) {
+      return new Set(resolvedPatientIds);
+    }
+    return null;
+  }, [resolvedPatientIds]);
+
+  const handlePatientSearchClick = useCallback(async () => {
+    const raw = patientSearch?.patientName;
+    const hasValue = raw instanceof Date || String(raw ?? '').trim().length > 0;
+    if (!hasValue) {
+      setResolvedPatientIds(null);
+      return;
+    }
+    const ids = await resolvePatientIds(patientSearch);
+    setResolvedPatientIds(ids);
+  }, [patientSearch, resolvePatientIds]);
 
   const appointmentSearchFilter = useMemo<AppointmentSearchFilterMultiDepartmentDTO>(() => {
     const rk = selectedResources?.resourceKey;
@@ -240,6 +276,9 @@ const ScheduleScreen = () => {
         ? Number(rk)
         : null;
     const patientId = schedulePatientIdForSearch;
+    const status = (selectedAppointmentStatus?.status ?? []).filter(
+      s => s != null && String(s).trim() !== ''
+    );
     const rawBookingMode = selectedBookingMode?.bookingMode;
     const bookingMode = Array.isArray(rawBookingMode)
       ? rawBookingMode
@@ -250,8 +289,8 @@ const ScheduleScreen = () => {
     const departmentIds =
       Array.isArray(rawDeptIds) && rawDeptIds.length > 0
         ? rawDeptIds
-            .map(id => Number(id))
-            .filter(id => Number.isFinite(id) && id > 0)
+          .map(id => Number(id))
+          .filter(id => Number.isFinite(id) && id > 0)
         : null;
 
     return {
@@ -259,7 +298,7 @@ const ScheduleScreen = () => {
       departmentIds,
       resourceType: selectedResourceTypeValue?.value ?? null,
       resourceId: firstResourceId,
-      status: selectedAppointmentStatus?.status ?? null,
+      status: status.length > 0 ? status : null,
       bookingMode: bookingMode as any,
       patientId
     };
@@ -466,7 +505,13 @@ const ScheduleScreen = () => {
   }, [patientsByIdsData]);
 
   useEffect(() => {
-    const sourceAppointments = searchedAppointments ?? [];
+    let sourceAppointments = searchedAppointments ?? [];
+    if (schedulePatientClientFilterIds) {
+      sourceAppointments = sourceAppointments.filter((a: any) => {
+        const id = getAppointmentPatientId(a);
+        return id != null && schedulePatientClientFilterIds.has(id);
+      });
+    }
     if (sourceAppointments && resourcesWithAvailabilityResponse?.object) {
       const today = new Date();
 
@@ -558,7 +603,8 @@ const ScheduleScreen = () => {
     resourcesWithAvailabilityResponse,
     currentView,
     patientDisplayByPatientService,
-    resourceNameById
+    resourceNameById,
+    schedulePatientClientFilterIds
   ]);
 
   const departmentOptions = useMemo(() => bookableDepartmentOptions, [bookableDepartmentOptions]);
@@ -1017,10 +1063,12 @@ const ScheduleScreen = () => {
       otherCount,
       rangeLabel:
         currentView === 'day'
-          ? moment(currentCalendarDate).format('ddd, MMM D, YYYY')
+          ? moment(currentCalendarDate).locale('en').format('ddd, MMM D, YYYY')
           : currentView === 'week'
-            ? `${moment(calendarViewRange.start).format('MMM D')} – ${moment(calendarViewRange.end).format('MMM D, YYYY')}`
-            : moment(currentCalendarDate).format('MMMM YYYY')
+            ? `${moment(calendarViewRange.start).locale('en').format('MMM D')} – ${moment(calendarViewRange.end)
+              .locale('en')
+              .format('MMM D, YYYY')}`
+            : moment(currentCalendarDate).locale('en').format('MMMM YYYY')
     };
   }, [visibleAppointments, calendarViewRange, currentView, currentCalendarDate, legendItems]);
 
@@ -1430,6 +1478,10 @@ const ScheduleScreen = () => {
     ).toUpperCase();
     const statusKey = normalizeAppointmentStatusKey(status);
     const appointment = event?.appointmentData ?? {};
+    // Same resource stripe on every card, whatever the status.
+    // It sits on the inner card because .rbc-event forces border: none !important
+    const resourceColor = getResourceColor(appointment);
+    const resourceStripe = resourceColor ? { borderLeft: `6px solid ${resourceColor}` } : {};
     const patient = appointment?.patient ?? {};
     const pid = getAppointmentPatientId(appointment);
     const fromSvc = pid != null ? patientDisplayByPatientService.get(String(pid)) : undefined;
@@ -1491,9 +1543,10 @@ const ScheduleScreen = () => {
                 justifyContent: 'center',
                 gap: 3,
                 padding: '4px 8px',
-                boxSizing: 'border-box'
+                boxSizing: 'border-box',
+                ...resourceStripe
               }
-              : undefined
+              : resourceStripe
           }
         >
           <div className="available-slot-title">{startLabel} - {endLabel}</div>
@@ -1520,7 +1573,10 @@ const ScheduleScreen = () => {
         style={{
           padding: '7px',
           display: 'flex',
-          gap: '9px'
+          gap: '9px',
+          height: '100%',
+          boxSizing: 'border-box',
+          ...resourceStripe
         }}
       >
         <div style={{ marginRight: '5px' }}>
@@ -1806,8 +1862,9 @@ const ScheduleScreen = () => {
           selectedResources={selectedResources}
           setSelectedResources={setSelectedResources}
           mode={mode}
-          schedulePatientFilter={schedulePatientFilter}
-          setSchedulePatientFilter={setSchedulePatientFilter}
+          patientSearch={patientSearch}
+          setPatientSearch={setPatientSearch}
+          onPatientSearchClick={handlePatientSearchClick}
           AppointmentStatusEnum={AppointmentStatusEnum as any[]}
           selectedAppointmentStatus={selectedAppointmentStatus}
           setSelectedAppointmentStatus={setSelectedAppointmentStatus}
@@ -1818,6 +1875,7 @@ const ScheduleScreen = () => {
 
         <Panel
           bordered
+          bodyFill
           className="right-section appointments-main-card"
           style={{ display: 'flex', flexDirection: 'column', minHeight: 620 }}
         >
@@ -1828,8 +1886,12 @@ const ScheduleScreen = () => {
             selectedResources={selectedResources}
             resourceNameById={resourceNameById}
             selectedResourceTypeValue={selectedResourceTypeValue}
+            requestedAppointmentRequestCount={requestedAppointmentRequestCount}
+            onOpenAppointmentRequests={() => setAppRequestModalOpen(true)}
           />
           <ScheduleContentGrid
+            dateType={dateType}
+            setDateType={setDateType}
             calendarKey={calendarKey}
             currentCalendarDate={currentCalendarDate}
             setCalendarDate={setCalendarDate}
@@ -2000,13 +2062,19 @@ const ScheduleScreen = () => {
         setOpen={setBulkRescheduleModalOpen}
         onSuccess={() => void handleSearchAppointmentsByCriteria()}
       />
+      <BulkTransferModal
+        open={bulkTransferModalOpen}
+        setOpen={setBulkTransferModalOpen}
+        calendarViewRange={calendarViewRange}
+        onSuccess={() => void handleSearchAppointmentsByCriteria()}
+      />
       <CancelledAppointmentsModal
         open={cancelledAppointmentsModalOpen}
         setOpen={setCancelledAppointmentsModalOpen}
         calendarViewRange={calendarViewRange}
         departmentId={
           Array.isArray(selectedDepartmentIds?.departmentIds) &&
-          selectedDepartmentIds.departmentIds.length === 1
+            selectedDepartmentIds.departmentIds.length === 1
             ? selectedDepartmentIds.departmentIds[0]
             : null
         }
@@ -2016,6 +2084,7 @@ const ScheduleScreen = () => {
       <ScheduleFloatingActions
         onViewAppointmentRequests={() => setAppRequestModalOpen(true)}
         onBulkReschedule={() => setBulkRescheduleModalOpen(true)}
+        onBulkTransfer={() => setBulkTransferModalOpen(true)}
         onViewCancelledAppointments={() => setCancelledAppointmentsModalOpen(true)}
       />
     </div>

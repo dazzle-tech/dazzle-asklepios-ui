@@ -5,9 +5,12 @@ import { summarizationService } from '@/services/summarizationService';
 
 import uiSlice from './reducers/uiSlice';
 import divSlice from './reducers/divSlice';
+import preAuthorizationMissingFieldsSlice, {
+  preAuthorizationMissingFieldsListener
+} from './reducers/preAuthorizationMissingFieldsSlice';
 import refetchReducer from './reducers/refetchEncounterState';
 import refetchPatientSideInfo from './reducers/refetchPatientSide';
-import authReducer from './reducers/authSlice';
+import authReducer, { logout } from './reducers/authSlice';
 import callReducer from './store/callSlice';
 import patientSlice from '@/reducers/patientSlice';
 
@@ -22,16 +25,21 @@ import { addressService } from './services/patients/AddressService';
 import { hipaaService } from './services/patients/hipaaService';
 import { patientPreferredHealthProfessionalService } from './services/patients/PatientPreferredHealthProfessional';
 import { patientDocumentsService } from './services/patients/patientDocumentsService';
+import { patientActivityService } from './services/patients/patientActivityService';
+import { documentManagementService } from './services/patients/documentManagementService';
 import { patientMergeService } from './services/patients/patientMergeService';
 
 import { setupService } from '@/services/setupService';
 import { dvmService } from '@/services/dvmService';
 import { encounterService } from '@/services/encounterService';
+import { dentalChartService } from '@/services/dental/dentalChartService';
+import { dentalTreatmentPlanService } from '@/services/dental/dentalTreatmentPlanService';
 import { dentalService } from '@/services/dentalService';
 import { observationService } from '@/services/observationService';
 import { referralRequestService } from './services/medicalsheetsEncounter/referralRequestService';
 import { medicationsSetupService } from './services/medicationsSetupService';
 import { activeIngredientSynonymsService } from '@/services/setup/activeIngredients/activeIngredientSynonymsService';
+import { pharmaceuticalService } from '@/services/setup/activeIngredients/pharmaceuticalService';
 import { activeIngredientContraindicationService } from '@/services/setup/activeIngredients/activeIngredientContraindicationService';
 import { activeIngredientIndicationService } from '@/services/setup/activeIngredients/activeIngredientIndicationService';
 import { activeIngredientSpecialPopulationService } from '@/services/setup/activeIngredients/activeIngredientSpecialPopulationService';
@@ -49,7 +57,6 @@ import { inventoryTransactionAttachmentService } from './services/inventory/inve
 
 import { userService } from '@/services/userService';
 
-import { procedureService } from './services/procedureService';
 import { operationService } from './services/operationService';
 
 import { inventoryService } from './services/inventoryTransactionService';
@@ -84,6 +91,7 @@ import { Icd10Service } from './services/setup/icd10service';
 import { ageGroupService } from './services/setup/ageGroupService';
 import { potintialService } from '@/services/potintialDuplicateService';
 import { allergensService } from './services/setup/allergensService';
+import { analyzerService } from './services/setup/analyzerService';
 
 import { diagnosticTestService } from '@/services/setup/diagnosticTest/diagnosticTestService';
 import { laboratoryService } from './services/setup/diagnosticTest/laboratoryService';
@@ -98,6 +106,9 @@ import { loincCodeService } from './services/setup/loincCodeService';
 import { cptCodeService } from './services/setup/cptCodeService';
 
 import { dentalActionService } from '@/services/setup/dental-action/dentalActionService';
+import { dentalChartAgeRuleService } from '@/services/setup/dental-chart-age-rule/dentalChartAgeRuleService';
+import { vitalSignRangeService } from '@/services/setup/vital-sign-range/vitalSignRangeService';
+import { dentalToothNumberingService } from '@/services/setup/dental-tooth-numbering/dentalToothNumberingService';
 import { CdtDentalActionService } from '@/services/setup/dental-action/CdtDentalActionService';
 
 import { procedureSetupService } from './services/setup/procedure/procedureService';
@@ -117,6 +128,10 @@ import { BrandMedicationSubstituteService } from '@/services/setup/brandmedicati
 import { BrandMedicationActiveIngredientService } from '@/services/setup/brandmedication/BrandMedicationActiveIngredientService';
 
 import { prescriptionInstructionService } from './services/setup/prescription-instruction/prescriptionInstructionService';
+import { medFrequencySetupService } from './services/setup/med-frequency-setup/medFrequencySetupService';
+import { surveyQuestionService } from './services/setup/survey-question/surveyQuestionService';
+import { surveySectionService } from './services/setup/survey-question/surveySectionService';
+import { surveyTextService } from './services/setup/survey-question/surveyTextService';
 
 import { uomGroupService } from './services/setup/uom-group/uomGroupService';
 
@@ -137,6 +152,7 @@ import { catalogDiagnosticTestService } from './services/setup/catalog/catalogTe
 import { PriceListService } from './services/billing/PriceListService';
 import { ReportTemplateService } from './services/setup/report-template/reportTemplateService';
 import { DiagnosticTestTemplateService } from './services/setup/report-template/DiagnosticTestTemplate';
+import { stimulsoftReportService } from './services/reports/stimulsoftReportService';
 import { userStickyNotesService } from './services/userStickyNotes/userStickyNotes';
 import { BillingService } from './services/billing/BillingService';
 import { PriceListItemService } from './services/billing/PriceListItemService';
@@ -187,6 +203,7 @@ import { encounterAssessmentService } from './services/medicalsheetsEncounter/cl
 import { encounterPlanService } from './services/medicalsheetsEncounter/clinicalVisit/encounterPlanService';
 import { patientDiagnosisService } from './services/medicalsheetsEncounter/clinicalVisit/patientDiagnosisService';
 import { vitalSignsService } from './services/medicalsheetsEncounter/observations/vitalSignsService';
+import { randomBloodSugarService } from './services/medicalsheetsEncounter/observations/randomBloodSugarService';
 import { bodyMeasurementsService } from './services/medicalsheetsEncounter/observations/bodyMeasurementsService';
 import { patientObservationsComplaintsService } from './services/medicalsheetsEncounter/observations/patientObservationsComplaintsService';
 import { painAssessmentService } from './services/medicalsheetsEncounter/observations/painAssessmentService';
@@ -200,12 +217,21 @@ import { patientServicesAndProductsService } from './services/encounters/patient
 import { NextOfKinService } from './services/patients/NextOfKinService';
 import { RelationsMatrixService } from './services/patients/RelationsMatrixService';
 import { patientAdministrativeWarningsService } from './services/patient/patientAdministrativeWarningsService';
+import { systemConfigurationService } from './services/setup/systemConfiguration/systemConfigurationService';
 import { radiologyReportService } from './services/reports/radiologyReportService';
+import { dentalTreatmentPlanReportService } from './services/reports/dentalTreatmentPlanReportService';
 import { observationServiceNew } from './services/observationServiceNew';
 import { organizationHolidaysService } from './services/system-configurations/organizationHolidaysService';
+import { mobileAppConfigService } from './services/system-configurations/mobileAppConfigService';
 import { notificationHeaderService } from './services/notification-management/notificationHeaderService';
 import { notificationTemplateService } from './services/notification-management/notificationTemplateService';
 import { notificationService } from './services/notification-management/notificationService';
+import { patientSatisfactionSurveyService } from './services/patient-satisfaction/patientSatisfactionSurveyService';
+import {
+  patientComplaintPublicService,
+  patientComplaintService
+} from './services/patient-complaints/patientComplaintService';
+import { surveyResponseService, surveyService } from './services/survey/surveyService';
 import { PolicyDefinitionService } from './services/setup/policyDefinition/policyDefinitionService';
 import { PolicyAssignmentService } from './services/setup/policyAssignment/policyAssignmentService';
 import { SkillDefinitionService } from './services/setup/skillDefinition/skillDefinitionService';
@@ -226,18 +252,72 @@ import { encounterAssignToBedService } from './services/patients/emergency/encou
 import { currentMedicationService } from './services/patients/currentMedicationService';
 import { uccMedicationOrderService } from './services/medicalsheetsEncounter/uccMedicationOrder/uccMedicationOrderService';
 import { dentalProcedureService } from '@/services/dentalProcedureService';
+import { dentalHistoryService } from '@/services/dentalHistoryService';
+import { patientFamilyEducationService } from '@/services/patientFamilyEducationService';
 import { laboratoryReportsService } from './services/reports/laboratoryReportsService';
 import { sickLeaveReportService } from './services/reports/sickLeaveReportService';
+import { patientSickLeaveService } from './services/patients/patientSickLeaveService';
 import { glasgowComaScaleAssessmentService } from './services/medicalsheetsEncounter/glasgowComaScaleAssessmentService';
+import { cchiApi } from './services/waseel-integration/cchiService';
+import { eligibilityApi } from './services/waseel-integration/eligibilityService';
+import { preAuthorizationApi } from './services/waseel-integration/preAuthorizationService';
+import { claimApi } from './services/waseel-integration/claimService';
+import { insuranceReceivablesApi } from './services/billing/insuranceReceivablesService';
+import { claimSettlementApi } from './services/billing/claimSettlementService';
+import { PayorPlanCoverageClassService } from './services/setup/payer/PayorPlanCoverageClassService';
 import { appointmentPolicyAssignmentService } from './services/appointment/appointmentPolicyAssignment/appointmentPolicyAssignmentService';
 import { systemConfigService } from '@/services/systemConfigService';
-import { autoPopulationService } from './services/auto-Population/autoPopulationService';
-import {labInterpretationService} from '@/services/ai-services/labInterpretationService';
-import { ocrParsingService } from './services/ocr-parsing/ocrParsingService';
-import { patientTimelineService } from './services/patients/patientTimelineService';
-import { patientSickLeaveService } from './services/patients/patientSickLeaveService';
 import { medicationValidationService } from './services/medicationTestOrdersValidation/MedicationTestOrdersValidation';
-
+import { waseelSbsSetupService } from '@/services/waseel-integration/waseelSbsSetupService';
+import { NphiesPayerService } from '@/services/setup/payer/NphiesPayerSetupService';
+import { TpaDefinitionService } from '@/services/setup/payer/TpaDefinitionSetupService';
+import { InsuranceCompanyPolicyService } from '@/services/setup/payer/InsuranceCompanyPolicyService';
+import { coverageManagementService } from '@/services/setup/coverageManagement/coverageManagementService';
+import { priceListSetupService } from './services/setup/priceListSetup/priceListSetupService';
+import { billingRuleSetupService } from './services/setup/billingRuleSetup/billingRuleSetupService';
+import { billingConfigurationService } from './services/billing/billingConfigurationService';
+import { financialDocumentNumberingService } from './services/billing/financialDocumentNumberingService';
+import { discountService } from './services/billing/discountService';
+import { taxService } from './services/billing/taxService';
+import { patientFinancialStatementService } from './services/billing/patientFinancialStatementService';
+import { flaccPainSacoreService } from './services/encounters/flaccPainSacoreService';
+import { PointOfSaleCheckInService } from './services/point-of-sale/PointOfSaleCheckInService';
+import { PointOfSaleTransactionService } from '@/services/point-of-sale/PointOfSaleTransactionService';
+import { billingTransactionService } from './services/billing/billingTransactionService';
+import { invoiceGenerationService } from './services/billing/invoiceGenerationService';
+import { financialDocumentAdjustmentService } from './services/billing/financialDocumentAdjustmentService';
+import { patientBillingSidebarRefreshMiddleware } from './services/billing/refreshPatientBillingSidebar';
+import { PointOfSaleConfigurationService } from '@/services/point-of-sale/PointOfSaleConfigurationService';
+import { pointOfSaleWebhookLogService } from '@/services/point-of-sale/pointOfSaleWebhookLogService';
+import { patientTimelineService } from './services/patients/patientTimelineService';
+import { autoPopulationService } from './services/auto-Population/autoPopulationService';
+import { dischargeReportService } from './services/ai-services/dischargeReportService';
+import { ocrParsingService } from './services/ocr-parsing/ocrParsingService';
+import { externalDocumentService } from './services/ai-services/externalDocumentService';
+import { externalResultService } from './services/patients/externalResultService';
+import {labInterpretationService} from '@/services/ai-services/labInterpretationService';
+import { refreshHl7EventsService } from './services/refreshHl7EventsService';
+import { nephrologyKidneyAssessmentService } from './services/dialysis/nephrologyKidneyAssessmentService';
+import { nephrologyRenalFunctionService } from './services/dialysis/nephrologyRenalFunctionService';
+import { nephrologyTreatmentPlanService } from './services/dialysis/nephrologyTreatmentPlanService';
+import { dialysisSessionService } from './services/dialysis/dialysisSessionService';
+import { dialysisFlowReadingService } from './services/dialysis/dialysisFlowReadingService';
+import { dialysisMedicationService } from './services/dialysis/dialysisMedicationService';
+import { claimEncounterCopyService } from './services/billing/claimEncounterCopyService';
+import { claimEncounterDiagnosisService } from './services/billing/claimEncounterDiagnosisService';
+import { claimEncounterProgressNoteService } from './services/billing/claimEncounterProgressNoteService';
+import { claimEncounterCopySocialHistoryService } from './services/billing/claimEncounterCopySocialHistoryService';
+import { claimEncounterCopySurgicalHistoryService } from './services/billing/claimEncounterCopySurgicalHistoryService';
+import { claimEncounterCopyPatientProblemService } from './services/billing/claimEncounterCopyPatientProblemService';
+import { claimEncounterCopyFamilyHistoryService } from './services/billing/claimEncounterCopyFamilyHistoryService';
+import { claimEncounterCopyHospitalizationService } from './services/billing/claimEncounterCopyHospitalizationService';
+import { claimEncounterCopyCurrentMedicationService } from './services/billing/claimEncounterCopyCurrentMedicationService';
+import { claimEncounterCopyDiagnosticOrderTestResultService } from './services/billing/claimEncounterCopyDiagnosticOrderTestResultService';
+import { claimEncounterCopyDiagnosticOrderTestReportService } from './services/billing/claimEncounterCopyDiagnosticOrderTestReportService';
+import { clinicalSummaryVoiceService } from './services/ai-services/clinicalSummaryVoiceService';
+import { ambientDraftService } from './services/ai-services/ambientDraftService';
+import { encounterAmbientService } from './services/encounters/encounterAmbientService';
+import { ambientScribeSetupService } from './services/setup/ambientScribeSetupService';
 const rtkDispatchLoopGuard: Middleware = () => {
   let inCascade = false;
   const queued: any[] = [];
@@ -260,6 +340,48 @@ const rtkDispatchLoopGuard: Middleware = () => {
   };
 };
 
+/**
+ * On logout, resets every RTK Query cache with each api's own resetApiState (state, subscriptions,
+ * timers and polls), so the next login, maybe on another facility which the backend reads from
+ * the token, never sees the previous user's cached data.
+ * Every slice shaped like an RTK Query api state is reset; its reducerPath is its key.
+ *
+ * When the session expires, logout runs while the page stays mounted behind the Session Expired
+ * screen; resetting then would make that page refetch without a token. So the reset waits until
+ * the screen closes ("Go to login", or a fresh login), when that page is gone.
+ */
+const resetApiCachesOnLogout: Middleware = storeApi => {
+  let resetPending = false;
+
+  const resetAll = () => {
+    const state = storeApi.getState() as Record<string, any>;
+    Object.keys(state).forEach(reducerPath => {
+      const slice = state[reducerPath];
+      if (slice && typeof slice === 'object' && 'queries' in slice && 'config' in slice) {
+        storeApi.dispatch({ type: `${reducerPath}/resetApiState` });
+      }
+    });
+  };
+
+  return next => action => {
+    const result = next(action);
+    const backdropOpen = !!(storeApi.getState() as any)?.auth?.sessionExpiredBackdrop;
+
+    if ((action as { type?: string })?.type === logout.type) {
+      if (backdropOpen) {
+        resetPending = true;
+      } else {
+        resetPending = false;
+        resetAll();
+      }
+    } else if (resetPending && !backdropOpen) {
+      resetPending = false;
+      resetAll();
+    }
+    return result;
+  };
+};
+
 export const store = configureStore({
   reducer: {
     // ai parsing and summarization
@@ -270,6 +392,7 @@ export const store = configureStore({
     [uiSlice.name]: uiSlice.reducer,
     [uiService.reducerPath]: uiService.reducer,
     [divSlice.name]: divSlice.reducer,
+    [preAuthorizationMissingFieldsSlice.name]: preAuthorizationMissingFieldsSlice.reducer,
 
     // auth
     auth: authReducer,
@@ -285,12 +408,21 @@ export const store = configureStore({
     [patientPreferredHealthProfessionalService.reducerPath]:
       patientPreferredHealthProfessionalService.reducer,
     [patientDocumentsService.reducerPath]: patientDocumentsService.reducer,
-    [ocrParsingService.reducerPath]: ocrParsingService.reducer,
-    [patientTimelineService.reducerPath]: patientTimelineService.reducer,
+    [patientActivityService.reducerPath]: patientActivityService.reducer,
+    [documentManagementService.reducerPath]: documentManagementService.reducer,
     [patientMergeService.reducerPath]: patientMergeService.reducer,
-
+    [patientTimelineService.reducerPath]: patientTimelineService.reducer,
+    [ocrParsingService.reducerPath]: ocrParsingService.reducer,
+    [externalDocumentService.reducerPath]: externalDocumentService.reducer,
+    [externalResultService.reducerPath]: externalResultService.reducer,
+    [refreshHl7EventsService.reducerPath]: refreshHl7EventsService.reducer,
+    [clinicalSummaryVoiceService.reducerPath]: clinicalSummaryVoiceService.reducer,
+    [ambientDraftService.reducerPath]: ambientDraftService.reducer,
+    [encounterAmbientService.reducerPath]: encounterAmbientService.reducer,
+    [ambientScribeSetupService.reducerPath]: ambientScribeSetupService.reducer,
     // setup
     [setupService.reducerPath]: setupService.reducer,
+    [systemConfigurationService.reducerPath]: systemConfigurationService.reducer,
 
     [PolicyDefinitionService.reducerPath]: PolicyDefinitionService.reducer,
     [PolicyAssignmentService.reducerPath]: PolicyAssignmentService.reducer,
@@ -304,6 +436,7 @@ export const store = configureStore({
     // medication / active ingredients
     [medicationsSetupService.reducerPath]: medicationsSetupService.reducer,
     [activeIngredientSynonymsService.reducerPath]: activeIngredientSynonymsService.reducer,
+    [pharmaceuticalService.reducerPath]: pharmaceuticalService.reducer,
     [activeIngredientSpecialPopulationService.reducerPath]:
       activeIngredientSpecialPopulationService.reducer,
     [activeIngredientContraindicationService.reducerPath]:
@@ -325,6 +458,8 @@ export const store = configureStore({
     // dvm / encounter / clinical
     [dvmService.reducerPath]: dvmService.reducer,
     [encounterService.reducerPath]: encounterService.reducer,
+    [dentalChartService.reducerPath]: dentalChartService.reducer,
+    [dentalTreatmentPlanService.reducerPath]: dentalTreatmentPlanService.reducer,
     [dentalService.reducerPath]: dentalService.reducer,
     [observationService.reducerPath]: observationService.reducer,
 
@@ -338,7 +473,6 @@ export const store = configureStore({
 
     // lab / rad / operation / procedures
     [operationService.reducerPath]: operationService.reducer,
-    [procedureService.reducerPath]: procedureService.reducer,
     [PatientRelationService.reducerPath]: PatientRelationService.reducer,
 
     // refetch flags
@@ -347,6 +481,10 @@ export const store = configureStore({
 
     // prescription instruction
     [prescriptionInstructionService.reducerPath]: prescriptionInstructionService.reducer,
+    [medFrequencySetupService.reducerPath]: medFrequencySetupService.reducer,
+    [surveyQuestionService.reducerPath]: surveyQuestionService.reducer,
+    [surveySectionService.reducerPath]: surveySectionService.reducer,
+    [surveyTextService.reducerPath]: surveyTextService.reducer,
 
     // recovery
     [recoveryService.reducerPath]: recoveryService.reducer,
@@ -365,9 +503,15 @@ export const store = configureStore({
     [emailSettingsService.reducerPath]: emailSettingsService.reducer,
     [whatsappSettingsService.reducerPath]: whatsappSettingsService.reducer,
     [organizationHolidaysService.reducerPath]: organizationHolidaysService.reducer,
+    [mobileAppConfigService.reducerPath]: mobileAppConfigService.reducer,
     [notificationHeaderService.reducerPath]: notificationHeaderService.reducer,
     [notificationTemplateService.reducerPath]: notificationTemplateService.reducer,
     [notificationService.reducerPath]: notificationService.reducer,
+    [patientSatisfactionSurveyService.reducerPath]: patientSatisfactionSurveyService.reducer,
+    [patientComplaintPublicService.reducerPath]: patientComplaintPublicService.reducer,
+    [patientComplaintService.reducerPath]: patientComplaintService.reducer,
+    [surveyService.reducerPath]: surveyService.reducer,
+    [surveyResponseService.reducerPath]: surveyResponseService.reducer,
 
     [enumService.reducerPath]: enumService.reducer,
     [userDepartmentService.reducerPath]: userDepartmentService.reducer,
@@ -406,6 +550,7 @@ export const store = configureStore({
     [ageGroupService.reducerPath]: ageGroupService.reducer,
     [Icd10Service.reducerPath]: Icd10Service.reducer,
     [allergensService.reducerPath]: allergensService.reducer,
+    [analyzerService.reducerPath]: analyzerService.reducer,
 
     // diagnostic tests
     [diagnosticTestService.reducerPath]: diagnosticTestService.reducer,
@@ -424,6 +569,9 @@ export const store = configureStore({
     // dental actions
     [dentalActionService.reducerPath]: dentalActionService.reducer,
     [CdtDentalActionService.reducerPath]: CdtDentalActionService.reducer,
+    [dentalChartAgeRuleService.reducerPath]: dentalChartAgeRuleService.reducer,
+    [vitalSignRangeService.reducerPath]: vitalSignRangeService.reducer,
+    [dentalToothNumberingService.reducerPath]: dentalToothNumberingService.reducer,
 
     // procedures
     [procedureSetupService.reducerPath]: procedureSetupService.reducer,
@@ -432,6 +580,17 @@ export const store = configureStore({
 
     // billing
     [BillingService.reducerPath]: BillingService.reducer,
+    [claimEncounterCopyService.reducerPath]: claimEncounterCopyService.reducer,
+    [claimEncounterDiagnosisService.reducerPath]: claimEncounterDiagnosisService.reducer,
+    [claimEncounterProgressNoteService.reducerPath]: claimEncounterProgressNoteService.reducer,
+    [claimEncounterCopySocialHistoryService.reducerPath]: claimEncounterCopySocialHistoryService.reducer,
+    [claimEncounterCopySurgicalHistoryService.reducerPath]: claimEncounterCopySurgicalHistoryService.reducer,
+    [claimEncounterCopyPatientProblemService.reducerPath]: claimEncounterCopyPatientProblemService.reducer,
+    [claimEncounterCopyFamilyHistoryService.reducerPath]: claimEncounterCopyFamilyHistoryService.reducer,
+    [claimEncounterCopyHospitalizationService.reducerPath]: claimEncounterCopyHospitalizationService.reducer,
+    [claimEncounterCopyCurrentMedicationService.reducerPath]: claimEncounterCopyCurrentMedicationService.reducer,
+    [claimEncounterCopyDiagnosticOrderTestResultService.reducerPath]: claimEncounterCopyDiagnosticOrderTestResultService.reducer,
+    [claimEncounterCopyDiagnosticOrderTestReportService.reducerPath]: claimEncounterCopyDiagnosticOrderTestReportService.reducer,
 
     // vaccines
     [vaccineService.reducerPath]: vaccineService.reducer,
@@ -481,6 +640,7 @@ export const store = configureStore({
     // report templates
     [ReportTemplateService.reducerPath]: ReportTemplateService.reducer,
     [DiagnosticTestTemplateService.reducerPath]: DiagnosticTestTemplateService.reducer,
+    [stimulsoftReportService.reducerPath]: stimulsoftReportService.reducer,
 
     // sticky notes
     [userStickyNotesService.reducerPath]: userStickyNotesService.reducer,
@@ -503,6 +663,7 @@ export const store = configureStore({
 
     [prescriptionPService.reducerPath]: prescriptionPService.reducer,
     [radiologyReportService.reducerPath]: radiologyReportService.reducer,
+    [dentalTreatmentPlanReportService.reducerPath]: dentalTreatmentPlanReportService.reducer,
     [patientAllergiesService.reducerPath]: patientAllergiesService.reducer,
     [patientWarningsService.reducerPath]: patientWarningsService.reducer,
 
@@ -519,6 +680,7 @@ export const store = configureStore({
     [clinicalRecommendationsService.reducerPath]: clinicalRecommendationsService.reducer,
     [medicationTestOrdersValidationService.reducerPath]:
       medicationTestOrdersValidationService.reducer,
+     [dischargeReportService.reducerPath]: dischargeReportService.reducer,
     [patientReportService.reducerPath]: patientReportService.reducer,
     [progressNoteService.reducerPath]: progressNoteService.reducer,
     [patientProcedureService.reducerPath]: patientProcedureService.reducer,
@@ -552,7 +714,9 @@ export const store = configureStore({
 
     [ICDTreeService.reducerPath]: ICDTreeService.reducer,
 
-    [autoPopulationService.reducerPath]: autoPopulationService.reducer,
+    [medicationValidationService.reducerPath]: medicationValidationService.reducer,
+
+     [autoPopulationService.reducerPath]: autoPopulationService.reducer,
 
     //er-triage
     [generalAssessmentService.reducerPath]: generalAssessmentService.reducer,
@@ -563,6 +727,7 @@ export const store = configureStore({
     [patientDiagnosisService.reducerPath]: patientDiagnosisService.reducer,
 
     [vitalSignsService.reducerPath]: vitalSignsService.reducer,
+    [randomBloodSugarService.reducerPath]: randomBloodSugarService.reducer,
 
     [bodyMeasurementsService.reducerPath]: bodyMeasurementsService.reducer,
     [patientObservationsComplaintsService.reducerPath]:
@@ -579,6 +744,7 @@ export const store = configureStore({
     [patientAdministrativeWarningsService.reducerPath]:
       patientAdministrativeWarningsService.reducer,
     [observationServiceNew.reducerPath]: observationServiceNew.reducer,
+    [flaccPainSacoreService.reducerPath]: flaccPainSacoreService.reducer,
 
     // setup - room and bed management
     [roomService.reducerPath]: roomService.reducer,
@@ -588,15 +754,50 @@ export const store = configureStore({
     [currentMedicationService.reducerPath]: currentMedicationService.reducer,
     [uccMedicationOrderService.reducerPath]: uccMedicationOrderService.reducer,
     [dentalProcedureService.reducerPath]: dentalProcedureService.reducer,
+    [dentalHistoryService.reducerPath]: dentalHistoryService.reducer,
+    [patientFamilyEducationService.reducerPath]: patientFamilyEducationService.reducer,
     [laboratoryReportsService.reducerPath]: laboratoryReportsService.reducer,
     [sickLeaveReportService.reducerPath]: sickLeaveReportService.reducer,
     [patientSickLeaveService.reducerPath]: patientSickLeaveService.reducer,
 
     [glasgowComaScaleAssessmentService.reducerPath]: glasgowComaScaleAssessmentService.reducer,
-  
-  [systemConfigService.reducerPath]: systemConfigService.reducer,
+    [cchiApi.reducerPath]: cchiApi.reducer,
+    [eligibilityApi.reducerPath]: eligibilityApi.reducer,
+    [preAuthorizationApi.reducerPath]: preAuthorizationApi.reducer,
+    [claimApi.reducerPath]: claimApi.reducer,
+    [insuranceReceivablesApi.reducerPath]: insuranceReceivablesApi.reducer,
+    [claimSettlementApi.reducerPath]: claimSettlementApi.reducer,
+    [PayorPlanCoverageClassService.reducerPath]: PayorPlanCoverageClassService.reducer,
+    [systemConfigService.reducerPath]: systemConfigService.reducer,
 
-  [labInterpretationService.reducerPath]: labInterpretationService.reducer
+    [waseelSbsSetupService.reducerPath]: waseelSbsSetupService.reducer,
+    [NphiesPayerService.reducerPath]: NphiesPayerService.reducer,
+    [TpaDefinitionService.reducerPath]: TpaDefinitionService.reducer,
+    [InsuranceCompanyPolicyService.reducerPath]: InsuranceCompanyPolicyService.reducer,
+    [coverageManagementService.reducerPath]: coverageManagementService.reducer,
+
+    [priceListSetupService.reducerPath]: priceListSetupService.reducer,
+    [billingRuleSetupService.reducerPath]: billingRuleSetupService.reducer,
+    [billingConfigurationService.reducerPath]: billingConfigurationService.reducer,
+    [financialDocumentNumberingService.reducerPath]: financialDocumentNumberingService.reducer,
+    [taxService.reducerPath]: taxService.reducer,
+    [discountService.reducerPath]: discountService.reducer,
+    [billingTransactionService.reducerPath]: billingTransactionService.reducer,
+    [invoiceGenerationService.reducerPath]: invoiceGenerationService.reducer,
+    [financialDocumentAdjustmentService.reducerPath]: financialDocumentAdjustmentService.reducer,
+    [patientFinancialStatementService.reducerPath]: patientFinancialStatementService.reducer,
+    [PointOfSaleCheckInService.reducerPath]: PointOfSaleCheckInService.reducer,
+    [PointOfSaleConfigurationService.reducerPath]: PointOfSaleConfigurationService.reducer,
+    [PointOfSaleTransactionService.reducerPath]: PointOfSaleTransactionService.reducer,
+    [pointOfSaleWebhookLogService.reducerPath]: pointOfSaleWebhookLogService.reducer,
+    [labInterpretationService.reducerPath]: labInterpretationService.reducer,
+    [nephrologyKidneyAssessmentService.reducerPath]: nephrologyKidneyAssessmentService.reducer,
+    [nephrologyRenalFunctionService.reducerPath]: nephrologyRenalFunctionService.reducer,
+    [nephrologyTreatmentPlanService.reducerPath]: nephrologyTreatmentPlanService.reducer,
+    [dialysisSessionService.reducerPath]: dialysisSessionService.reducer,
+    [dialysisFlowReadingService.reducerPath]: dialysisFlowReadingService.reducer,
+    [dialysisMedicationService.reducerPath]: dialysisMedicationService.reducer
+
   },
 
   middleware: getDefaultMiddleware =>
@@ -606,6 +807,9 @@ export const store = configureStore({
       serializableCheck: false
     })
       .prepend(rtkDispatchLoopGuard)
+      .prepend(resetApiCachesOnLogout)
+      .prepend(patientBillingSidebarRefreshMiddleware.middleware)
+      .prepend(preAuthorizationMissingFieldsListener.middleware)
       .concat(
         idParsingService.middleware,
         summarizationService.middleware,
@@ -619,12 +823,15 @@ export const store = configureStore({
         hipaaService.middleware,
         patientPreferredHealthProfessionalService.middleware,
         patientDocumentsService.middleware,
+        patientActivityService.middleware,
+        documentManagementService.middleware,
         patientMergeService.middleware,
         inventoryService.middleware,
         inventoryProductsService.middleware,
         setupService.middleware,
         medicationsSetupService.middleware,
         activeIngredientSynonymsService.middleware,
+        pharmaceuticalService.middleware,
         activeIngredientAdverseEffectService.middleware,
         activeIngredientIndicationService.middleware,
         activeIngredientSpecialPopulationService.middleware,
@@ -635,6 +842,8 @@ export const store = configureStore({
         activeIngredientsService.middleware,
         dvmService.middleware,
         encounterService.middleware,
+        dentalChartService.middleware,
+        dentalTreatmentPlanService.middleware,
         dentalService.middleware,
         observationService.middleware,
         attachmentService.middleware,
@@ -642,7 +851,6 @@ export const store = configureStore({
         encounterAttachmentsService.middleware,
         inventoryTransferAttachmentService.middleware,
         inventoryTransactionAttachmentService.middleware,
-        procedureService.middleware,
         operationService.middleware,
         recoveryService.middleware,
         userService.middleware,
@@ -660,6 +868,7 @@ export const store = configureStore({
         userBookableDepartmentService.middleware,
         MedicalsheetsService.middleware,
         vitalSignsService.middleware,
+        randomBloodSugarService.middleware,
         serviceService.middleware,
         MedicationCategoriesService.middleware,
         MedicationCategoriesClassService.middleware,
@@ -672,6 +881,7 @@ export const store = configureStore({
         ageGroupService.middleware,
         Icd10Service.middleware,
         allergensService.middleware,
+        analyzerService.middleware,
         diagnosticTestService.middleware,
         cdtCodeService.middleware,
         loincCodeService.middleware,
@@ -684,6 +894,9 @@ export const store = configureStore({
         diagnosticTestCodingService.middleware,
         dentalActionService.middleware,
         CdtDentalActionService.middleware,
+        dentalChartAgeRuleService.middleware,
+        vitalSignRangeService.middleware,
+        dentalToothNumberingService.middleware,
         vaccineService.middleware,
         vaccineBrandsService.middleware,
         vaccineDosesService.middleware,
@@ -692,6 +905,10 @@ export const store = configureStore({
         BrandMedicationSubstituteService.middleware,
         BrandMedicationActiveIngredientService.middleware,
         prescriptionInstructionService.middleware,
+        medFrequencySetupService.middleware,
+        surveyQuestionService.middleware,
+        surveySectionService.middleware,
+        surveyTextService.middleware,
         uomGroupService.middleware,
         countryService.middleware,
         countryDistrictService.middleware,
@@ -713,6 +930,7 @@ export const store = configureStore({
         appointmentWaitingListService.middleware,
         ReportTemplateService.middleware,
         DiagnosticTestTemplateService.middleware,
+        stimulsoftReportService.middleware,
         userStickyNotesService.middleware,
         referralRequestService.middleware,
         PayorService.middleware,
@@ -772,12 +990,20 @@ export const store = configureStore({
         NextOfKinService.middleware,
         RelationsMatrixService.middleware,
         patientAdministrativeWarningsService.middleware,
+        systemConfigurationService.middleware,
         radiologyReportService.middleware,
+        dentalTreatmentPlanReportService.middleware,
         observationServiceNew.middleware,
         organizationHolidaysService.middleware,
+        mobileAppConfigService.middleware,
         notificationHeaderService.middleware,
         notificationTemplateService.middleware,
         notificationService.middleware,
+        patientSatisfactionSurveyService.middleware,
+        patientComplaintPublicService.middleware,
+        patientComplaintService.middleware,
+        surveyService.middleware,
+        surveyResponseService.middleware,
         PolicyDefinitionService.middleware,
         PolicyAssignmentService.middleware,
         appointmentPolicyAssignmentService.middleware,
@@ -795,16 +1021,72 @@ export const store = configureStore({
         currentMedicationService.middleware,
         uccMedicationOrderService.middleware,
         dentalProcedureService.middleware,
+        dentalHistoryService.middleware,
+        patientFamilyEducationService.middleware,
         laboratoryReportsService.middleware,
+        glasgowComaScaleAssessmentService.middleware,
+        systemConfigService.middleware,
+        medicationValidationService.middleware,
+        cchiApi.middleware,
+        eligibilityApi.middleware,
+        preAuthorizationApi.middleware,
+        claimApi.middleware,
+        insuranceReceivablesApi.middleware,
+        claimSettlementApi.middleware,
+        PayorPlanCoverageClassService.middleware,
+        waseelSbsSetupService.middleware,
         sickLeaveReportService.middleware,
-        patientTimelineService.middleware,
         patientSickLeaveService.middleware,
         glasgowComaScaleAssessmentService.middleware,
         systemConfigService.middleware,
+        NphiesPayerService.middleware,
+        TpaDefinitionService.middleware,
+        InsuranceCompanyPolicyService.middleware,
+        coverageManagementService.middleware,
+        priceListSetupService.middleware,
+        billingRuleSetupService.middleware,
+        billingConfigurationService.middleware,
+        financialDocumentNumberingService.middleware,
+        taxService.middleware,
+        discountService.middleware,
+        billingTransactionService.middleware,
+        invoiceGenerationService.middleware,
+        financialDocumentAdjustmentService.middleware,
+        patientFinancialStatementService.middleware,
+        flaccPainSacoreService.middleware,
+        PointOfSaleCheckInService.middleware,
+        PointOfSaleConfigurationService.middleware,
+        PointOfSaleTransactionService.middleware,
+        pointOfSaleWebhookLogService.middleware,
+        financialDocumentAdjustmentService.middleware,
+        patientTimelineService.middleware,
         autoPopulationService.middleware,
+        dischargeReportService.middleware,
+         ocrParsingService.middleware,
+        externalDocumentService.middleware,
+        externalResultService.middleware,
         labInterpretationService.middleware,
-        ocrParsingService.middleware,
-         medicationValidationService.middleware,
+        nephrologyKidneyAssessmentService.middleware,
+        nephrologyRenalFunctionService.middleware,
+        nephrologyTreatmentPlanService.middleware,
+        dialysisSessionService.middleware,
+        dialysisFlowReadingService.middleware,
+        dialysisMedicationService.middleware,
+        claimEncounterCopyService.middleware,
+        claimEncounterDiagnosisService.middleware,
+        claimEncounterProgressNoteService.middleware,
+        claimEncounterCopySocialHistoryService.middleware,
+        claimEncounterCopySurgicalHistoryService.middleware,
+        claimEncounterCopyPatientProblemService.middleware,
+        claimEncounterCopyFamilyHistoryService.middleware,
+        claimEncounterCopyHospitalizationService.middleware,
+        claimEncounterCopyCurrentMedicationService.middleware,
+        claimEncounterCopyDiagnosticOrderTestResultService.middleware,
+        claimEncounterCopyDiagnosticOrderTestReportService.middleware,
+        clinicalSummaryVoiceService.middleware,
+        ambientDraftService.middleware,
+        encounterAmbientService.middleware,
+        ambientScribeSetupService.middleware
       ) as any
 });
 

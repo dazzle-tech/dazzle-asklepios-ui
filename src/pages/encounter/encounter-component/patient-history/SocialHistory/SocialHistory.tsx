@@ -9,12 +9,14 @@ import AddSocialHistory from './AddSocialHistory';
 import {
   useCancelSocialHistoryMutation,
   useDeleteSocialHistoryMutation,
-  useGetSocialHistoryQuery
+  useGetSocialHistoryQuery,
+  useAddSocialHistoryMutation,
+  useUpdateSocialHistoryMutation
 } from '@/services/patients/socialHistoryService';
 import { useAppDispatch } from '@/hooks';
 import { notify } from '@/utils/uiReducerActions';
 import { formatDateWithoutSeconds, formatEnumString } from '@/utils';
-import { Form } from 'rsuite';
+import { Form, Tooltip, Whisper } from 'rsuite';
 import MyInput from '@/components/MyInput';
 import '../styles.less';
 import { useGetLovValuesByCodeQuery } from '@/services/setupService';
@@ -25,11 +27,15 @@ import { useGetUserFullNameByLoginQuery } from '@/services/userService';
 import ExpandableText from '@/components/ExpandMore/ExpandableText';
 import UserDateCell from '@/components/UserDateCell/UserDateCell';
 
-const SocialHistory = ({ patient, edit, toShowData = false }) => {
+const SocialHistory = ({ patient, edit, toShowData = false, showFreeText = false, collapsible = false, defaultCollapsed = false }) => {
   const dispatch = useAppDispatch();
 
   const [open, setOpen] = useState(false);
   const [editData, setEditData] = useState<any>(null);
+  const [freeTextRecord, setFreeTextRecord] = useState({
+    freeText: ''
+  });
+  const [editingFreeTextId, setEditingFreeTextId] = useState<number | null>(null);
   const [previewRow, setPreviewRow] = useState<any>(null);
 
   const [openCancelModal, setOpenCancelModal] = useState(false);
@@ -52,7 +58,7 @@ const SocialHistory = ({ patient, edit, toShowData = false }) => {
   const patientId = Number(patient?.id);
   const isValidPatientId = Number.isFinite(patientId) && patientId > 0;
 
-  const { data, isFetching } = useGetSocialHistoryQuery(
+  const { data, isFetching, refetch } = useGetSocialHistoryQuery(
     {
       patientId,
       page,
@@ -63,10 +69,10 @@ const SocialHistory = ({ patient, edit, toShowData = false }) => {
     { skip: !isValidPatientId }
   );
 
-const [cancelSocialHistory, { isLoading }] =
-  useCancelSocialHistoryMutation();
+  const [cancelSocialHistory, { isLoading }] =
+    useCancelSocialHistoryMutation();
 
-const filteredData = data?.data ?? [];
+  const filteredData = data?.data ?? [];
 
   useEffect(() => {
     if (previewRow && previewRef.current) {
@@ -81,10 +87,96 @@ const filteredData = data?.data ?? [];
     setPreviewRow(prev => (prev?.id === row.id ? null : row));
   };
 
+  const [addSocialHistory, { isLoading: isSavingFreeText }] =
+    useAddSocialHistoryMutation();
+  const [updateSocialHistory, { isLoading: isUpdatingFreeText }] =
+    useUpdateSocialHistoryMutation();
+
+  const handleSaveFreeText = async () => {
+    const freeText = freeTextRecord.freeText?.trim();
+
+    if (!freeText) {
+      dispatch(notify({ msg: 'Free Text is required.', sev: 'warning' }));
+      return;
+    }
+
+    if (!isValidPatientId) {
+      dispatch(notify({ msg: 'Invalid patient.', sev: 'error' }));
+      return;
+    }
+
+    const payload = {
+      patientId,
+      isCurrentSmoker: null,
+      smokeStartDate: null,
+      cigaretteAmount: null,
+      cigaretteType: null,
+      isPreviousSmoker: null,
+      smokeQuitDate: null,
+      exposureToSecondHandSmoke: null,
+      alcoholConsumption: null,
+      typeOfAlcohol: null,
+      alcoholSinceWhen: null,
+      substanceUse: null,
+      route: null,
+      frequency: null,
+      physicalLimitation: null,
+      diagnosedEatingDisorders: null,
+      patientIsFree: true,
+      freeText
+    };
+
+    try {
+      if (editingFreeTextId !== null) {
+        await updateSocialHistory({
+          ...payload,
+          id: editingFreeTextId
+        }).unwrap();
+
+        dispatch(notify({ msg: 'Free Text updated successfully.', sev: 'success' }));
+      } else {
+        await addSocialHistory(payload).unwrap();
+
+        dispatch(notify({ msg: 'Free Text saved successfully.', sev: 'success' }));
+      }
+
+      setFreeTextRecord({ freeText: '' });
+      setEditingFreeTextId(null);
+      refetch();
+    } catch (error: any) {
+      const errorMessage =
+        error?.data?.message ||
+        error?.data?.detail ||
+        error?.error ||
+        `Failed to ${editingFreeTextId !== null ? 'update' : 'save'} Free Text.`;
+
+      dispatch(notify({ msg: errorMessage, sev: 'error' }));
+    }
+  };
+
   const handleEdit = (row: any) => {
+    const freeTextValue = String(row?.freeText ?? '').trim();
+    const isPatientIsFreeCheckboxRecord =
+      row?.patientIsFree === true && freeTextValue === 'Patient is Free';
+
+    if (
+      showFreeText &&
+      row?.patientIsFree === true &&
+      freeTextValue &&
+      !isPatientIsFreeCheckboxRecord
+    ) {
+      setEditingFreeTextId(row.id);
+      setFreeTextRecord({
+        freeText: row.freeText || ''
+      });
+      return;
+    }
+
     const formData = {
       id: row.id,
       patientId: row.patientId,
+      patientIsFree: row.patientIsFree === true,
+      freeText: row.freeText ?? null,
 
       isCurrentSmoker: row.isCurrentSmoker || false,
       smokeStartDate: row.smokeStartDate || null,
@@ -112,62 +204,110 @@ const filteredData = data?.data ?? [];
     setOpen(true);
   };
 
-    const handleCancel = async () => {
-      try {
-        await cancelSocialHistory({
-          id: cancelObject.id,
-          cancellationReason: cancelObject.cancellationReason
-        }).unwrap();
+  const handleCancel = async () => {
+    try {
+      await cancelSocialHistory({
+        id: cancelObject.id,
+        cancellationReason: cancelObject.cancellationReason
+      }).unwrap();
 
-        dispatch(
-          notify({
-            msg: 'Social History cancelled successfully.',
-            sev: 'success'
-          })
-        );
+      dispatch(
+        notify({
+          msg: 'Social History cancelled successfully.',
+          sev: 'success'
+        })
+      );
 
-        if (previewRow?.id === cancelObject.id) {
-          setPreviewRow(null);
-        }
-
-        setOpenCancelModal(false);
-
-        setCancelObject({
-          id: null,
-          status: '',
-          cancellationReason: ''
-        });
-      } catch (error: any) {
-        const errorMessage =
-          error?.data?.message ||
-          error?.data?.detail ||
-          error?.error ||
-          'Failed to cancel Social History.';
-
-        dispatch(
-          notify({
-            msg: errorMessage,
-            sev: 'error'
-          })
-        );
+      if (previewRow?.id === cancelObject.id) {
+        setPreviewRow(null);
       }
-    };
+
+      setOpenCancelModal(false);
+
+      setCancelObject({
+        id: null,
+        status: '',
+        cancellationReason: ''
+      });
+    } catch (error: any) {
+      const errorMessage =
+        error?.data?.message ||
+        error?.data?.detail ||
+        error?.error ||
+        'Failed to cancel Social History.';
+
+      dispatch(
+        notify({
+          msg: errorMessage,
+          sev: 'error'
+        })
+      );
+    }
+  };
 
   const openCancelDialog = (row: any) => {
-  setCancelObject({
-    id: row.id,
-    status: row.status || 'ACTIVE',
-    cancellationReason: ''
-  });
+    setCancelObject({
+      id: row.id,
+      status: row.status || 'ACTIVE',
+      cancellationReason: ''
+    });
 
-  setOpenCancelModal(true);
-};
+    setOpenCancelModal(true);
+  };
 
   const columns = [
     {
+      key: 'freeText',
+      title: (
+        <div style={{ minWidth: 350, width: '100%' }}>
+          <Translate>FREE TEXT</Translate>
+        </div>
+      ),
+      minWidth: 350,
+      flexGrow: 3,
+      render: (row: any) => {
+        if (row?.patientIsFree !== true) {
+          return '-';
+        }
+
+        const text = row?.freeText?.trim() || '-';
+
+        return (
+          <Whisper
+            placement="top"
+            trigger="hover"
+            speaker={
+              <Tooltip
+                style={{
+                  maxWidth: 500,
+                  whiteSpace: 'pre-wrap',
+                  wordBreak: 'break-word'
+                }}
+              >
+                {text}
+              </Tooltip>
+            }
+          >
+            <div
+              style={{
+                display: 'block',
+                width: '100%',
+                minWidth: 0,
+                whiteSpace: 'pre-wrap',
+                wordBreak: 'break-word',
+                overflowWrap: 'anywhere'
+              }}
+            >
+              {text}
+            </div>
+          </Whisper>
+        );
+      }
+    },
+    {
       key: 'isCurrentSmoker',
       title: 'CURRENT SMOKER',
-      render: r => (r.isCurrentSmoker ? 'Yes' : 'No')
+      render: r => (r.patientIsFree === true ? '-' : r.isCurrentSmoker ? 'Yes' : 'No')
     },
     {
       key: 'smokeStartDate',
@@ -179,7 +319,7 @@ const filteredData = data?.data ?? [];
     {
       key: 'isPreviousSmoker',
       title: 'PREVIOUS SMOKER',
-      render: r => (r.isPreviousSmoker ? 'Yes' : 'No')
+      render: r => (r.patientIsFree === true ? '-' : r.isPreviousSmoker ? 'Yes' : 'No')
     },
     {
       key: 'smokeQuitDate',
@@ -189,7 +329,7 @@ const filteredData = data?.data ?? [];
     {
       key: 'alcoholConsumption',
       title: 'ALCOHOL',
-      render: r => (r.alcoholConsumption ? 'Yes' : 'No')
+      render: r => (r.patientIsFree === true ? '-' : r.alcoholConsumption ? 'Yes' : 'No')
     },
     {
       key: 'status',
@@ -216,7 +356,7 @@ const filteredData = data?.data ?? [];
       key: 'ExposureToSecondHandSmoke',
       title: 'SECOND HAND SMOKE',
       expandable: true,
-      render: r => (r.exposureToSecondHandSmoke ? 'Yes' : 'No')
+      render: r => (r.patientIsFree === true ? '-' : r.exposureToSecondHandSmoke ? 'Yes' : 'No')
     },
     {
       key: 'createdDate',
@@ -241,18 +381,18 @@ const filteredData = data?.data ?? [];
       )
     },
     {
-  key: 'cancelledDate',
-  title: <Translate>CANCELLED AT / BY</Translate>,
-  expandable: true,
-  render: (row: any) =>
-    row?.status === 'CANCELLED' ? (
-      <UserDateCell
-        login={row?.cancelledBy}
-        date={row?.cancelledDate}
-      />
-    ) : (
-      <span>-</span>
-    )
+      key: 'cancelledDate',
+      title: <Translate>CANCELLED AT / BY</Translate>,
+      expandable: true,
+      render: (row: any) =>
+        row?.status === 'CANCELLED' ? (
+          <UserDateCell
+            login={row?.cancelledBy}
+            date={row?.cancelledDate}
+          />
+        ) : (
+          <span>-</span>
+        )
     },
     {
       key: 'cancellationReason',
@@ -272,56 +412,68 @@ const filteredData = data?.data ?? [];
     },
     ...(!toShowData
       ? [
-          {
-            key: 'actions',
-            title: '',
-            flexGrow: 1,
-            render: row => (
-              <div className="flex-gap-12" onClick={e => e.stopPropagation()}>
-                {row.status !== 'CANCELLED' && (
-                  <>
-                    <MdModeEdit
-                      size={22}
-                      fill="var(--primary-gray)"
-                      className="pointer"
-                      onClick={e => {
-                        e.stopPropagation();
-                        handleEdit(row);
-                      }}
-                    />
+        {
+          key: 'actions',
+          title: '',
+          flexGrow: 1,
+          render: row => (
+            <div className="flex-gap-12" onClick={e => e.stopPropagation()}>
+              {row.status !== 'CANCELLED' && (
+                <>
+                  <MdModeEdit
+                    className="view-only-action-edit-delete-encounter"
+                    size={22}
+                    fill="var(--primary-gray)"
+                    className="pointer"
+                    onClick={e => {
+                      e.stopPropagation();
+                      handleEdit(row);
+                    }}
+                    style={{
+                      opacity: edit ? 0.5 : 1,
+                      pointerEvents: edit ? 'none' : 'auto',
+                      cursor: edit ? 'not-allowed' : 'pointer',
+                    }}
+                  />
 
                   <MdDelete
+                    className="view-only-action-edit-delete-encounter"
                     size={22}
                     fill="var(--rs-red-500, #f44336)"
                     className="pointer"
                     title="Cancel"
+                    style={{
+                      opacity: edit ? 0.5 : 1,
+                      pointerEvents: edit ? 'none' : 'auto',
+                      cursor: edit ? 'not-allowed' : 'pointer',
+                    }}
                     onClick={e => {
                       e.stopPropagation();
                       openCancelDialog(row);
                     }}
                   />
-                  </>
-                )}
-              </div>
-            )
-          }
-        ]
+                </>
+              )}
+            </div>
+          )
+        }
+      ]
       : [])
   ];
 
-const { data: createdByFullName } = useGetUserFullNameByLoginQuery(
-  previewRow?.createdBy,
-  {
-    skip: !previewRow?.createdBy
-  }
-);
+  const { data: createdByFullName } = useGetUserFullNameByLoginQuery(
+    previewRow?.createdBy,
+    {
+      skip: !previewRow?.createdBy
+    }
+  );
 
-const { data: lastModifiedByFullName } = useGetUserFullNameByLoginQuery(
-  previewRow?.lastModifiedBy,
-  {
-    skip: !previewRow?.lastModifiedBy
-  }
-);
+  const { data: lastModifiedByFullName } = useGetUserFullNameByLoginQuery(
+    previewRow?.lastModifiedBy,
+    {
+      skip: !previewRow?.lastModifiedBy
+    }
+  );
 
   // Direction handling for RTL/LTR
   const direction = localStorage.getItem('direction') || 'LTR';
@@ -333,27 +485,67 @@ const { data: lastModifiedByFullName } = useGetUserFullNameByLoginQuery(
     <div className="medical-main-container" dir={dir}>
       <div className="medical-container-div" dir={dir}>
         <SectionContainer
+          collapsible={collapsible}
+          defaultCollapsed={defaultCollapsed}
           title="Social History"
           action={
-            !toShowData && (
-              <MyButton
-                disabled={edit}
-                prefixIcon={() => <PlusIcon />}
-                onClick={() => {
-                  setEditData(null);
-                  setOpen(true);
-                }}
-              >
-                Add
-              </MyButton>
-              
-            )
+            <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+              {!toShowData && (
+                <MyButton
+                  disabled={edit}
+                  prefixIcon={() => <PlusIcon />}
+                  onClick={() => {
+                    setEditData(null);
+                    setOpen(true);
+                  }}
+                >
+                  Add
+                </MyButton>
+              )}
+
+              {showFreeText && (
+                <MyButton
+                  disabled={
+                    edit ||
+                    isSavingFreeText ||
+                    isUpdatingFreeText ||
+                    !freeTextRecord.freeText?.trim()
+                  }
+                  onClick={handleSaveFreeText}
+                >
+                  {isSavingFreeText || isUpdatingFreeText
+                    ? 'Saving...'
+                    : editingFreeTextId !== null
+                      ? 'Update'
+                      : 'Save'}
+                </MyButton>
+              )}
+            </div>
           }
           content={
             <div dir={dir}>
+              {showFreeText && (
+                <Form
+                  fluid
+                  formValue={freeTextRecord}
+                  onChange={(value: any) => setFreeTextRecord(value)}
+                >
+                  <div style={{ marginBottom: 20, width: '100%' }}>
+                    <MyInput
+                      fieldType="textarea"
+                      fieldLabel="Free Text"
+                      fieldName="freeText"
+                      record={freeTextRecord}
+                      setRecord={setFreeTextRecord}
+                      disabled={edit || isSavingFreeText || isUpdatingFreeText}
+                      width="100%"
+                    />
+                  </div>
+                </Form>
+              )}
 
-              {!toShowData && (
-                <div className="margin-bottom-10">
+              
+                <div className="margin-bottom-10 show-cancelled">
                   <MyInput
                     fieldType="check"
                     fieldLabel="Show Cancelled"
@@ -366,7 +558,7 @@ const { data: lastModifiedByFullName } = useGetUserFullNameByLoginQuery(
                     }}
                   />
                 </div>
-              )}
+              
               <MyTable
                 height={450}
                 data={filteredData}
@@ -384,7 +576,7 @@ const { data: lastModifiedByFullName } = useGetUserFullNameByLoginQuery(
                 }}
               />
 
-              {previewRow && (
+              {previewRow && previewRow.patientIsFree !== true && (
                 <div ref={previewRef} className="margin-top-20">
                   <SectionContainer
                     title="Social History Details"
@@ -428,7 +620,7 @@ const { data: lastModifiedByFullName } = useGetUserFullNameByLoginQuery(
                                 record={{
                                   cigaretteAmount:
                                     previewRow.cigaretteAmount !== null &&
-                                    previewRow.cigaretteAmount !== undefined
+                                      previewRow.cigaretteAmount !== undefined
                                       ? previewRow.cigaretteAmount
                                       : '-'
                                 }}
@@ -580,8 +772,8 @@ const { data: lastModifiedByFullName } = useGetUserFullNameByLoginQuery(
                             fieldName="physicalLimitation"
                             fieldType="select"
                             selectData={physicalLov?.object ?? []}
-                             selectDataLabel="lovDisplayVale"
- disableByField='isValid'
+                            selectDataLabel="lovDisplayVale"
+                            disableByField='isValid'
 
                             selectDataValue="key"
                             record={previewRow}
@@ -595,45 +787,45 @@ const { data: lastModifiedByFullName } = useGetUserFullNameByLoginQuery(
                             fieldName="diagnosedEatingDisorders"
                             fieldType="select"
                             selectData={diagnoseLov?.object ?? []}
-                             selectDataLabel="lovDisplayVale"
- disableByField='isValid'
+                            selectDataLabel="lovDisplayVale"
+                            disableByField='isValid'
 
                             selectDataValue="key"
                             record={previewRow}
                             disabled
                           />
 
-<MyInput
-  width={220}
-  column
-  fieldType="text"
-  fieldLabel={<Translate>Created By / At</Translate>}
-  fieldName="createdBy"
-  record={{
-    createdBy: previewRow?.createdDate
-      ? `${createdByFullName || previewRow?.createdBy || '-'} - ${formatDateWithoutSeconds(
-          previewRow.createdDate
-        )}`
-      : createdByFullName || previewRow?.createdBy || '-'
-  }}
-  disabled
-/>
+                          <MyInput
+                            width={220}
+                            column
+                            fieldType="text"
+                            fieldLabel={<Translate>Created By / At</Translate>}
+                            fieldName="createdBy"
+                            record={{
+                              createdBy: previewRow?.createdDate
+                                ? `${createdByFullName || previewRow?.createdBy || '-'} - ${formatDateWithoutSeconds(
+                                  previewRow.createdDate
+                                )}`
+                                : createdByFullName || previewRow?.createdBy || '-'
+                            }}
+                            disabled
+                          />
 
-{previewRow.lastModifiedDate && (
-  <MyInput
-    width={220}
-    column
-    fieldType="text"
-    fieldLabel="Last Modified By / At"
-    fieldName="lastModifiedBy"
-    record={{
-      lastModifiedBy: `${lastModifiedByFullName || previewRow?.lastModifiedBy || '-'} - ${formatDateWithoutSeconds(
-        previewRow.lastModifiedDate
-      )}`
-    }}
-    disabled
-  />
-)}
+                          {previewRow.lastModifiedDate && (
+                            <MyInput
+                              width={220}
+                              column
+                              fieldType="text"
+                              fieldLabel="Last Modified By / At"
+                              fieldName="lastModifiedBy"
+                              record={{
+                                lastModifiedBy: `${lastModifiedByFullName || previewRow?.lastModifiedBy || '-'} - ${formatDateWithoutSeconds(
+                                  previewRow.lastModifiedDate
+                                )}`
+                              }}
+                              disabled
+                            />
+                          )}
                         </div>
                       </Form>
                     }

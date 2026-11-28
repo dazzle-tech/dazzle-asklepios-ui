@@ -7,37 +7,43 @@ import { notify } from '@/utils/uiReducerActions';
 import UccMedicationOrderAddModal from './UccMedicationOrderAddModal';
 import CancellationModal from '@/components/CancellationModal';
 import PlusIcon from '@rsuite/icons/Plus';
-import { Checkbox } from 'rsuite';
+import { Checkbox, Tooltip, Whisper } from 'rsuite';
 import CheckRoundIcon from '@rsuite/icons/CheckRound';
 import WarningRoundIcon from '@rsuite/icons/WarningRound';
-import { faPenToSquare, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
+import { faListUl, faPenToSquare, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useLocation } from 'react-router-dom';
+import { useIsAmendmentOpen } from '@/pages/encounter/useIsAmendmentOpen';
 import { useGetLovValuesByCodeQuery } from '@/services/setupService';
 import { useEnumOptions } from '@/services/enumsApi';
 import {
-  useFilterUccMedicationOrdersQuery,
-  useSubmitUccMedicationOrderMutation,
-  useCancelUccMedicationOrderMutation,
+  useFilterGroupedUccMedicationOrdersQuery,
+  useSubmitUccMedicationOrderGroupMutation,
+  useCancelUccMedicationOrderGroupMutation,
   useCreateUccMedicationOrderMutation,
-  useUpdateUccMedicationOrderMutation
+  useUpdateUccMedicationOrderGroupMutation,
+  useSubmitUccMedicationOrderMutation
 } from '@/services/medicalsheetsEncounter/uccMedicationOrder/uccMedicationOrderService';
 import { useGetActiveIngredientsQuery } from '@/services/setup/activeIngredients/activeIngredientsService';
 import { formatEnumString } from '@/utils';
 import clsx from 'clsx';
 import './styles.less';
+import UccMedicationDosesModal from './UccMedicationDosesModal';
+import ActiveIngredientLink from '@/components/ActiveIngredientLink';
 
 const UccMedicationOrder = (props: any) => {
   const location = useLocation();
   const patient = props.patient || location.state?.patient;
   const encounter = props.encounter || location.state?.encounter;
   const viewMode = location.state?.viewMode;
-  const edit = viewMode === 'readOnly';
+  const isAmendmentOpen = useIsAmendmentOpen();
+  const edit = viewMode === 'readOnly' || isAmendmentOpen;
   const dispatch = useAppDispatch();
 
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [openAdd, setOpenAdd] = useState(false);
   const [openCancel, setOpenCancel] = useState(false);
+  const [dosesRow, setDosesRow] = useState<any>(null);
   const [selectedCancelId, setSelectedCancelId] = useState<number | null>(null);
   const [editRow, setEditRow] = useState<any>(null);
 
@@ -51,30 +57,29 @@ const UccMedicationOrder = (props: any) => {
   const [sortType, setSortType] = useState<'asc' | 'desc'>('desc');
 
   const { data: unitLov } = useGetLovValuesByCodeQuery('UOM');
-  const { data: frequencyLov } = useGetLovValuesByCodeQuery('MED_FREQUENCY');
   const roaOptions = useEnumOptions('RouteOfAdministration');
 
   const [cancelObject, setCancelObject] = useState({ cancelReason: '' });
 
-  const {
-    data: ordersResponse,
-    isLoading,
-    isFetching,
-    refetch
-  } = useFilterUccMedicationOrdersQuery(
-    {
-      encounterId: encounter?.id,
-      page: paginationParams.page,
-      size: paginationParams.size,
-      sort: paginationParams.sort
-    },
-    { skip: !encounter?.id }
-  );
-
+const {
+  data: ordersResponse,
+  isLoading,
+  isFetching,
+  refetch
+} = useFilterGroupedUccMedicationOrdersQuery(
+  {
+    encounterId: encounter?.id,
+    page: paginationParams.page,
+    size: paginationParams.size,
+    sort: paginationParams.sort
+  },
+  { skip: !encounter?.id }
+);
+  const [submitOrderGroup] = useSubmitUccMedicationOrderGroupMutation();
   const [submitOrder] = useSubmitUccMedicationOrderMutation();
-  const [cancelOrder] = useCancelUccMedicationOrderMutation();
+  const [cancelOrderGroup] = useCancelUccMedicationOrderGroupMutation();
   const [createOrder] = useCreateUccMedicationOrderMutation();
-  const [updateOrder] = useUpdateUccMedicationOrderMutation();
+  const [updateOrderGroup] = useUpdateUccMedicationOrderGroupMutation();
 
   const { data: activeIngredientsAll } = useGetActiveIngredientsQuery({
     page: 0,
@@ -94,22 +99,22 @@ const UccMedicationOrder = (props: any) => {
 
   const handleAdd = async (data: any) => {
     try {
-      if (data?.isEdit && data?.id) {
-        const { id, isEdit, ...payload } = data;
+      if (data?.isEdit && data?.orderGroupId) {
+        const { orderGroupId, isEdit, ...payload } = data;
 
         const updatePayload = {
-          id,
+          id: orderGroupId,
           activeIngredientId: payload.activeIngredientId,
           instructionType: payload.instructionType,
           instructionText: payload.instructionText,
           dose: payload.dose,
           doseUnit: payload.doseUnit,
-          frequency: payload.frequency,
-          route: payload.route
+          route: payload.route,
+          frequency: payload.frequency
         };
 
-        await updateOrder({
-          id,
+        await updateOrderGroup({
+          orderGroupId,
           data: updatePayload
         }).unwrap();
 
@@ -121,6 +126,7 @@ const UccMedicationOrder = (props: any) => {
         );
       } else {
         await createOrder(data).unwrap();
+
         dispatch(
           notify({
             msg: 'Medication Added Successfully',
@@ -143,9 +149,12 @@ const UccMedicationOrder = (props: any) => {
 
   const handleSubmit = async (row: any) => {
     try {
-      await submitOrder({
-        id: row.id,
-        isHighAlert: !!ingredientMap[row?.activeIngredientId]?.highAlert
+      const isHighAlert =
+        !!ingredientMap[row?.activeIngredientId]?.highAlert;
+
+      await submitOrderGroup({
+        orderGroupId: row.orderGroupId,
+        isHighAlert
       }).unwrap();
 
       dispatch(
@@ -154,10 +163,9 @@ const UccMedicationOrder = (props: any) => {
           sev: 'success'
         })
       );
-      setSelectedIds(prev => prev.filter(id => id !== row.id));
+
       await refetch();
     } catch (error: any) {
-      console.log(error);
       dispatch(
         notify({
           msg: error?.data?.detail || 'Submit failed',
@@ -176,14 +184,18 @@ const UccMedicationOrder = (props: any) => {
     }
 
     try {
-      await cancelOrder({
-        id: selectedCancelId,
+      const doses = await cancelOrderGroup({
+        orderGroupId: selectedCancelId,
         cancellationReason: cancelObject.cancelReason.trim()
       }).unwrap();
 
+      // Some doses were already given: they stay and the rest are discarded
+      const keptGiven = (doses ?? []).some((d: any) => d?.status === 'DISCARDED');
       dispatch(
         notify({
-          msg: 'Medication Cancelled Successfully',
+          msg: keptGiven
+            ? 'Medication cancelled. Administered doses were kept and the remaining doses were discarded'
+            : 'Medication Cancelled Successfully',
           sev: 'success'
         })
       );
@@ -191,10 +203,13 @@ const UccMedicationOrder = (props: any) => {
       setSelectedCancelId(null);
       setCancelObject({ cancelReason: '' });
       await refetch();
-    } catch {
-      dispatch(notify({ msg: 'Cancel failed', sev: 'error' }));
+    } catch (error: any) {
+      dispatch(notify({ msg: error?.data?.detail || error?.data?.title || 'Cancel failed', sev: 'error' }));
     }
   };
+
+  // The doctor can cancel before submit, and after submit while some dose was not given yet
+  const canCancel = (row: any) => !edit && (row?.status === 'NEW' || !!row?.hasOpenDoses);
 
   const selectableRows = rows.filter((r: any) => r?.status === 'NEW');
   const selectableIds = selectableRows.map((r: any) => r.id);
@@ -241,13 +256,6 @@ const UccMedicationOrder = (props: any) => {
     return map;
   }, [unitLov]);
 
-  const frequencyMap = useMemo(() => {
-    const map: Record<string, string> = {};
-    (frequencyLov?.object || []).forEach((item: any) => {
-      map[item.key] = item.lovDisplayVale;
-    });
-    return map;
-  }, [frequencyLov]);
 
   const roaMap = useMemo(() => {
     const map: Record<string, string> = {};
@@ -262,7 +270,13 @@ const UccMedicationOrder = (props: any) => {
       key: 'medicationName',
       title: <Translate>MEDICATION NAME</Translate>,
       flexGrow: 2,
-      render: (row: any) => ingredientMap[row?.activeIngredientId]?.name || '-'
+      render: (row: any) => (
+        <ActiveIngredientLink
+          activeIngredientId={row?.activeIngredientId}
+          activeIngredient={ingredientMap[row?.activeIngredientId]}
+          label={ingredientMap[row?.activeIngredientId]?.name}
+        />
+      )
     },
     {
       key: 'highAlert',
@@ -286,7 +300,6 @@ const UccMedicationOrder = (props: any) => {
         return parts
           .map((part: string, index: number) => {
             if (index === 1) return unitMap[part] || part;
-            if (index === 2) return frequencyMap[part] || part;
             if (index === 3) return roaMap[part] || part;
             return part;
           })
@@ -317,29 +330,6 @@ const UccMedicationOrder = (props: any) => {
       )
     },
     {
-      key: 'discardByAt',
-      title: <Translate>DISCARD BY/AT</Translate>,
-      flexGrow: 2,
-      expandable: true,
-      render: (row: any) => (
-        <div>
-          <div>{row?.discardedByFullName || row?.discardedBy || '-'}</div>
-          <div className="text-muted small">
-            {row?.discardedDate
-              ? new Date(row.discardedDate).toLocaleString()
-              : '-'}
-          </div>
-        </div>
-      )
-    },
-    {
-      key: 'discardReason',
-      title: <Translate>DISCARD REASON</Translate>,
-      flexGrow: 2,
-      expandable: true,
-      render: (row: any) => row?.discardReason || '-'
-    },
-    {
       key: 'cancelByAt',
       title: <Translate>CANCEL BY/AT</Translate>,
       flexGrow: 2,
@@ -366,57 +356,100 @@ const UccMedicationOrder = (props: any) => {
       key: 'actions',
       title: <Translate>ACTIONS</Translate>,
       align: 'center',
-      width: 120,
+      width: 150,
       render: (row: any) => (
         <div style={{ display: 'flex', gap: 10 }}>
-          <FontAwesomeIcon
-            icon={faPenToSquare}
+          <Whisper
+            placement="top"
+            speaker={
+              <Tooltip>
+                <Translate>View Doses</Translate>
+              </Tooltip>
+            }
+          >
+            <FontAwesomeIcon
+              icon={faListUl}
+              className="ucc-medication-order-icons-size icons-style"
+              onClick={() => setDosesRow(row)}
+            />
+          </Whisper>
+
+          <Whisper
+            placement="top"
+            speaker={
+              <Tooltip>
+                <Translate>Edit</Translate>
+              </Tooltip>
+            }
+          >
+            <FontAwesomeIcon
+              icon={faPenToSquare}
+              className="ucc-medication-order-icons-size"
+              style={{
+                cursor: edit || row?.status !== 'NEW' ? 'not-allowed' :'pointer' ,
+                opacity:edit || row?.status !== 'NEW' ? 0.4 : 1
+              }}
+              onClick={() => {
+                if (edit || row?.status !== 'NEW') return;
+                setEditRow(row);
+
+                setTimeout(() => {
+                  setOpenAdd(true);
+                }, 0);
+              }}
+            />
+          </Whisper>
+
+          <Whisper
+            placement="top"
+            speaker={
+              <Tooltip>
+                <Translate>Submit</Translate>
+              </Tooltip>
+            }
+          >
+            <CheckRoundIcon
             className="ucc-medication-order-icons-size"
             style={{
-              cursor: row?.status === 'NEW' ? 'pointer' : 'not-allowed',
-              opacity: row?.status === 'NEW' ? 1 : 0.4
+              cursor: edit || row?.status !== 'NEW' ? 'not-allowed' :'pointer' ,
+                opacity:edit || row?.status !== 'NEW' ? 0.4 : 1
             }}
             onClick={() => {
-              if (row?.status !== 'NEW') return;
-              setEditRow(row);
-
-              setTimeout(() => {
-                setOpenAdd(true);
-              }, 0);
-            }}
-          />
-
-          <CheckRoundIcon
-            className="ucc-medication-order-icons-size"
-            style={{
-              cursor: row?.status === 'NEW' ? 'pointer' : 'not-allowed',
-              opacity: row?.status === 'NEW' ? 1 : 0.4
-            }}
-            onClick={() => {
-              if (row?.status !== 'NEW') return;
+              if (edit || row?.status !== 'NEW') return;
               handleSubmit(row);
             }}
           />
+          </Whisper>
 
-          <WarningRoundIcon
+          <Whisper
+            placement="top"
+            speaker={
+              <Tooltip>
+                <Translate>Cancel</Translate>
+              </Tooltip>
+            }
+          >
+            <WarningRoundIcon
             className="ucc-medication-order-icons-size"
             style={{
-              cursor: row?.status === 'NEW' ? 'pointer' : 'not-allowed',
-              opacity: row?.status === 'NEW' ? 1 : 0.4
+              cursor: canCancel(row) ? 'pointer' : 'not-allowed',
+              opacity: canCancel(row) ? 1 : 0.4
             }}
             onClick={() => {
-              if (row?.status !== 'NEW') return;
-              setSelectedCancelId(row.id);
+              if (!canCancel(row)) return;
+              setSelectedCancelId(row.orderGroupId);
               setOpenCancel(true);
             }}
           />
+          </Whisper>
         </div>
       )
     }
   ];
 
+  
   return (
-      <div className={clsx({ 'disabled-panel': edit })} style={edit ? { pointerEvents: 'none', opacity: 0.6 } : {}}>
+    <div>
       <MyTable
         height={450}
         data={rows}
@@ -426,7 +459,7 @@ const UccMedicationOrder = (props: any) => {
         page={paginationParams.page}
         rowsPerPage={paginationParams.size}
         tableButtons={
-          <MyButton onClick={() => setOpenAdd(true)} prefixIcon={() => <PlusIcon />}>
+          <MyButton onClick={() => setOpenAdd(true)} prefixIcon={() => <PlusIcon />} disabled={edit}>
             Add
           </MyButton>
         }
@@ -457,6 +490,13 @@ const UccMedicationOrder = (props: any) => {
         encounter={encounter}
         patient={patient}
         editRow={editRow}
+      />
+
+      <UccMedicationDosesModal
+        open={!!dosesRow}
+        setOpen={open => !open && setDosesRow(null)}
+        orderGroupId={dosesRow?.orderGroupId}
+        medicationName={ingredientMap[dosesRow?.activeIngredientId]?.name}
       />
 
       <CancellationModal

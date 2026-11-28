@@ -180,17 +180,18 @@ const edit = viewMode === 'readOnly'
           return (
             <div style={{ display: 'flex', gap: 6 }}>
               <MdModeEdit
+                className="view-only-action-edit-delete-encounter"
                 size={22}
                 onClick={() => {
-                  if (row.cancelledDate) return;
+                  if (row.cancelledDate || edit) return;
 
                   setSelectedNote(row);
                   setOpenAddModal(true);
                 }}
                 style={{
-                  cursor: row.cancelledDate ? 'not-allowed' : 'pointer',
-                  color: row.cancelledDate ? '#ccc' : 'gray',
-                  opacity: row.cancelledDate ? 0.5 : 1
+                  cursor: row.cancelledDate || edit ? 'not-allowed' : 'pointer',
+                  color: row.cancelledDate || edit ? '#ccc' : 'gray',
+                  opacity: row.cancelledDate || edit ? 0.5 : 1
                 }}
               />
 
@@ -201,6 +202,7 @@ const edit = viewMode === 'readOnly'
                   setLogNoteId(row.id);
                   setOpenLogsModal(true);
                 }}
+                // className="view-only-action-edit-delete-encounter"
                 style={{ cursor: 'pointer', color: '#4C6EF5' }}
               />
 
@@ -230,8 +232,7 @@ const edit = viewMode === 'readOnly'
 
   return (
     <div
-      dir={dir}
-      className={edit ? 'disabled-panel' : ''}>
+      dir={dir}>
         
       <AddProgressNotes
         open={openAddModal}
@@ -247,13 +248,14 @@ const edit = viewMode === 'readOnly'
         <MyButton
           onClick={() => setPopupCancelOpen(true)}
           prefixIcon={() => <CloseOutlineIcon />}
-          disabled={!selectedNote?.id || selectedNote?.cancelledDate}
+          disabled={!selectedNote?.id || selectedNote?.cancelledDate || edit}
         >
           <Translate>Cancel</Translate>
         </MyButton>
 
         <Form>
           <MyInput
+           className="show-cancelled"
             column
             width={220}
             fieldLabel={<Translate>Show Cancelled</Translate>}
@@ -272,6 +274,7 @@ const edit = viewMode === 'readOnly'
               setOpenAddModal(true);
             }}
             prefixIcon={() => <PlusIcon />}
+            disabled={edit}
           >
             Add
           </MyButton>

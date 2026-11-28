@@ -1,0 +1,73 @@
+.billing-rule-two-columns {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1fr)
+    minmax(0, 1fr);
+  gap: 16px;
+  width: 100%;
+}
+
+.container-of-icons {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.icons-style {
+  cursor: pointer;
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
+}
+
+.icons-style:hover {
+  opacity: 0.8;
+  transform: scale(1.05);
+}
+
+.icons-style--disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
+}
+
+.icons-style--disabled:hover {
+  opacity: 0.35;
+  transform: none;
+}
+
+.selected-row {
+  background-color:
+    rgba(65, 91, 231, 0.08);
+}
+
+.default-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #ecfdf5;
+  color: #15803d;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.billing-rule-debit-note-hint {
+  margin: 0 0 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid #dbeafe;
+  background: #eff6ff;
+  color: #1e3a8a;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+@media screen and (max-width: 700px) {
+  .billing-rule-two-columns {
+    grid-template-columns: 1fr;
+  }
+}

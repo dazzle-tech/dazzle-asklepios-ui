@@ -5,7 +5,7 @@ import { parseLinkHeader } from '@/utils/paginationHelper';
 
 type Id = number | string;
 type WithFacility = { facilityId: Id };
-type PagedParams = { page: number; size: number; sort?: string; timestamp?: number };
+type PagedParams = { page: number; size: number; sort?: string; timestamp?: number; isActive?: boolean };
 
 type LinkMap = {
   next?: string | null;
@@ -38,10 +38,34 @@ export const serviceService = createApi({
 
     // ===== SERVICES (Paginated) =====
     // GET /api/setup/service  -> all services (no facility filter)
-    getAllServices: builder.query<PagedResult<any>, PagedParams>({
-      query: ({ page, size, sort = 'id,asc' }) => ({
+    // Optional filters are ANDed by the backend; empty ones are left out
+    getAllServices: builder.query<
+      PagedResult<any>,
+      PagedParams & {
+        facilityId?: number | string;
+        category?: string;
+        name?: string;
+        abbreviation?: string;
+        code?: string;
+        price?: number | string;
+        currency?: string;
+      }
+    >({
+      query: ({ page, size, sort = 'id,asc', isActive, facilityId, category, name, abbreviation, code, price, currency }) => ({
         url: '/api/setup/service',
-        params: { page, size, sort },
+        params: {
+          page,
+          size,
+          sort,
+          isActive,
+          facilityId: facilityId || undefined,
+          category: category || undefined,
+          name: name?.trim() || undefined,
+          abbreviation: abbreviation?.trim() || undefined,
+          code: code?.trim() || undefined,
+          price: String(price ?? '').trim() || undefined,
+          currency: currency || undefined,
+        },
       }),
       transformResponse: mapPaged,
       providesTags: ['Service'],
@@ -64,17 +88,17 @@ export const serviceService = createApi({
       providesTags: (result) =>
         result
           ? [
-              ...result.map((item: any) => ({ type: 'Service' as const, id: item.id })),
-              { type: 'Service', id: 'LIST' },
-            ]
+            ...result.map((item: any) => ({ type: 'Service' as const, id: item.id })),
+            { type: 'Service', id: 'LIST' },
+          ]
           : [{ type: 'Service', id: 'LIST' }],
     }),
 
     // GET /api/setup/service/by-facility/{facilityId}
     getServices: builder.query<PagedResult<any>, WithFacility & PagedParams>({
-      query: ({ facilityId, page, size, sort = 'id,asc' }) => ({
+      query: ({ facilityId, page, size, sort = 'id,asc', isActive }) => ({
         url: `/api/setup/service/by-facility/${encodeURIComponent(String(facilityId))}`,
-        params: { page, size, sort },
+        params: { page, size, sort, isActive },
       }),
       transformResponse: mapPaged,
       providesTags: ['Service'],
@@ -105,8 +129,20 @@ export const serviceService = createApi({
       PagedResult<any>,
       { category: string } & PagedParams
     >({
-      query: ({ category, page, size, sort = 'id,asc' }) => ({
+      query: ({ category, page, size, sort = 'id,asc', isActive }) => ({
         url: `/api/setup/service/by-category/${encodeURIComponent(category)}`,
+        params: { page, size, sort, isActive },
+      }),
+      transformResponse: mapPaged,
+      providesTags: ['Service'],
+    }),
+
+    getServicesByStatus: builder.query<
+      PagedResult<any>,
+      { isActive: boolean } & PagedParams
+    >({
+      query: ({ isActive, page, size, sort = 'id,asc' }) => ({
+        url: `/api/setup/service/by-status/${isActive}`,
         params: { page, size, sort },
       }),
       transformResponse: mapPaged,
@@ -118,9 +154,48 @@ export const serviceService = createApi({
       PagedResult<any>,
       { code: string } & PagedParams
     >({
-      query: ({ code, page, size, sort = 'id,asc' }) => ({
+      query: ({ code, page, size, sort = 'id,asc', isActive }) => ({
         url: `/api/setup/service/by-code/${encodeURIComponent(code)}`,
-        params: { page, size, sort },
+        params: { page, size, sort, isActive },
+      }),
+      transformResponse: mapPaged,
+      providesTags: ['Service'],
+    }),
+
+    // GET /api/setup/service/by-abbreviation/{abbreviation}
+    getServicesByAbbreviation: builder.query<
+      PagedResult<any>,
+      { abbreviation: string } & PagedParams
+    >({
+      query: ({ abbreviation, page, size, sort = 'id,asc', isActive }) => ({
+        url: `/api/setup/service/by-abbreviation/${encodeURIComponent(String(abbreviation))}`,
+        params: { page, size, sort, isActive },
+      }),
+      transformResponse: mapPaged,
+      providesTags: ['Service'],
+    }),
+
+    // GET /api/setup/service/by-price/{price}
+    getServicesByPrice: builder.query<
+      PagedResult<any>,
+      { price: number } & PagedParams
+    >({
+      query: ({ price, page, size, sort = 'id,asc', isActive }) => ({
+        url: `/api/setup/service/by-price/${encodeURIComponent(String(price))}`,
+        params: { page, size, sort, isActive },
+      }),
+      transformResponse: mapPaged,
+      providesTags: ['Service'],
+    }),
+
+    // GET /api/setup/service/by-currency/{currency}
+    getServicesByCurrency: builder.query<
+      PagedResult<any>,
+      { currency: string } & PagedParams
+    >({
+      query: ({ currency, page, size, sort = 'id,asc', isActive }) => ({
+        url: `/api/setup/service/by-currency/${encodeURIComponent(String(currency))}`,
+        params: { page, size, sort, isActive },
       }),
       transformResponse: mapPaged,
       providesTags: ['Service'],
@@ -131,9 +206,9 @@ export const serviceService = createApi({
       PagedResult<any>,
       { name: string } & PagedParams
     >({
-      query: ({ name, page, size, sort = 'id,asc' }) => ({
+      query: ({ name, page, size, sort = 'id,asc', isActive }) => ({
         url: `/api/setup/service/by-name/${encodeURIComponent(name)}`,
-        params: { page, size, sort },
+        params: { page, size, sort, isActive },
       }),
       transformResponse: mapPaged,
       providesTags: ['Service'],
@@ -187,9 +262,9 @@ export const serviceService = createApi({
       providesTags: (result) =>
         result?.data
           ? [
-              ...result.data.map((i: any) => ({ type: 'ServiceItems' as const, id: i.id })),
-              { type: 'ServiceItems', id: 'LIST' },
-            ]
+            ...result.data.map((i: any) => ({ type: 'ServiceItems' as const, id: i.id })),
+            { type: 'ServiceItems', id: 'LIST' },
+          ]
           : [{ type: 'ServiceItems', id: 'LIST' }],
     }),
 
@@ -203,9 +278,9 @@ export const serviceService = createApi({
       providesTags: (result, _err, args) =>
         result?.data
           ? [
-              ...result.data.map((i: any) => ({ type: 'ServiceItemsByService' as const, id: i.id })),
-              { type: 'ServiceItemsByService', id: `LIST_${args.serviceId}` },
-            ]
+            ...result.data.map((i: any) => ({ type: 'ServiceItemsByService' as const, id: i.id })),
+            { type: 'ServiceItemsByService', id: `LIST_${args.serviceId}` },
+          ]
           : [{ type: 'ServiceItemsByService', id: `LIST_${args.serviceId}` }],
     }),
 
@@ -275,11 +350,22 @@ export const serviceService = createApi({
       ],
     }),
 
-    // GET /api/setup/service/by-department?sourceId=...
-    getServicesByDepartment: builder.query<PagedResult<any>, { sourceId: Id } & PagedParams>({
-      query: ({ sourceId, page, size, sort = 'id,asc' }) => ({
+    // GET /api/setup/service/by-department?sourceId=...&specialty=...
+    getServicesByDepartment: builder.query<
+      PagedResult<any>,
+      { sourceId: Id; specialty?: string | null } & PagedParams
+    >({
+      query: ({ sourceId, specialty, page, size, sort = 'id,asc' }) => ({
         url: '/api/setup/service/by-department',
-        params: { sourceId, page, size, sort },
+        params: {
+          sourceId,
+          ...(specialty != null && specialty !== ''
+            ? { specialty }
+            : {}),
+          page,
+          size,
+          sort,
+        },
       }),
       transformResponse: mapPaged,
       providesTags: ['Service'],
@@ -306,6 +392,9 @@ export const {
   useLazyGetServicesByCodeQuery,
   useGetServicesByNameQuery,
   useLazyGetServicesByNameQuery,
+  useLazyGetServicesByAbbreviationQuery,
+  useLazyGetServicesByPriceQuery,
+  useLazyGetServicesByCurrencyQuery,
   useAddServiceMutation,
   useUpdateServiceMutation,
   useToggleServiceIsActiveMutation,
@@ -322,5 +411,7 @@ export const {
   useGetServiceItemSourcesByFacilityQuery,
   useLazyGetServiceItemSourcesByFacilityQuery,
   useGetServicesByDepartmentQuery,
+  useGetServicesByStatusQuery,
+  useLazyGetServicesByStatusQuery,
   useLazyGetServicesByDepartmentQuery,
 } = serviceService;

@@ -1,4 +1,8 @@
+import { useRef, useState } from 'react';
 import { notify } from '@/utils/uiReducerActions';
+import { isUncoveredCashCancelled } from '@/utils/uncoveredInsuranceConfirm';
+import { useCheckInsurancePriceListCoverageMutation } from '@/services/billing/billingTransactionService';
+import { useLazyGetNahdiSyncStatusQuery } from '@/services/patients/Prescription/patientPrescriptionService';
 import { newPatientPrescriptionMedication } from '@/types/model-types-constructor-new';
 
 type Params = {
@@ -54,6 +58,9 @@ export const usePrescriptionActions = ({
     setOpenToAdd,
     isCanceledStatus
 }: Params) => {
+    const [checkInsuranceCoverage] = useCheckInsurancePriceListCoverageMutation();
+    const [fetchNahdiSyncStatus] = useLazyGetNahdiSyncStatusQuery();
+
     const handleCancle = async () => {
         const rowsToCancel = selectedRows.length
             ? selectedRows
@@ -66,70 +73,149 @@ export const usePrescriptionActions = ({
             return;
         }
 
+        // Medications the pharmacy already dispensed cannot be cancelled.
+        if (rowsToCancel.some((r: any) => r?.dispensed)) {
+            dispatch(notify({ msg: 'Dispensed medications cannot be cancelled', type: 'warning' } as any));
+            return;
+        }
+
         try {
             await Promise.all(
-                rowsToCancel.filter((r: any) => r?.id != null).map((r: any) => deleteMedication(Number(r.id)).unwrap())
+                rowsToCancel
+                    .filter((r: any) => r?.id != null)
+                    .map((r: any) =>
+                        deleteMedication({
+                            id: Number(r.id),
+                            cancellationReason: patientPrescriptionMedicationObject.cancellationReason,
+                        }).unwrap()
+                    )
             );
 
-            dispatch(notify({ msg: 'Selected medications deleted successfully', type: 'success' } as any));
+            dispatch(
+                notify({
+                    msg: 'Selected medications deleted successfully',
+                    type: 'success'
+                } as any)
+            );
 
             setOpenCancellation(false);
             setSelectedRows([]);
             await medicRefetch();
         } catch {
-            dispatch(notify({ msg: 'One or more deletions failed', type: 'error' } as any));
+            dispatch(notify({ msg: 'One or more deletions failed', type: 'error' }) as any);
         }
     };
 
-   const clearPrescriptionSelection = () => {
-  setCurrentPrescription(null);
-  setPreKeyRecord({ preKey: null });
-  setSelectedRows([]);
-  setSelectedPreviewMedication(null);
 
-  setPatientPrescriptionMedicationObject({
-    ...newPatientPrescriptionMedication,
-    prescriptionHeaderId: null
-  } as any);
-};
+    // Blocks a second Submit while one is in progress (double click); the ref reacts before the next render.
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const submittingRef = useRef(false);
 
-const handleConfirmSubmitPres = async () => {
-  if (!currentPrescription?.id) return;
+    const handleConfirmSubmitPres = async () => {
+        if (submittingRef.current) return;
+        submittingRef.current = true;
+        setIsSubmitting(true);
+        try {
+            await submitCurrentPrescription();
+        } finally {
+            submittingRef.current = false;
+            setIsSubmitting(false);
+        }
+    };
 
-  const submittedPrescriptionId = currentPrescription.id;
+    const submitCurrentPrescription = async () => {
+        if (!currentPrescription?.id) return;
 
-  const nonCancelledMeds = patientPrescriptionMedications.filter(
-    (m: any) => !isCanceledStatus((m as any)?.status)
-  );
+        const submittedPrescriptionId = currentPrescription.id;
 
-  if (nonCancelledMeds.length === 0) {
-    dispatch(notify({ msg: 'Cannot submit: all medications are cancelled', type: 'warning' } as any));
-    return;
-  }
+        const nonCancelledMeds = patientPrescriptionMedications.filter(
+            (m: any) => !isCanceledStatus((m as any)?.status)
+        );
 
-  try {
-    await submitPrescription({ id: submittedPrescriptionId }).unwrap();
+        if (nonCancelledMeds.length === 0) {
+            dispatch(notify({ msg: 'Cannot submit: all medications are cancelled', type: 'warning' } as any));
+            return;
+        }
 
-    await preRefetch();
-    await medicRefetch();
+        try {
+            let acceptUncoveredAsCash = false;
+            if (encounterId) {
+                const coverageResults = await Promise.all(
+                    nonCancelledMeds.map(async (med: any) => {
+                        const brandId = med?.medicationsId ?? med?.genericMedicationsId;
+                        if (!brandId) {
+                            return false;
+                        }
+                        try {
+                            const result = await checkInsuranceCoverage({
+                                encounterId,
+                                billingItemType: 'MEDICATION',
+                                brandMedicationId: Number(brandId)
+                            }).unwrap();
+                            return Boolean(result.requiresCashConfirmation);
+                        } catch {
+                            return false;
+                        }
+                    })
+                );
+                acceptUncoveredAsCash = coverageResults.some(Boolean);
+            }
 
-    dispatch(notify({ msg: 'Submitted successfully', type: 'success' } as any));
+            await submitPrescription({
+                id: submittedPrescriptionId,
+                acceptUncoveredAsCash
+            }).unwrap();
 
-    setSummaryModalOpen(false);
-    setOpenCancellation(false);
-    setCurrentPrescription(null);
-    setPreKeyRecord({ preKey: null });
-    setSelectedRows([]);
-    setSelectedPreviewMedication(null);
+            await preRefetch();
+            await medicRefetch();
 
-    setPatientPrescriptionMedicationObject({
-      ...newPatientPrescriptionMedication,
-      prescriptionHeaderId: null
-    } as any);
-  } catch {
-    dispatch(notify({ msg: 'Submit failed', type: 'error' } as any));
-  }
-};
+            // The prescription is sent to the pharmacy within the submit request, so its result is known now.
+            let pharmacy: any = null;
+            try {
+                pharmacy = await fetchNahdiSyncStatus(Number(submittedPrescriptionId)).unwrap();
+            } catch {
+                pharmacy = null;
+            }
+
+            if (pharmacy?.integrationEnabled && pharmacy?.lastAttemptStatus === 'FAILED') {
+                dispatch(notify({
+                    msg: 'Prescription submitted, but it did not reach the pharmacy. Press Resend.',
+                    type: 'warning'
+                } as any));
+            } else {
+                dispatch(notify({
+                    msg: pharmacy?.integrationEnabled && pharmacy?.lastSentAt
+                        ? `Submitted and sent to pharmacy${pharmacy.orderNumber ? ` (Order ${pharmacy.orderNumber})` : ''}`
+                        : 'Submitted successfully',
+                    type: 'success'
+                } as any));
+            }
+
+            // The submitted prescription stays selected (as if it was picked from the list), so the doctor sees
+            // its pharmacy status right away. "Clear Selection" starts a new prescription.
+            setSummaryModalOpen(false);
+            setOpenCancellation(false);
+            setCurrentPrescription({ ...currentPrescription, status: 'SUBMITTED' } as any);
+            setPreKeyRecord({ preKey: Number(submittedPrescriptionId) });
+            setSelectedRows([]);
+            setSelectedPreviewMedication(null);
+
+            setPatientPrescriptionMedicationObject({
+                ...newPatientPrescriptionMedication,
+                prescriptionHeaderId: null
+            } as any);
+        } catch (error) {
+            if (isUncoveredCashCancelled(error)) {
+                return;
+            }
+            if ((error as any)?.data?.message === 'error.alreadySubmitted') {
+                dispatch(notify({ msg: 'This prescription is already submitted', type: 'warning' } as any));
+                await preRefetch();
+                return;
+            }
+            dispatch(notify({ msg: 'Submit failed', type: 'error' } as any));
+        }
+    };
 
     const handleNewPrescriptionAndAddMedication = async () => {
         let prescription = currentPrescription;
@@ -159,16 +245,7 @@ const handleConfirmSubmitPres = async () => {
             }
         }
 
-        if (String(prescription?.status ?? '').toUpperCase() === 'SUBMITTED') {
-            dispatch(
-                notify({
-                    msg: 'Cannot add medication to submitted prescription',
-                    type: 'warning'
-                } as any)
-            );
-            return;
-        }
-
+        // Medications can be added to a submitted prescription too; they are sent on the next resend.
         setPatientPrescriptionMedicationObject({
             ...newPatientPrescriptionMedication,
             prescriptionHeaderId: prescription.id
@@ -181,6 +258,7 @@ const handleConfirmSubmitPres = async () => {
     return {
         handleCancle,
         handleConfirmSubmitPres,
+        isSubmitting,
         handleNewPrescriptionAndAddMedication
     };
 };

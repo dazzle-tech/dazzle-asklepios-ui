@@ -12,7 +12,6 @@ const ActiveIngredient = ({
 
   const [selectedActiveIngredient, setSelectedActiveIngredient] =
     useState(null);
-  console.log("selectedGeneric:", selectedGeneric);
   const [getActiveIngredientsByIds, { data: activeIngredients }] =
     useGetActiveIngredientsByIdsMutation();
   const { data: brandMedication } = useGetBrandMedicationByIdQuery(

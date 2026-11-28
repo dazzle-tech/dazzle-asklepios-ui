@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { Form } from 'rsuite';
 import MyInput from '@/components/MyInput';
 import PhoneNumberInput from '@/components/PhoneNumberInput/PhoneNumberInput';
@@ -21,7 +21,6 @@ const ContactTab: React.FC<ContactTabProps> = ({
   // Fetch LOV data for various fields
   useGetLovValuesByCodeQuery('PREF_WAY_OF_CONTACT');
   const preferredWayOfContactEnum = useEnumOptions('PreferredWayOfContact');
-  const { data: primaryLangLovQueryResponse } = useGetLovValuesByCodeQuery('LANG');
   const { data: relationsLovQueryResponse } = useGetLovValuesByCodeQuery('RELATION');
   const { data: roleLovQueryResponse } = useGetLovValuesByCodeQuery('ER_CONTACTP_ROLE');
 
@@ -70,7 +69,35 @@ const ContactTab: React.FC<ContactTabProps> = ({
 
 
   const { data: languages = [] } = useGetAllLanguagesQuery({});
+  const languageOptions = useMemo(
+    () =>
+      [...languages]
+        .filter(language => Boolean(language.langKey?.trim()))
+        .sort((left, right) =>
+          String(left.langName ?? '').localeCompare(String(right.langName ?? ''))
+        ),
+    [languages]
+  );
 
+    useEffect(() => {
+      if (!localPatient?.id && !localPatient?.preferredLanguage && languageOptions.length > 0) {
+        const arabicLanguage = languageOptions.find(
+          language => language.langKey === 'arb'
+        );
+
+        if (arabicLanguage) {
+          setLocalPatient({
+            ...localPatient,
+            preferredLanguage: arabicLanguage.langKey,
+          });
+        }
+      }
+    }, [
+      localPatient?.id,
+      localPatient?.preferredLanguage,
+      languageOptions,
+      setLocalPatient,
+    ]);
 
   return (
     <Form layout="inline" fluid className={clsx('', { 'disabled-panel': localPatient.patientStatus === 'MERGED' })}> 
@@ -124,25 +151,23 @@ const ContactTab: React.FC<ContactTabProps> = ({
         width={170}
       />
 
-      <MyInput
-        vr={validationResult}
-        column
-        fieldLabel="Native Language"
-        fieldType="select"
-        fieldName="nativeLanguage"
-        selectData={languages ?? []}
-        selectDataLabel="langName"
-        selectDataValue="langKey"
-        record={localPatient}
-        setRecord={setLocalPatient}
-        searchable={false}
-        width={170}
-        disableByField="isValid"
-      />
+    <MyInput
+      vr={validationResult}
+      column
+      fieldLabel="Preferred Language"
+      fieldType="select"
+      fieldName="preferredLanguage"
+      selectData={languageOptions}
+      selectDataLabel="langName"
+      selectDataValue="langKey"
+      record={localPatient}
+      setRecord={setLocalPatient}
+      searchable
+      width={170}
+    />
 
 
       <MyInput
-        required
         vr={validationResult}
         column
         fieldName="email"

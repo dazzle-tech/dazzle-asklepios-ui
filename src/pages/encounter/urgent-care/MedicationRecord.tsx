@@ -4,6 +4,7 @@ import MyBadgeStatus from '@/components/MyBadgeStatus/MyBadgeStatus';
 import SectionContainer from '@/components/SectionsoContainer';
 import Translate from '@/components/Translate';
 import { useAppDispatch, useAppSelector } from '@/hooks';
+import { useIsAmendmentOpen } from '@/pages/encounter/useIsAmendmentOpen';
 import { formatDateWithoutSeconds, formatEnumString } from '@/utils';
 import { notify } from '@/utils/uiReducerActions';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -31,8 +32,11 @@ import { skipToken } from '@reduxjs/toolkit/query';
 import MyButton from '@/components/MyButton/MyButton';
 import MyModal from '@/components/MyModal/MyModal';
 import MyNestedTable from '@/components/MyNestedTable';
-import { Form } from 'rsuite';
+import { Form, Modal, Tooltip, Whisper } from 'rsuite';
 import MyInput from '@/components/MyInput';
+import MedicationAdministrationModal from './MedicationAdministrationModal';
+import MedicationAdministrationLogs from './MedicationAdministrationLogs';
+import ActiveIngredientLink from '@/components/ActiveIngredientLink';
 
 type MedicationOrderRow = {
   id: number;
@@ -175,9 +179,16 @@ const formatDate = (date: any) => {
 
 const MedicationRecord = () => {
   const dispatch = useAppDispatch();
+  const isAmendmentOpen = useIsAmendmentOpen();
   const user = useAppSelector((state: any) => state?.auth?.user);
 
+  const [administerModalOpen, setAdministerModalOpen] = useState(false);
 
+  const [administrationModalOpen, setAdministrationModalOpen] =
+    useState(false);
+
+  const [selectedOrderId, setSelectedOrderId] =
+    useState<number | null>(null);
   const today = new Date();
 
   const weekAgo = new Date();
@@ -208,13 +219,14 @@ const MedicationRecord = () => {
     discardReason: ''
   });
 
-  const [orderedParams, setOrderedParams] = useState({
+  // Default: newest medication first, its doses in time order (first dose on top)
+  const [orderedParams, setOrderedParams] = useState<{ page: number; size: number; sort: string | string[] }>({
     page: 0,
     size: 5,
-    sort: 'createdDate,desc'
+    sort: ['orderGroupId,desc', 'doseTime,asc', 'id,asc']
   });
 
-  const [orderedSortColumn, setOrderedSortColumn] = useState('createdDate');
+  const [orderedSortColumn, setOrderedSortColumn] = useState('');
   const [orderedSortType, setOrderedSortType] = useState<'asc' | 'desc'>('desc');
 
   const [adminParams, setAdminParams] = useState({
@@ -447,8 +459,6 @@ const MedicationRecord = () => {
     return map;
   }, [roaOptions]);
 
-  const [administerOrder, { isLoading: administering }] =
-    useAdministerUccMedicationOrderMutation();
 
   const [discardOrder, { isLoading: discarding }] =
     useDiscardUccMedicationOrderMutation();
@@ -456,37 +466,10 @@ const MedicationRecord = () => {
   const [doubleCheckOrder, { isLoading: doubleChecking }] =
     useDoubleCheckUccMedicationOrderMutation();
 
-  const handleAdminister = async (row: MedicationOrderRow) => {
-    try {
-      const isHighAlert = Boolean(
-        row?.isHighAlert ?? activeIngredientMap[row?.activeIngredientId || 0]?.highAlert
-      );
 
-      await administerOrder(row.id).unwrap();
-
-      dispatch(
-        notify({
-          msg: isHighAlert
-            ? 'Medication moved to Waiting Double Check successfully'
-            : 'Medication administered successfully',
-          sev: 'success'
-        })
-      );
-
-      await refetchOrdered();
-      await refetchAdmin();
-    } catch (error: any) {
-      dispatch(
-        notify({
-          msg: error?.data?.detail || 'Administer failed',
-          sev: 'error'
-        })
-      );
-    }
-  };
 
   const handleDiscard = async () => {
-    if (!selectedRow?.id) return;
+    if (isAmendmentOpen || !selectedRow?.id) return;
 
     try {
       await discardOrder({
@@ -518,6 +501,7 @@ const MedicationRecord = () => {
   };
 
   const handleDoubleCheck = async (row: MedicationOrderRow) => {
+    if (isAmendmentOpen) return;
     try {
       const currentUser = user?.login || user?.username;
 
@@ -600,8 +584,13 @@ const MedicationRecord = () => {
         key: 'medicationName',
         title: <Translate>MEDICATION NAME</Translate>,
         minWidth: 180,
-        render: (row: MedicationOrderRow) =>
-          activeIngredientMap[row?.activeIngredientId || 0]?.name || '-'
+        render: (row: MedicationOrderRow) => (
+          <ActiveIngredientLink
+            activeIngredientId={row?.activeIngredientId}
+            activeIngredient={activeIngredientMap[row?.activeIngredientId || 0]}
+            label={activeIngredientMap[row?.activeIngredientId || 0]?.name}
+          />
+        )
       },
       {
         key: 'class',
@@ -632,23 +621,23 @@ const MedicationRecord = () => {
         )
       },
       {
-    key: 'highAlert',
-    title: <Translate>HIGH ALERT</Translate>,
-    width: 80,
-    align: 'center',
-    render: (row: MedicationOrderRow) => {
-        const isHighAlert =
+        key: 'highAlert',
+        title: <Translate>HIGH ALERT</Translate>,
+        width: 80,
+        align: 'center',
+        render: (row: MedicationOrderRow) => {
+          const isHighAlert =
             row?.isHighAlert ??
             activeIngredientMap[row?.activeIngredientId || 0]?.highAlert;
 
-        return isHighAlert ? (
+          return isHighAlert ? (
             <FontAwesomeIcon
-                icon={faTriangleExclamation}
-                className="medication-record-order-icons-size-high-alert"
-                color="red" 
+              icon={faTriangleExclamation}
+              className="medication-record-order-icons-size-high-alert"
+              color="red"
             />
-        ) : null;
-    }
+          ) : null;
+        }
       },
       {
         key: 'instructions',
@@ -670,93 +659,97 @@ const MedicationRecord = () => {
         render: (row: any) =>
           formatEnumString(row.status)
       },
+
       {
         key: 'actions',
         title: <Translate>ACTIONS</Translate>,
         width: 120,
         align: 'center',
-        render: (row: MedicationOrderRow) => {
+     render: (row: MedicationOrderRow) => {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        justifyContent: 'center',
+        alignItems: 'center',
+        gap: 12
+      }}
+    >
+      {row.status === 'SUBMITTED' && (
+        <>
+        <Whisper
+            placement="top"
+            speaker={
+              <Tooltip>
+                <Translate>Administer</Translate>
+              </Tooltip>
+            }
+          >
+            <CheckRoundIcon
+            className="medication-record-order-icons-size"
+            style={{ cursor: isAmendmentOpen ? 'not-allowed' : 'pointer', opacity: isAmendmentOpen ? 0.4 : 1 }}
+            onClick={() => {
+              if (isAmendmentOpen) return;
+              setSelectedOrderId(row.id);
+              setAdministrationModalOpen(true);
+            }}
+          />
+          </Whisper>
+          
+          <Whisper
+            placement="top"
+            speaker={
+              <Tooltip>
+                <Translate>Discard</Translate>
+              </Tooltip>
+            }
+          >
+           <FontAwesomeIcon
+            icon={faXmark}
+            className="medication-record-order-icons-size"
+            style={{ cursor: isAmendmentOpen ? 'not-allowed' : 'pointer', opacity: isAmendmentOpen ? 0.4 : 1 }}
+            onClick={() => {
+              if (isAmendmentOpen) return;
+              setSelectedRow(row);
+              setCancelObject({
+                discardReason: ''
+              });
+              setOpenDiscardModal(true);
+            }}
+          />
+          </Whisper>
+          
+        </>
+      )}
 
-          if (row.status === 'SUBMITTED') {
-            return (
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'center',
-                  gap: 12
-                }}
-              >
+      {row.status === 'WAITING_DOUBLE_CHECK' && (
+        <Whisper
+            placement="top"
+            speaker={
+              <Tooltip>
+                <Translate>Double Check</Translate>
+              </Tooltip>
+            }
+          >
+           <FontAwesomeIcon
+          icon={faCheckDouble}
+          className="medication-record-order-icons-size"
+          style={{
+            cursor: isAmendmentOpen ? 'not-allowed' : 'pointer',
+            opacity: isAmendmentOpen ? 0.4 : 1
+          }}
+          onClick={() => handleDoubleCheck(row)}
+        />
+          </Whisper>
+        
+      )}
 
-                <CheckRoundIcon
-                  className="medication-record-order-icons-size"
-                  style={{
-                    cursor: 'pointer'
-                  }}
-                  onClick={() => handleAdminister(row)}
-                />
-
-                <FontAwesomeIcon
-                  icon={faXmark}
-                  className="medication-record-order-icons-size"
-                  style={{
-                    cursor: 'pointer'
-                  }}
-                  onClick={() => {
-                    setSelectedRow(row);
-                    setCancelObject({
-                      discardReason: ''
-                    });
-                    setOpenDiscardModal(true);
-                  }}
-                />
-
-              </div>
-            );
-          }
-
-
-          if (row.status === 'WAITING_DOUBLE_CHECK') {
-
-            const currentUser = user?.login || user?.username;
-
-            const isSameUser =
-              row.administeredBy &&
-              currentUser &&
-              row.administeredBy.toLowerCase() ===
-              currentUser.toLowerCase();
-
-
-            return (
-              <FontAwesomeIcon
-                icon={faCheckDouble}
-                className="medication-record-order-icons-size"
-                style={{
-                  cursor: isSameUser
-                    ? 'not-allowed'
-                    : 'pointer',
-                  opacity: isSameUser ? 0.4 : 1
-                }}
-                onClick={() => {
-                  if (isSameUser) {
-                    dispatch(
-                      notify({
-                        msg:
-                          'Double check must be done by another user',
-                        sev: 'warning'
-                      })
-                    );
-                    return;
-                  }
-
-                  handleDoubleCheck(row);
-                }}
-              />
-            );
-          }
-
-
-          return null;
-        }
+      <MedicationAdministrationLogs
+        order={row}
+      />
+    </div>
+  );
+}
       }
 
     ],
@@ -766,7 +759,8 @@ const MedicationRecord = () => {
       frequencyMap,
       unitMap,
       user,
-      dispatch
+      dispatch,
+      isAmendmentOpen
     ]
   );
 
@@ -775,7 +769,6 @@ const MedicationRecord = () => {
     orderedFetching ||
     adminLoading ||
     adminFetching ||
-    administering ||
     discarding ||
     doubleChecking;
 
@@ -931,7 +924,15 @@ const MedicationRecord = () => {
         title="Discard Medication"
         required={true}
       />
-
+      <MedicationAdministrationModal
+        orderId={selectedOrderId}
+        open={administrationModalOpen}
+        setOpen={setAdministrationModalOpen}
+        onSuccess={async () => {
+          await refetchOrdered();
+          await refetchAdmin();
+        }}
+      />
     </div>
   );
 };

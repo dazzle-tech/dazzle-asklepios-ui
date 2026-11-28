@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Form } from 'rsuite';
 import MyModal from '@/components/MyModal/MyModal';
 import MyInput from '@/components/MyInput';
@@ -6,6 +6,7 @@ import { Payor } from '@/types/model-types-new';
 import SectionContainer from '@/components/SectionsoContainer';
 import './styles.less';
 import { useEnumOptions } from '@/services/enumsApi';
+import { useGetAllNphiesPayersQuery } from '@/services/setup/payer/NphiesPayerSetupService';
 
 type PayorModalProps = {
   open: boolean;
@@ -13,17 +14,43 @@ type PayorModalProps = {
   payor: Payor;
   setPayor: React.Dispatch<React.SetStateAction<Payor>>;
   onSave: () => void;
+  /** Opened from an insurance company: identity and contact come from the company and are read-only. */
+  linkedToCompany?: boolean;
 };
 
-const PayorModal: React.FC<PayorModalProps> = ({ open, setOpen, payor, setPayor, onSave }) => {
+const PayorModal: React.FC<PayorModalProps> = ({
+  open,
+  setOpen,
+  payor,
+  setPayor,
+  onSave,
+  linkedToCompany = false
+}) => {
   const payorCategories = useEnumOptions('PayorCategory');
+
+  const { data: nphiesPayerListResponse, isFetching: isNphiesPayersLoading } =
+    useGetAllNphiesPayersQuery(
+      { page: 0, size: 2000, sort: 'nameEn,asc' },
+      { skip: !open }
+    );
+
+  const nphiesPayersList = useMemo(
+    () => (nphiesPayerListResponse?.data ?? []).filter(payer => payer.isActive),
+    [nphiesPayerListResponse]
+  );
 
   return (
     <MyModal
       open={open}
       setOpen={setOpen}
-      title={payor.id ? 'Edit Payor' : 'Add Payor'}
-      size="lg"
+      title={
+        linkedToCompany
+          ? `Payor Settings${payor.name ? ` — ${payor.name}` : ''}`
+          : payor.id
+            ? 'Edit Payor'
+            : 'Add Payor'
+      }
+      size="80vw"
       actionButtonLabel="Save"
       actionButtonFunction={onSave}
       modalColor="var(--primary-blue)"
@@ -37,6 +64,7 @@ const PayorModal: React.FC<PayorModalProps> = ({ open, setOpen, payor, setPayor,
                 <div className="flex-row-payor-modal-in-sections">
                   <MyInput
                     fieldName="code"
+                    disabled={linkedToCompany}
                     fieldType="text"
                     fieldLabel="Payor Code"
                     record={payor}
@@ -46,6 +74,7 @@ const PayorModal: React.FC<PayorModalProps> = ({ open, setOpen, payor, setPayor,
                   />
                   <MyInput
                     fieldName="name"
+                    disabled={linkedToCompany}
                     fieldType="text"
                     fieldLabel="Payor Name"
                     record={payor}
@@ -55,6 +84,7 @@ const PayorModal: React.FC<PayorModalProps> = ({ open, setOpen, payor, setPayor,
                   />
                   <MyInput
                     fieldName="category"
+                    disabled={linkedToCompany}
                     fieldType="select"
                     fieldLabel="Category"
                     selectData={payorCategories ?? []}
@@ -69,33 +99,54 @@ const PayorModal: React.FC<PayorModalProps> = ({ open, setOpen, payor, setPayor,
                 </div>
               }
             />
-
-            {/* Section: Contract Period */}
             <SectionContainer
-              title="Contract Period"
+              title="Waseel / NPHIES"
               content={
                 <div className="flex-row-payor-modal-in-sections">
                   <MyInput
-                    fieldName="startDate"
-                    fieldType="date"
-                    fieldLabel="Start Date"
+                    fieldName="nphiesId"
+                    disabled={linkedToCompany}
+                    fieldType="select"
+                    fieldLabel="NPHIES ID"
+                    selectData={nphiesPayersList}
+                    selectDataLabel="nameEn"
+                    selectDataValue="nphiesId"
                     record={payor}
                     setRecord={setPayor}
                     width="12vw"
-                    required
+                    searchable
+                    loading={isNphiesPayersLoading}
+                    placeholder={
+                      isNphiesPayersLoading
+                        ? 'Loading NPHIES payers...'
+                        : nphiesPayersList.length === 0
+                          ? 'No NPHIES payers found'
+                          : 'Select NPHIES payer'
+                    }
                   />
+
                   <MyInput
-                    fieldName="expiryDate"
-                    fieldType="date"
-                    fieldLabel="Expiry Date"
+                    fieldName="waseelPayerId"
+                    fieldType="text"
+                    fieldLabel="Waseel Payer ID"
                     record={payor}
                     setRecord={setPayor}
                     width="12vw"
                   />
+
                   <MyInput
-                    fieldName="renewable"
+                    fieldName="tpaNphiesId"
+                    fieldType="text"
+                    fieldLabel="TPA NPHIES ID"
+                    record={payor}
+                    setRecord={setPayor}
+                    width="12vw"
+                  />
+
+                  <MyInput
+                    fieldName="isWaseelEnabled"
                     fieldType="checkbox"
-                    fieldLabel="Renewable"
+                    fieldLabel="Waseel Enabled"
                     record={payor}
                     setRecord={setPayor}
                   />
@@ -110,6 +161,7 @@ const PayorModal: React.FC<PayorModalProps> = ({ open, setOpen, payor, setPayor,
                 <div className="flex-row-payor-modal-in-sections">
                   <MyInput
                     fieldName="address"
+                    disabled={linkedToCompany}
                     fieldType="text"
                     fieldLabel="Address"
                     record={payor}
@@ -118,6 +170,7 @@ const PayorModal: React.FC<PayorModalProps> = ({ open, setOpen, payor, setPayor,
                   />
                   <MyInput
                     fieldName="phone"
+                    disabled={linkedToCompany}
                     fieldType="text"
                     fieldLabel="Phone"
                     record={payor}
@@ -127,6 +180,7 @@ const PayorModal: React.FC<PayorModalProps> = ({ open, setOpen, payor, setPayor,
                   />
                   <MyInput
                     fieldName="email"
+                    disabled={linkedToCompany}
                     fieldType="text"
                     fieldLabel="Email"
                     record={payor}
@@ -135,6 +189,7 @@ const PayorModal: React.FC<PayorModalProps> = ({ open, setOpen, payor, setPayor,
                   />
                   <MyInput
                     fieldName="contractManagerContact"
+                    disabled={linkedToCompany}
                     fieldType="text"
                     fieldLabel="Contract Manager Contact"
                     record={payor}
@@ -145,57 +200,6 @@ const PayorModal: React.FC<PayorModalProps> = ({ open, setOpen, payor, setPayor,
               }
             />
 
-            {/* Section: Rules */}
-
-            <SectionContainer
-              title="Rules"
-              content={
-                <div className="flex-row-payor-modal-in-sections rules-grid">
-                  <MyInput
-                    fieldName="allowPartialCoverage"
-                    fieldType="checkbox"
-                    fieldLabel="Allow partial coverage"
-                    record={payor}
-                    setRecord={setPayor}
-                  />
-                  <MyInput
-                    fieldName="acceptCopay"
-                    fieldType="checkbox"
-                    fieldLabel="Accept co-pay"
-                    record={payor}
-                    setRecord={setPayor}
-                  />
-                  <MyInput
-                    fieldName="acceptDeductibles"
-                    fieldType="checkbox"
-                    fieldLabel="Accept deductibles"
-                    record={payor}
-                    setRecord={setPayor}
-                  />
-                  <MyInput
-                    fieldName="allowPackagePricing"
-                    fieldType="checkbox"
-                    fieldLabel="Allow package pricing"
-                    record={payor}
-                    setRecord={setPayor}
-                  />
-                  <MyInput
-                    fieldName="allowDrgBilling"
-                    fieldType="checkbox"
-                    fieldLabel="Allow DRG billing"
-                    record={payor}
-                    setRecord={setPayor}
-                  />
-                  <MyInput
-                    fieldName="forcePreApproval"
-                    fieldType="checkbox"
-                    fieldLabel="Force pre-approval"
-                    record={payor}
-                    setRecord={setPayor}
-                  />
-                </div>
-              }
-            />
           </div>
         </Form>
       }

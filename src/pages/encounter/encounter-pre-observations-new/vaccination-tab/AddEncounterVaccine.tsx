@@ -170,6 +170,8 @@ const AddEncounterVaccine = ({
   const [isEncounterStatusClosed, setIsEncounterStatusClosed] = useState(false);
   const [isEncounterVaccineStatusClose, setIsEncounterVacineStatusClose] = useState(false);
   const [isDisabledField, setIsDisabledField] = useState(false);
+  // The vaccine and the brand that was given (and charged) cannot change once saved
+  const isVaccineLocked = isDisabledField || Boolean(encounterVaccination?.id);
 
   const [inputValue, setInputValue] = useState('');
   const [searchKeyword, setSearchKeyword] = useState('');
@@ -223,9 +225,6 @@ const AddEncounterVaccine = ({
   const [administrationReaction, setAdministrationReactions] = useState<{
     administrationReactionsLkey: string | null;
   }>({ administrationReactionsLkey: '' });
-  const [externalFacilityToggle, setExternalFacilityToggle] = useState<{
-    isExternalFacility: boolean;
-  }>({ isExternalFacility: !!(encounterVaccination as any)?.isExternalFacility });
 
   const [brandPage, setBrandPage] = useState(0);
   const [allBrands, setAllBrands] = useState<VaccineBrand[]>([]);
@@ -235,6 +234,8 @@ const AddEncounterVaccine = ({
   const [addEncounterVaccination] = useAddEncounterVaccinationMutation();
   const [updateEncounterVaccination] = useUpdateEncounterVaccinationMutation();
 
+  const { data: valueUnitLov } =
+    useGetLovValuesByCodeQuery('VALUE_UNIT');
   const typeEnumOptions = useEnumOptions('VaccineType');
   const roaEnumOptions = useEnumOptions('MedRoa');
   const numOfDosesEnumOptions = useEnumOptions('NumberOfDoses');
@@ -245,8 +246,9 @@ const AddEncounterVaccine = ({
 
   const activeVaccineId = vaccine?.id as number | undefined;
 
+  // Inactive brands cannot be given
   const { data: vaccineBrandsPage, refetch: refetchBrands } = useGetVaccineBrandsByVaccineQuery(
-    { vaccineId: activeVaccineId, page: brandPage, size: PAGE_SIZE, sort: 'id,asc' },
+    { vaccineId: activeVaccineId, isActive: true, page: brandPage, size: PAGE_SIZE, sort: 'id,asc' },
     { skip: !activeVaccineId }
   );
   const { data: vaccineDosesPage, refetch: refetchDoses } = useGetVaccineDosesByVaccineIdQuery(
@@ -262,12 +264,59 @@ const AddEncounterVaccine = ({
     { skip: !vaccineDose?.id }
   );
 
+  useEffect(() => {
+    if (!open) return;
+
+    if (vaccineObject?.id) {
+      setVaccine({
+        ...(newVaccine as Vaccine),
+        ...(vaccineObject as Vaccine)
+      });
+    }
+
+    if (vaccineBrandObject?.id) {
+      setVaccineBrand({
+        ...(newVaccineBrand as VaccineBrand),
+        ...(vaccineBrandObject as VaccineBrand)
+      });
+
+      setBrandPicker({
+        vaccineBrandId: Number(vaccineBrandObject.id)
+      });
+    } else if (encounterVaccination?.vaccineBrandId) {
+      setBrandPicker({
+        vaccineBrandId: Number(encounterVaccination.vaccineBrandId)
+      });
+    }
+
+    if (vaccineDoseObjet?.id) {
+      setVaccineDose({
+        ...(newVaccineDose as VaccineDose),
+        ...(vaccineDoseObjet as VaccineDose)
+      });
+
+      setDosePicker({
+        vaccineDoseId: Number(vaccineDoseObjet.id)
+      });
+    } else if (encounterVaccination?.vaccineDoseId) {
+      setDosePicker({
+        vaccineDoseId: Number(encounterVaccination.vaccineDoseId)
+      });
+    }
+
+  }, [
+    open,
+    vaccineObject,
+    vaccineBrandObject,
+    vaccineDoseObjet,
+    encounterVaccination?.id
+  ]);
+
   const handleClearField = () => {
     setEncounterVaccination({
       ...(newEncounterVaccination as EncounterVaccination),
       status: null
     } as any);
-    setExternalFacilityToggle({ isExternalFacility: false });
     setVaccine({ ...(newVaccine as Vaccine) });
     setVaccineBrand({ ...(newVaccineBrand as VaccineBrand) });
     setVaccineDose({ ...(newVaccineDose as VaccineDose) });
@@ -399,6 +448,16 @@ const AddEncounterVaccine = ({
     });
   }, [vaccineBrandsPage?.data, brandPage]);
 
+  // Only active brands are loaded; a brand saved on the vaccination that was deactivated
+  // later is added back so editing it does not show an empty brand
+  const selectableBrands = useMemo(
+    () =>
+      vaccineBrand?.id && !allBrands.some(brand => brand.id === vaccineBrand.id)
+        ? [vaccineBrand, ...allBrands]
+        : allBrands,
+    [allBrands, vaccineBrand]
+  );
+
   useEffect(() => {
     const pageData = (vaccineDosesPage?.data ?? []) as VaccineDose[];
     setAllDoses(prev => {
@@ -470,18 +529,6 @@ const AddEncounterVaccine = ({
     );
   }, [vaccineDose?.id, nextDoseData, intervalOneData, allDoses]);
 
-  useEffect(() => {
-    const isExternal = !!externalFacilityToggle.isExternalFacility;
-    setEncounterVaccination(
-      prev =>
-        ({
-          ...prev,
-          externalFacilityName: isExternal ? (prev as any).externalFacilityName ?? '' : ''
-        } as any)
-    );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [externalFacilityToggle.isExternalFacility]);
-
   // Direction handling for RTL/LTR
   const direction = localStorage.getItem('direction') || 'LTR';
   const isRTL = direction === 'RTL';
@@ -530,7 +577,7 @@ const AddEncounterVaccine = ({
             <MyLabel label="Vaccine Name" />
             <InputGroup inside>
               <Input
-                disabled={isDisabledField}
+                disabled={isVaccineLocked}
                 placeholder="Search"
                 value={inputValue}
                 onChange={value => {
@@ -546,7 +593,7 @@ const AddEncounterVaccine = ({
                   if (e.key === 'Enter') executeSearch();
                 }}
               />
-              <InputGroup.Button disabled={isDisabledField} onClick={executeSearch}>
+              <InputGroup.Button disabled={isVaccineLocked} onClick={executeSearch}>
                 <SearchIcon />
               </InputGroup.Button>
             </InputGroup>
@@ -666,7 +713,7 @@ const AddEncounterVaccine = ({
               fieldLabel="Used Brand"
               fieldType="selectPagination"
               fieldName="vaccineBrandId"
-              selectData={allBrands}
+              selectData={selectableBrands}
               selectDataLabel="name"
               selectDataValue="id"
               record={brandPicker}
@@ -693,7 +740,7 @@ const AddEncounterVaccine = ({
                 setBrandPicker({ vaccineBrandId: item.id as number });
               }}
               placeholder={vaccineBrand?.name ? vaccineBrand.name : 'Select'}
-              disabled={isDisabledField}
+              disabled={isVaccineLocked}
             />
             <MyInput
               column
@@ -807,8 +854,8 @@ const AddEncounterVaccine = ({
               fieldLabel="Is External Facility"
               fieldType="checkbox"
               fieldName="isExternalFacility"
-              record={externalFacilityToggle}
-              setRecord={setExternalFacilityToggle}
+              record={encounterVaccination}
+              setRecord={setEncounterVaccination}
               disabled={isDisabledField}
             />
             <MyInput
@@ -818,7 +865,10 @@ const AddEncounterVaccine = ({
               fieldName="externalFacilityName"
               record={evForForm}
               setRecord={setEncounterVaccination}
-              disabled={isDisabledField || !externalFacilityToggle.isExternalFacility}
+              disabled={
+                isDisabledField ||
+                !(encounterVaccination as any)?.isExternalFacility
+              }
             />
             <MyInput
               width={"100%"}
@@ -916,7 +966,7 @@ const AddEncounterVaccine = ({
               <Translate>Vaccine Brands</Translate>
             </h6>
             <InfoCardList
-              list={vaccine?.id ? allBrands : []}
+              list={vaccine?.id ? selectableBrands : []}
               fields={['manufacture', 'volume', 'unit', 'marketingAuthorizationHolder', 'isActive']}
               fieldLabels={{
                 manufacture: 'Manufacturer',
@@ -932,21 +982,12 @@ const AddEncounterVaccine = ({
                     )?.lovDisplayVale || ' ',
 
                   unit: (item: any) => {
-                    const foundUnit = unitEnumOptions?.find((unit: any) =>
-                      String(unit.value) === String(item.unit) ||
-                      String(unit.key) === String(item.unit) ||
-                      String(unit.name) === String(item.unit)
+                    const foundUnit = valueUnitLov?.object?.find(
+                      (unit: any) =>
+                        String(unit.key) === String(item.unit)
                     );
 
-                    return (
-                      foundUnit?.label ||
-                      foundUnit?.name ||
-                      String(item.unit || '')
-                        .toLowerCase()
-                        .split('_')
-                        .map(word => word.charAt(0).toUpperCase() + word.slice(1))
-                        .join(' ')
-                    );
+                    return foundUnit?.lovDisplayVale || String(item.unit || '');
                   },
                   isActive: (item: any) => {
                     const active = allBrands?.find(

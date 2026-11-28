@@ -12,15 +12,20 @@ import {
 import {
     useLazyGetDiagnosticOrderTestByIdQuery
 } from '@/services/diagnosic-order/diagnosticOrderTestService';
-import { useLazyGetEncounterByIdQuery } from '@/services/encounters/patientEncounterService';
+import {
+    useLazyGetEncounterByIdQuery,
+    useLazyGetEncountersByIdsQuery
+} from '@/services/encounters/patientEncounterService';
 import { useGetBulkPatientBasicInfoMutation } from '@/services/patient/patientService';
 import {
     useCreateReportCommentMutation,
     useGetReportCommentsByReportIdQuery
 } from '@/services/setup/diagnosticTest/diagnosticOrderTestReportCommentsService';
 import {
+    useBulkToggleReviewDiagnosticOrderTestReportMutation,
     useFilterRadiologyReportsQuery,
-    useReviewRadiologyReportMutation
+    useReviewRadiologyReportMutation,
+    useLazyGetDiagnosticOrderTestReportsIdsQuery
 } from '@/services/setup/diagnosticTest/diagnosticOrderTestReportService';
 import {
     useLazyGetDiagnosticTestByIdQuery
@@ -30,13 +35,16 @@ import { faComment, faFileLines, faStar } from '@fortawesome/free-solid-svg-icon
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { skipToken } from '@reduxjs/toolkit/query';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Checkbox, Form, Tooltip, Whisper } from 'rsuite';
+import { flushSync } from 'react-dom';
+import { Checkbox, Form, HStack, Tooltip, Whisper } from 'rsuite';
 import AddReportModal from './radiologist-worklist/AddReportModal';
 import '@/pages/lab-module-new/ReviewResultsIcon.less';
-import PatientSearch from '@/components/PatientSearch';
+import SearchPatientCriteria from '@/components/SearchPatientCriteria';
+import { useResolvePatientIdsFromCriteria } from '@/components/SearchPatientCriteria/resolvePatientIdsFromCriteria';
 import { useGetAllDepartmentsWithoutPaginationQuery } from '@/services/security/departmentService';
 import UserDateCell from '@/components/UserDateCell';
 import './styles.less'
+import MyButton from '@/components/MyButton/MyButton';
 const startOfDay = (d: Date) => {
     const x = new Date(d);
     x.setHours(0, 0, 0, 0);
@@ -106,23 +114,31 @@ const ReviewReport = ({ user, setEncounter, setPatient }) => {
     const [ordersMap, setOrdersMap] = useState<Record<string, any>>({});
     const [patientsMap, setPatientsMap] = useState<Record<string, any>>({});
     const [testsMap, setTestsMap] = useState<Record<string, any>>({});
+    const [encountersMap, setEncountersMap] = useState<Record<string, any>>({});
     const [showReviewed, setShowReviewed] = useState(false);
     const [fetchOrderTestById] = useLazyGetDiagnosticOrderTestByIdQuery();
     const [fetchOrderById] = useLazyGetDiagnosticOrderByIdQuery();
     const [fetchDiagnosticTestById] = useLazyGetDiagnosticTestByIdQuery();
     const [fetchOrders] = useLazyFilterDiagnosticOrdersQuery();
     const [fetchEncounterById] = useLazyGetEncounterByIdQuery();
+    const [fetchEncountersByIds] = useLazyGetEncountersByIdsQuery();
     const [localHasCommentIds, setLocalHasCommentIds] = useState<(number | string)[]>([]);
     const [filtersKey, setFiltersKey] = useState(0);
+    const [selectedRows, setSelectedRows] = useState<number[]>([]);
 
-    const [selectedPatient, setSelectedPatient] = useState<any>(null);
+    const EMPTY_PATIENT_SEARCH = { searchByField: 'fullName', patientName: '' };
+    const [patientSearch, setPatientSearch] = useState<any>({ ...EMPTY_PATIENT_SEARCH });
+    const [resolvedPatientIds, setResolvedPatientIds] = useState<number[] | null>(null);
+    const { resolvePatientIds } = useResolvePatientIdsFromCriteria();
 
     const [departmentFilter, setDepartmentFilter] = useState<any>({
-    fromDepartmentIdIn: null
+        fromDepartmentIdIn: null
     });
 
     const [orderIdFilter, setOrderIdFilter] = useState('');
-        
+    const [encounterNumberFilter, setEncounterNumberFilter] = useState('');
+    const [getReportIds] =
+        useLazyGetDiagnosticOrderTestReportsIdsQuery();
     const [
         createComment, { isLoading: isSendingComment }] = useCreateReportCommentMutation();
 
@@ -140,24 +156,28 @@ const ReviewReport = ({ user, setEncounter, setPatient }) => {
             : {})
     };
 
-if (
-    selectedPatient?.id ||
-    departmentFilter?.fromDepartmentIdIn ||
-    orderDate.fromDate ||
-    orderDate.toDate
-) {
-    queryParams.orderIdIn =
-        orderIdIn && orderIdIn.length > 0 ? orderIdIn : [-1];
-}
+    if (
+        resolvedPatientIds != null ||
+        departmentFilter?.fromDepartmentIdIn ||
+        orderDate.fromDate ||
+        orderDate.toDate
+    ) {
+        queryParams.orderIdIn =
+            orderIdIn && orderIdIn.length > 0 ? orderIdIn : [-1];
+    }
 
-const orderIdNumber = Number(orderIdFilter);
+    const orderIdNumber = Number(orderIdFilter);
 
-if (
-  orderIdFilter.trim() &&
-  Number.isFinite(orderIdNumber)
-) {
-  queryParams.orderNumber = orderIdNumber;
-}
+    if (
+        orderIdFilter.trim() &&
+        Number.isFinite(orderIdNumber)
+    ) {
+        queryParams.orderNumber = orderIdNumber;
+    }
+
+    if (encounterNumberFilter.trim()) {
+        queryParams.encounterNumber = encounterNumberFilter.trim();
+    }
 
     const { data, isFetching, refetch } =
         useFilterRadiologyReportsQuery({
@@ -170,50 +190,56 @@ if (
     const reports = data?.data ?? [];
     const totalCount = data?.totalCount ?? 0;
 
-        const normalizedReports = useMemo(() => {
-            return reports.map(report => {
-                const orderTest =
-                    orderTestsMap[String(report.orderTestId)];
+    const normalizedReports = useMemo(() => {
+        return reports.map(report => {
+            const orderTest =
+                orderTestsMap[String(report.orderTestId)];
 
-                const order =
-                    ordersMap[String(orderTest?.orderId)];
+            const order =
+                ordersMap[String(orderTest?.orderId)];
 
-                const patient =
-                    patientsMap[String(order?.patientId)];
+            const patient =
+                patientsMap[String(order?.patientId)];
 
-                console.log({
-                    reportId: report.id,
-                    orderTestId: report.orderTestId,
-                    orderId: order?.id,
-                    patientId: order?.patientId,
-                    patientName: patient?.fullName
-                });
-
-                return {
-                    ...report,
-                    _patientName: patient
-                        ? [
-                            patient.firstName,
-                            patient.secondName,
-                            patient.lastName
-                        ]
-                            .filter(Boolean)
-                            .join(' ')
-                        : '—',
-                    _order: order,
-                    _orderTest: orderTest
-                };
+            console.log({
+                reportId: report.id,
+                orderTestId: report.orderTestId,
+                orderId: order?.id,
+                patientId: order?.patientId,
+                patientName: patient?.fullName
             });
-        }, [
-            reports,
-            orderTestsMap,
-            ordersMap,
-            patientsMap
-        ]);
+
+            const encounter = encountersMap[String(order?.encounterId)];
+
+            return {
+                ...report,
+                _patientName: patient
+                    ? [
+                        patient.firstName,
+                        patient.secondName,
+                        patient.lastName
+                    ]
+                        .filter(Boolean)
+                        .join(' ')
+                    : '—',
+                _order: order,
+                _orderTest: orderTest,
+                _orderNumber: order?.orderNumber ?? null,
+                _encounterNumber: encounter?.encounterNumber ?? null
+            };
+        });
+    }, [
+        reports,
+        orderTestsMap,
+        ordersMap,
+        patientsMap,
+        encountersMap
+    ]);
 
 
     const [reviewReport] = useReviewRadiologyReportMutation();
-
+    const [bulkToggleReviewDiagnosticOrderTestReport] =
+        useBulkToggleReviewDiagnosticOrderTestReportMutation();
     const handleReview = async (row: any) => {
         try {
             await reviewReport({
@@ -258,8 +284,38 @@ if (
         [ordersMap]
     );
 
+    const encounterIds = useMemo(
+        () =>
+            Object.values(ordersMap)
+                .map((o: any) => o?.encounterId)
+                .filter(Boolean)
+                .map(String)
+                .filter((id, i, arr) => arr.indexOf(id) === i),
+        [ordersMap]
+    );
+
+    useEffect(() => {
+        const missingIds = encounterIds.filter(id => !encountersMap[id]);
+        if (!missingIds.length) return;
+
+        fetchEncountersByIds({ ids: missingIds.map(Number) })
+            .unwrap()
+            .then((res) => {
+                setEncountersMap((prev) => {
+                    const next = { ...prev };
+                    (res ?? []).forEach((encounter: any) => {
+                        if (encounter?.id != null) {
+                            next[String(encounter.id)] = encounter;
+                        }
+                    });
+                    return next;
+                });
+            })
+            .catch(() => { });
+    }, [encounterIds]);
+
     const { data: departmentsList = [] } =
-    useGetAllDepartmentsWithoutPaginationQuery();
+        useGetAllDepartmentsWithoutPaginationQuery();
 
     const {
         data: comments,
@@ -324,13 +380,113 @@ if (
             });
 
     }, [patientIds]);
+    const handleReviewSelected = async () => {
+        if (!selectedRows.length) {
+            dispatch(
+                notify({
+                    msg: 'Please select at least one result',
+                    sev: 'warning'
+                })
+            );
+            return;
+        }
 
+        try {
+            await bulkToggleReviewDiagnosticOrderTestReport({
+                ids: selectedRows
+            }).unwrap();
+            dispatch(
+                notify({
+                    msg: 'Selected results reviewed successfully',
+                    sev: 'success'
+                })
+            );
+
+            setSelectedRows([]);
+            refetch();
+        } catch (error) {
+            console.log("Error", error)
+            dispatch(
+                notify({
+                    msg: 'Failed to review selected reports',
+                    sev: 'error'
+                })
+            );
+        }
+    };
+    // const handleSelectAll = (checked: boolean) => {
+    //     if (checked) {
+    //         setSelectedRows(prev => Array.from(new Set([...prev, ...allRowIds])));
+    //     } else {
+    //         setSelectedRows(prev => prev.filter(id => !allRowIds.includes(id)));
+    //     }
+    // };
+    const handleSelectAll = async (checked: boolean) => {
+
+    if (!checked) {
+        setSelectedRows([]);
+        return;
+    }
+
+    try {
+
+        const ids = await getReportIds(queryParams).unwrap();
+
+        setSelectedRows(ids);
+
+    } catch (error) {
+        console.error("Failed to load report ids", error);
+    }
+};
+
+    const handleCheckboxChange = (rowId: number) => {
+        setSelectedRows(prev =>
+            prev.includes(rowId) ? prev.filter(id => id !== rowId) : [...prev, rowId]
+        );
+    };
+    const allRowIds = useMemo(
+        () => normalizedReports.map(row => row.id),
+        [normalizedReports]
+    );
+    const isAllSelected = allRowIds.length > 0 && allRowIds.every(id => selectedRows.includes(id));
+    const isSomeSelected = allRowIds.some(id => selectedRows.includes(id)) && !isAllSelected;
     const columns: ColumnConfig[] = useMemo(
         () => [
+            {
+                key: 'check',
+                title: (
+                    <Checkbox
+                        checked={isAllSelected}
+                        indeterminate={isSomeSelected}
+                        onChange={(_, checked) => handleSelectAll(checked)}
+                        onClick={e => e.stopPropagation()}
+                    />
+                ),
+                width: 60,
+                align: 'center',
+                render: (rowData: any) => {
+
+                    return <Checkbox
+                        checked={selectedRows.includes(rowData.id)}
+                        onChange={() => handleCheckboxChange(rowData.id)}
+                        onClick={e => e.stopPropagation()}
+                    />
+                }
+            },
             {
                 key: 'patient',
                 title: <Translate>PATIENT NAME</Translate>,
                 render: (row: any) => row._patientName
+            },
+            {
+                key: 'orderNumber',
+                title: <Translate>ORDER NUMBER</Translate>,
+                render: (row: any) => row._orderNumber ?? '-'
+            },
+            {
+                key: 'encounterNumber',
+                title: <Translate>ENCOUNTER NUMBER</Translate>,
+                render: (row: any) => row._encounterNumber ?? '-'
             },
             {
                 key: 'test',
@@ -429,7 +585,7 @@ if (
                 )
             },
         ],
-        [orderTestsMap, ordersMap, patientsMap, testsMap, localHasCommentIds]
+        [orderTestsMap, ordersMap, patientsMap, testsMap, localHasCommentIds, isAllSelected, isSomeSelected, selectedRows]
     );
 
     const resetFilters = () => {
@@ -448,16 +604,50 @@ if (
         setShowReviewed(false);
         setOrderIdIn(null);
         setPage(0);
-        setSelectedPatient(null);
+        setPatientSearch({ ...EMPTY_PATIENT_SEARCH });
+        setResolvedPatientIds(null);
 
         setDepartmentFilter({
-        fromDepartmentIdIn: null
+            fromDepartmentIdIn: null
         });
 
         setOrderIdFilter('');
+        setEncounterNumberFilter('');
         setFiltersKey(prev => prev + 1);
     };
 
+    const handleSearchFilters = async () => {
+        const raw = patientSearch?.patientName;
+        const hasValue = raw instanceof Date || String(raw ?? '').trim().length > 0;
+        const ids = hasValue ? await resolvePatientIds(patientSearch) : null;
+        // Commit IDs and clear stale orderIdIn before refetch so reports do not
+        // briefly query with the previous patient's order IDs.
+        flushSync(() => {
+            setResolvedPatientIds(ids);
+            setOrderIdIn([]);
+            setPage(0);
+        });
+        refetch();
+    };
+    const tablebuttons = (
+        <HStack spacing={10} style={{ marginBottom: 10 }}>
+            <Whisper placement="top" trigger="hover" speaker={<Tooltip>Review Result</Tooltip>}>
+                <span style={{ display: 'inline-block' }}>
+                    <MyButton
+                        disabled={!selectedRows.length}
+                        onClick={handleReviewSelected}
+                    >
+                        {showReviewed
+                            ? `Delete Review Selected (${selectedRows.length})`
+                            : `Review Selected (${selectedRows.length})`}
+                    </MyButton>
+
+                </span>
+            </Whisper>
+
+
+        </HStack>
+    );
     const filters = (
         <Form fluid key={filtersKey}>
             <div className="report-review-results-filters-main-container">
@@ -494,38 +684,49 @@ if (
                 />
                 <div className="reviewed-reports-filters" style={{ marginTop: '1.4vw' }}>
 
-                    <PatientSearch
-                    value={selectedPatient}
-                    onChange={setSelectedPatient}
-                    showLabel={false}
-                    width="22vw"
-                    containerMinWidth={250}
+                    <SearchPatientCriteria
+                        record={patientSearch}
+                        setRecord={setPatientSearch}
+                        liveSearchMinLength={0}
+                        searchMarginTop={0}
                     />
 
                     <MyInput
-                    width="12vw"
-                    placeholder="Department Name"
-                    fieldType="select"
-                    fieldName="fromDepartmentIdIn"
-                    record={departmentFilter}
-                    setRecord={setDepartmentFilter}
-                    selectData={departmentsList}
-                    selectDataLabel="name"
-                    selectDataValue="id"
-                    showLabel={false}
-                    cleanable
+                        width="12vw"
+                        placeholder="Department Name"
+                        fieldType="select"
+                        fieldName="fromDepartmentIdIn"
+                        record={departmentFilter}
+                        setRecord={setDepartmentFilter}
+                        selectData={departmentsList}
+                        selectDataLabel="name"
+                        selectDataValue="id"
+                        showLabel={false}
+                        cleanable
                     />
 
                     <MyInput
-                    fieldType="text"
-                    fieldName="orderId"
-                    placeholder="Order ID"
-                    showLabel={false}
-                    record={{ orderId: orderIdFilter }}
-                    setRecord={(record: any) => {
-                        setOrderIdFilter(record.orderId ?? '');
-                        setPage(0);
-                    }}
+                        fieldType="text"
+                        fieldName="orderId"
+                        placeholder="Order ID"
+                        showLabel={false}
+                        record={{ orderId: orderIdFilter }}
+                        setRecord={(record: any) => {
+                            setOrderIdFilter(record.orderId ?? '');
+                            setPage(0);
+                        }}
+                    />
+
+                    <MyInput
+                        fieldType="text"
+                        fieldName="encounterNumber"
+                        placeholder="Encounter Number"
+                        showLabel={false}
+                        record={{ encounterNumber: encounterNumberFilter }}
+                        setRecord={(record: any) => {
+                            setEncounterNumberFilter(record.encounterNumber ?? '');
+                            setPage(0);
+                        }}
                     />
                 </div>
 
@@ -538,14 +739,16 @@ if (
                     </Checkbox>
                 </div>
             </div>
+            <div className="test-table-buttons-main-container">{tablebuttons}</div>
 
             <AdvancedSearchFilters
-                searchFilter={false}
                 showAdvancedButton={false}
+                searchOnClick={handleSearchFilters}
                 clearOnClick={resetFilters}
             />
         </Form>
     );
+
 
     useEffect(() => {
         orderTestIds.forEach(id => {
@@ -595,22 +798,22 @@ if (
         });
     }, [orderTestsMap]);
 
-        console.log('Radiology queryParams', queryParams);
 
 
     useEffect(() => {
         const { fromDate, toDate } = orderDate;
+
         if (
             !fromDate &&
             !toDate &&
-            !selectedPatient?.id &&
+            resolvedPatientIds == null &&
             !departmentFilter?.fromDepartmentIdIn
         ) {
             setOrderIdIn(null);
             return;
         }
 
-            fetchOrders({
+        fetchOrders({
             submittedDateFrom: fromDate
                 ? startOfDay(fromDate).toISOString()
                 : undefined,
@@ -619,21 +822,21 @@ if (
                 ? endOfDay(toDate).toISOString()
                 : undefined,
 
-            ...(selectedPatient?.id
-                ? { patientIdIn: [selectedPatient.id] }
+            ...(resolvedPatientIds != null
+                ? { patientIdIn: resolvedPatientIds.length > 0 ? resolvedPatientIds : [-1] }
                 : {}),
 
             ...(departmentFilter?.fromDepartmentIdIn
                 ? {
                     fromDepartmentIdIn: [
-                    Number(departmentFilter.fromDepartmentIdIn)
+                        Number(departmentFilter.fromDepartmentIdIn)
                     ]
                 }
                 : {}),
 
             page: 0,
             size: 10000
-            })
+        })
             .unwrap()
             .then(res => {
                 const ids = (res?.data ?? [])
@@ -644,10 +847,10 @@ if (
             })
             .catch(() => setOrderIdIn([]));
     }, [
-  orderDate,
-  selectedPatient?.id,
-  departmentFilter?.fromDepartmentIdIn
-]);
+        orderDate,
+        resolvedPatientIds,
+        departmentFilter?.fromDepartmentIdIn
+    ]);
 
     useEffect(() => {
         setPage(0);
@@ -655,10 +858,11 @@ if (
         approvalDate,
         orderDate,
         showReviewed,
-        selectedPatient?.id,
+        resolvedPatientIds,
         departmentFilter?.fromDepartmentIdIn,
-        orderIdFilter
-        ]);
+        orderIdFilter,
+        encounterNumberFilter
+    ]);
 
 
     // Direction handling for RTL/LTR

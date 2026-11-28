@@ -13,13 +13,17 @@ import { useNavigate } from "react-router-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faBedPulse } from "@fortawesome/free-solid-svg-icons";
 import { useAppSelector } from "@/hooks";
-
+import PainAssessment from "@/pages/encounter/encounter-pre-observations-new/observations/PainAssessment";
 import EmergencyLevelAssessment from "./EmergencyLevelAssessment";
 
 import VitalSigns from "@/pages/medical-component/vital-signs/VitalSigns";
+import RandomBloodSugar from "@/pages/encounter/encounter-pre-observations-new/observations/RandomBloodSugar";
+import BodyMeasurements from "@/pages/encounter/encounter-pre-observations-new/observations/BodyMeasurements";
+import Allergies from "@/pages/encounter/encounter-pre-observations-new/AllergiesNurse/Allergies";
 
 import { useAppDispatch } from "@/hooks";
 import { notify } from "@/utils/uiReducerActions";
+import { setRefetchEncounter } from "@/reducers/refetchEncounterState";
 
 import {
   useGetEncounterByIdQuery,
@@ -28,20 +32,24 @@ import {
 
 import {
   useGetLatestEmergencyTriageByEncounterQuery,
+  useUpdateCTASEmergencyTriageLevelMutation,
   useUpdateEmergencyTriageLevelAssessmentMutation,
 } from "@/services/encounters/er-triage/emergencyTriageService";
 
 import { useGetLatestPatientObservationsComplaintsByEncounterIdQuery } from "@/services/medicalsheetsEncounter/observations/patientObservationsComplaintsService";
+import { useGetActiveAssignmentByEncounterIdQuery } from "@/services/patients/emergency/encounterAssignToBedService";
 
 import { useEnumOptions } from "@/services/enumsApi";
 
 import type { PatientEncounter } from "@/types/model-types-new";
 import GlasgowComaScale from "@/pages/encounter/encounter-component/glasgow-coma-scale";
+import CTASEmergencyLevelAssessment from "./CTASEmergencyLevelAssessment";
 
 type StartTriageProps = {
   patient: any;
   encounter: any;
   sourcePage: any;
+  fromPage?: string;
   emergencyTriageNew?: any;
 };
 
@@ -49,11 +57,13 @@ const StartTriage = ({
   patient,
   encounter,
   sourcePage,
+  fromPage,
   emergencyTriageNew,
 }: StartTriageProps) => {
   const navigate = useNavigate();
   const [updateLevelAssessment] =
     useUpdateEmergencyTriageLevelAssessmentMutation();
+  const [updateCTASLevel] = useUpdateCTASEmergencyTriageLevelMutation();
   const [updateEncounter] = useUpdateEncounterMutation();
   const dispatch = useAppDispatch();
   const authSlice = useAppSelector((state) => state.auth);
@@ -86,6 +96,11 @@ const StartTriage = ({
   });
 
   const { data: nurseComplaints } = useGetLatestPatientObservationsComplaintsByEncounterIdQuery(
+    { encounterId },
+    { skip: !encounterId }
+  );
+
+  const { data: activeAssignment } = useGetActiveAssignmentByEncounterIdQuery(
     { encounterId },
     { skip: !encounterId }
   );
@@ -291,6 +306,38 @@ const StartTriage = ({
     }
   };
 
+  const handleSaveCTASLevelNew = async () => {
+    const triageId =
+      triage?.id ??
+      latestTriageFromServer?.id ??
+      emergencyTriageNew?.id;
+
+    if (!triageId) {
+      dispatch(
+        notify({
+          msg: "Emergency triage record not found (missing id)",
+          sev: "error",
+        })
+      );
+      return;
+    }
+
+    try {
+      const updated = await updateCTASLevel({
+        id: Number(triageId),
+        emergencyLevel: triage.emergencyLevel
+      }).unwrap();
+
+      setTriage((prev: any) => ({ ...prev, ...updated }));
+      await refetchLatestTriage();
+
+      dispatch(notify({ msg: "Emergency assessment saved", sev: "success" }));
+    } catch (error) {
+      console.error("Error saving emergency assessment", error);
+      dispatch(notify({ msg: "Failed to save emergency assessment", sev: "error" }));
+    }
+  };
+
   const toNumberOrNaN = (v: any) => {
     const n = typeof v === "string" ? Number(v) : v;
     return typeof n === "number" && !Number.isNaN(n) ? n : Number.NaN;
@@ -301,18 +348,18 @@ const StartTriage = ({
 
   const encounterStatus = String(
     localEncounter?.status ??
-      encounterFromServer?.status ??
-      encounter?.status ??
-      encounter?.encounterStatus ??
-      ""
+    encounterFromServer?.status ??
+    encounter?.status ??
+    encounter?.encounterStatus ??
+    ""
   ).toUpperCase();
   const isTriageStarted = encounterStatus === "TRIAGE_STARTED";
-  const filledEmergencyLevel = triage?.emergencyLevel ?? null;
   const savedEmergencyLevel = latestTriageFromServer?.emergencyLevel ?? null;
-  const hasEmergencyLevel = Boolean(savedEmergencyLevel || filledEmergencyLevel);
+  // Once the patient has a bed the triage is locked
+  const isAssignedToBed =
+    encounterStatus === "ASSIGNED_TO_BED" || Boolean(activeAssignment?.id);
   const canAssignBed =
-    !isReceptionist &&
-    (Boolean(savedEmergencyLevel) || (isTriageStarted && Boolean(filledEmergencyLevel)));
+    !isReceptionist && !isAssignedToBed && Boolean(savedEmergencyLevel);
   const isAssignBedDisabled = !canAssignBed;
 
   const selectedDepartment = useMemo(() => {
@@ -330,24 +377,41 @@ const StartTriage = ({
     selectedDepartment?.id ??
     null;
 
-  const assignBedTooltip = !isTriageStarted && !savedEmergencyLevel ? (
+  const assignBedTooltip = isAssignedToBed ? (
+    <Tooltip>Patient is already assigned to a bed</Tooltip>
+  ) : !isTriageStarted && !savedEmergencyLevel ? (
     <Tooltip>Assign Bed is only available when triage is started</Tooltip>
-  ) : !hasEmergencyLevel ? (
-    <Tooltip>Please set Emergency Level first</Tooltip>
+  ) : !savedEmergencyLevel ? (
+    <Tooltip>Please save Emergency Level first</Tooltip>
   ) : (
     <Tooltip>Assign Bed</Tooltip>
   );
+
+const handleGoBackToTriageList = () => {
+  dispatch(setRefetchEncounter(true));
+
+  if (fromPage === "PatientsLists") {
+    navigate("/patients-list");
+    return;
+  }
+
+  navigate("/urgent-care-triage");
+};
+
+  const handleBedAssignmentRefetch = async () => {
+    await refetchEncounter();
+    dispatch(setRefetchEncounter(true));
+  };
+  console.log("latestTriageFromServer:", latestTriageFromServer);
+  console.log("emergencyTriageNew:", emergencyTriageNew);
+  console.log("triage:", triage);
 
   return (
     <div>
       <div className="bt-field-div">
         {sourcePage === "UrgentCare" && (
           <>
-            <BackButton
-              onClick={() => {
-                navigate("/urgent-care-triage");
-              }}
-            />
+            <BackButton onClick={handleGoBackToTriageList} />
             <Whisper trigger="hover" placement="top" speaker={assignBedTooltip}>
               <div>
                 <MyButton
@@ -389,20 +453,87 @@ const StartTriage = ({
       </Row>
 
       <Row gutter={30}>
-        <EmergencyLevelAssessment
-          triage={triage}
-          setTriage={setTriage}
-          onSave={handleSaveLevelAssessmentNew}
-        />
+        {/* Please don't remove this condition, as it will depend on the configuration later. */}
+        {true == true ? (
+          <CTASEmergencyLevelAssessment
+            triage={triage}
+            setTriage={setTriage}
+            onSave={handleSaveCTASLevelNew}
+            readOnly={isAssignedToBed}
+          />
+        ) :
+          (<EmergencyLevelAssessment
+            triage={triage}
+            setTriage={setTriage}
+            onSave={handleSaveLevelAssessmentNew}
+            readOnly={isAssignedToBed}
+          />)}
       </Row>
 
       <Row gutter={30}>
         {!Number.isNaN(patientId) && !Number.isNaN(safeEncounterId) && (
-          <VitalSigns
+          <SectionContainer
+            title={<Translate>Vital Signs</Translate>}
+            content={
+              <Form fluid>
+                <VitalSigns
+                  patientId={patientId}
+                  encounterId={safeEncounterId}
+                  isTriage
+                  disabled={isAssignedToBed}
+                  title="Vital Signs"
+                />
+              </Form>
+            }
+          />
+        )}
+      </Row>
+      <Row gutter={30}>
+        {!Number.isNaN(patientId) && !Number.isNaN(safeEncounterId) && (
+          <RandomBloodSugar
             patientId={patientId}
             encounterId={safeEncounterId}
-            isTriage
-            title="Vital Signs"
+            disabled={isAssignedToBed}
+          />
+        )}
+      </Row>
+      <Row gutter={30}>
+        {!Number.isNaN(patientId) && !Number.isNaN(safeEncounterId) && (
+          <Form fluid>
+            <PainAssessment
+              patientId={patientId}
+              encounterId={safeEncounterId}
+              encounter={encounter}
+              disabled={isAssignedToBed}
+              title="Pain Assessment"
+            />
+          </Form>
+        )}
+      </Row>
+      <Row gutter={30}>
+        {!Number.isNaN(patientId) && !Number.isNaN(safeEncounterId) && (
+          <SectionContainer
+            title={<Translate>Body Measurements</Translate>}
+            content={
+              <Form fluid>
+                <BodyMeasurements
+                  patient={patient}
+                  patientId={patientId}
+                  encounterId={safeEncounterId}
+                  encounter={encounter}
+                  disabled={isAssignedToBed}
+                  width="100%"
+                />
+              </Form>
+            }
+          />
+        )}
+      </Row>
+      <Row gutter={30}>
+        {!Number.isNaN(patientId) && (
+          <SectionContainer
+            title={<Translate>Allergies</Translate>}
+            content={<Allergies patient={patient} encounter={encounter} showTableActions={false} showTableButtons={false} readonly={isAssignedToBed} />}
           />
         )}
       </Row>
@@ -414,6 +545,7 @@ const StartTriage = ({
               <GlasgowComaScale
                 patient={patient}
                 encounter={encounter}
+                viewMode={isAssignedToBed ? "View" : undefined}
               />
             }
           />
@@ -427,12 +559,13 @@ const StartTriage = ({
               <MyInput
                 required
                 width="100%"
-                height="95px"
+                height={95}
                 showLabel={false}
                 fieldType="textarea"
                 fieldName="chiefComplaint"
                 record={localEncounter}
                 setRecord={setLocalEncounter}
+                disabled={isAssignedToBed}
               />
             </Form>
           }
@@ -440,7 +573,7 @@ const StartTriage = ({
             <MyButton
               size="small"
               onClick={saveChiefComplaint}
-              disabled={!localEncounter?.chiefComplaint}
+              disabled={isAssignedToBed || !localEncounter?.chiefComplaint}
             >
               Save
             </MyButton>
@@ -449,7 +582,7 @@ const StartTriage = ({
       </Row>
 
       <BedAssignmentModal
-        refetchEncounter={refetchEncounter}
+        refetchEncounter={handleBedAssignmentRefetch}
         open={openBedAssignmentModal}
         setOpen={setOpenBedAssignmentModal}
         encounter={localEncounter}

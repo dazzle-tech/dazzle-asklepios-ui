@@ -7,6 +7,7 @@ import { useLocation } from 'react-router-dom';
 import MyTab from '@/components/MyTab';
 const PatientHistory = ({
   toShowData = false,
+  showFreeText = false,
   patient: patientProp,
   encounter: encounterProp,
   edit: editProp
@@ -14,6 +15,13 @@ const PatientHistory = ({
   const location = useLocation();
 
   const state = location.state || {};
+
+          // Direction handling for RTL/LTR
+    const direction = localStorage.getItem('direction') || 'LTR';
+    const isRTL = direction === 'RTL';
+
+    const dir = isRTL ? 'rtl' : 'ltr';
+
 
   const patient = patientProp ?? state.patient;
   const encounter = encounterProp ?? state.encounter;
@@ -27,6 +35,7 @@ const PatientHistory = ({
           encounter={encounter}
           edit={edit}
           toShowData={toShowData}
+          showFreeText={showFreeText}
         />
         </div>
       )
@@ -39,6 +48,7 @@ const PatientHistory = ({
           encounter={encounter}
           edit={edit}
           toShowData={toShowData}
+          showFreeText={showFreeText}
         />
         </div>
       )
@@ -51,17 +61,13 @@ const PatientHistory = ({
           encounter={encounter}
           edit={edit}
           toShowData={toShowData}
+          showFreeText={showFreeText}
         />
         </div>
       )
     }
   ];
 
-          // Direction handling for RTL/LTR
-    const direction = localStorage.getItem('direction') || 'LTR';
-    const isRTL = direction === 'RTL';
-
-    const dir = isRTL ? 'rtl' : 'ltr';
 
 
 return (

@@ -9,13 +9,20 @@ import {
   faUserDoctor,
   faPrint,
   faFileWaveform,
-  faRectangleXmark
+  faRectangleXmark,
+  faEye,
+  faVialCircleCheck
 } from '@fortawesome/free-solid-svg-icons';
 import AdvancedSearchFilters from '@/components/AdvancedSearchFilters';
 import { Badge, Form, Panel, Tooltip, Whisper } from 'rsuite';
 import RefillModalComponent from '@/pages/Inpatient/departmentStock/refill-component';
 import 'react-tabs/style/react-tabs.css';
 import { calculateAgeFormat, formatDate, formatEnumString } from '@/utils';
+import {
+  getEncounterTreatmentStatus,
+  isEncounterAlreadyOngoingError,
+  shouldSkipEncounterStart
+} from '@/utils/encounterStatusHelpers';
 import DetailsCard from '@/components/DetailsCard';
 import MyModal from '@/components/MyModal/MyModal';
 import { useDispatch } from 'react-redux';
@@ -23,6 +30,7 @@ import './styles.less';
 import { hideSystemLoader, showSystemLoader } from '@/utils/uiReducerActions';
 import MyTable from '@/components/MyTable';
 import MyBadgeStatus from '@/components/MyBadgeStatus/MyBadgeStatus';
+import UserDateCell from '@/components/UserDateCell';
 import { notify } from '@/utils/uiReducerActions';
 import DeletionConfirmationModal from '@/components/DeletionConfirmationModal';
 import PhysicianOrderSummaryModal from '@/pages/encounter/encounter-component/physician-order-summary/physician-order-summary-component/PhysicianOrderSummaryComponent';
@@ -32,6 +40,7 @@ import SearchPatientCriteria from '@/components/SearchPatientCriteria';
 
 import { useLocation, useNavigate } from 'react-router-dom';
 import { setDivContent, setPageCode } from '@/reducers/divSlice';
+import { setSelectedDepartment } from '@/reducers/authSlice';
 
 import {
   useFilterEncountersQuery,
@@ -40,8 +49,10 @@ import {
   useCountTodayDepartmentCompletedQuery,
   useCountTodayDepartmentCancelledQuery,
   useStartEncounterMutation,
+  useLazyGetEncounterPreAuthorizationLockQuery,
   useCancelEncounterMutation
 } from '@/services/encounters/patientEncounterService';
+import { PRE_AUTHORIZATION_VISIT_LOCK_MESSAGE } from '@/utils/preAuthorizationVisitLock';
 
 import { useAppSelector } from '@/hooks';
 import { useEnumOptions } from '@/services/enumsApi';
@@ -55,8 +66,20 @@ import {
   useGetAppointmentLogsQuery
 } from '@/services/appointment/appointmentService';
 import { useLazyGetVisitReportPdfQuery } from '@/services/observationServiceNew';
+import { useGetActiveUserDepartmentsByUserQuery } from '@/services/security/userDepartmentsService';
+import { useGetDepartmentsBulkMutation } from '@/services/security/departmentService';
+// NEW: same practitioner-by-department hook used in AddResourceModal
+import { useGetPractitionerByUserIdQuery, useLazyGetPractitionerByDepartmentQuery } from '@/services/setup/practitioner/PractitionerService';
 import VisitReportPrintButton from './VisitReportPrintButton';
+import ApprovedResultsCell from './ApprovedResultsCell';
 import DoctorAppoitmentsView from './appointments';
+import Translate from '@/components/Translate';
+import CollectSambleModal from '@/pages/appointments-new/scheduling-screen/components/CollectSambleModal/CollectSambleModal';
+
+// import '@/pages/patient/patient-emr/emr-tables/modal-view-only.less';
+const PENDING_ENCOUNTER_ACTION_KEY = 'encounter-list.pending-encounter-action';
+
+type EncounterAction = 'goToVisit' | 'viewVisit' | 'diagnosticsResults' | 'preVisitObservations';
 
 const toISODate = (d: Date | string | null | undefined) => {
   if (!d) return undefined;
@@ -74,21 +97,79 @@ const derivePatientFilters = (appliedSearch: any) => {
   const searchByField = String(appliedSearch?.searchByField ?? 'fullName');
   const raw = String(
     appliedSearch?.patientName ??
-    appliedSearch?.searchText ??
-    appliedSearch?.text ??
-    appliedSearch?.value ??
-    ''
+      appliedSearch?.searchText ??
+      appliedSearch?.text ??
+      appliedSearch?.value ??
+      ''
   ).trim();
 
-  if (!raw)
-    return { patientName: undefined as string | undefined, mrn: undefined as string | undefined };
-  if (searchByField === 'patientMrn') return { patientName: undefined, mrn: raw };
-  return { patientName: raw, mrn: undefined };
+  if (!raw) {
+    return {
+      patientName: undefined as string | undefined,
+      mrn: undefined as string | undefined,
+      primaryMobileNumber: undefined as string | undefined,
+      documentNumber: undefined as string | undefined,
+      dateOfBirth: undefined as string | undefined
+    };
+  }
+
+  if (searchByField === 'patientMrn') {
+    return {
+      patientName: undefined,
+      mrn: raw,
+      primaryMobileNumber: undefined,
+      documentNumber: undefined,
+      dateOfBirth: undefined
+    };
+  }
+
+  if (searchByField === 'phoneNumber') {
+    return {
+      patientName: undefined,
+      mrn: undefined,
+      primaryMobileNumber: raw,
+      documentNumber: undefined,
+      dateOfBirth: undefined
+    };
+  }
+
+  if (searchByField === 'documentNumber') {
+    return {
+      patientName: undefined,
+      mrn: undefined,
+      primaryMobileNumber: undefined,
+      documentNumber: raw,
+      dateOfBirth: undefined
+    };
+  }
+
+  if (searchByField === 'dob') {
+    return {
+      patientName: undefined,
+      mrn: undefined,
+      primaryMobileNumber: undefined,
+      documentNumber: undefined,
+      dateOfBirth: raw
+    };
+  }
+
+  return {
+    patientName: raw,
+    mrn: undefined,
+    primaryMobileNumber: undefined,
+    documentNumber: undefined,
+    dateOfBirth: undefined
+  };
 };
 
 const ENCOUNTER_ERROR_MAP: Record<string, string> = {
   'id.notfound': 'Encounter not found.',
   'patient.notfound': 'Patient not found.',
+  'startedBy.practitioner.notFound':
+    'Your user account is not linked to a practitioner profile. Ask an administrator to link your account before starting encounters.',
+  'startedBy.practitioner.validationFailed':
+    'Unable to validate practitioner profile for the current user.',
+  'startedBy.notDoctor': 'Only physician accounts can start clinical encounters.',
   'patient.hasOngoing.notAllowed':
     'Patient already has an ongoing encounter. Starting another one is not allowed.',
   'cancel.notAllowed.rule': 'Cancellation is not allowed for the current encounter status.',
@@ -216,10 +297,10 @@ const EncounterList = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const dispatch = useDispatch();
-
   const authSlice = useAppSelector(state => state.auth);
   const selectedDepartment = authSlice.selectedDepartment;
   const departmentId = selectedDepartment?.departmentId ?? selectedDepartment?.id;
+  const [openCollectSampleModal, setOpenCollectSampleModal] = useState(false);
 
   useEffect(() => {
     dispatch(setPageCode('P_Encounters'));
@@ -237,7 +318,7 @@ const EncounterList = () => {
   });
   const [triggerGetPatientById, getPatientByIdState] = useLazyGetPatientByIdQuery();
   const [open, setOpen] = useState(false);
-  const[openDoctorAppointments, setOpenDoctorAppointments] = useState<boolean>(false);
+  const [openDoctorAppointments, setOpenDoctorAppointments] = useState<boolean>(false);
   const [openRefillModal, setOpenRefillModal] = useState(false);
   const [openPhysicianOrderSummaryModal, setOpenPhysicianOrderSummaryModal] = useState(false);
   const [openEncounterLogsModal, setOpenEncounterLogsModal] = useState(false);
@@ -245,14 +326,15 @@ const EncounterList = () => {
   const [openEMRModal, setOpenEMRModal] = useState(false);
   const [emrPatient, setEmrPatient] = useState<any>(null);
   const [emrEncounter, setEmrEncounter] = useState<any>(null);
+  const [practitionerId, setPractitionerId] = useState<string | number | undefined>(undefined);
 
   const [filtersKey, setFiltersKey] = useState(0);
   const [appliedFilters, setAppliedFilters] = useState<any>(null);
 
   const [startEncounter] = useStartEncounterMutation();
+  const [getPreAuthorizationLock] = useLazyGetEncounterPreAuthorizationLockQuery();
   const [cancelEncounter] = useCancelEncounterMutation();
-  const [triggerVisitReportPdf] = useLazyGetVisitReportPdfQuery();
-  const [printingVisitReportId, setPrintingVisitReportId] = useState<number | null>(null);
+
 
   const TreatmentStatusEnum = useEnumOptions('TreatmentStatus', {
     exclude: [
@@ -281,31 +363,62 @@ const EncounterList = () => {
   const [dateFilter, setDateFilter] = useState({ fromDate: today, toDate: today });
 
   const DEFAULT_STATUS = useMemo(() => ['NEW', 'ONGOING'], []);
-  const [statusIn, setStatusIn] = useState<string[]>(DEFAULT_STATUS);
+  const [
+    statusIn, setStatusIn] = useState<string[]>(DEFAULT_STATUS);
+  const [
+    showOnlyMyPatients, setShowOnlyMyPatients] = useState({ showOnlyMyPatients: true });
   const [encounterReasons, setEncounterReasons] = useState<string[]>([]);
   const [priorities, setPriorities] = useState<string[]>([]);
   const [hasPrescription, setHasPrescription] = useState<boolean | undefined>(undefined);
   const [hasOrder, setHasOrder] = useState<boolean | undefined>(undefined);
   const [isObserved, setIsObserved] = useState<boolean | undefined>(undefined);
 
+  // Outpatient clinics the user can switch to (department switcher) — default selection for the department filter
+  const facilityKey = selectedDepartment?.facilityId ?? authSlice?.tenant?.selectedFacility?.id ?? 'no-facility';
+  const {
+    data: activeUserDepartments,
+    isSuccess: isUserDepartmentsSuccess,
+    isError: isUserDepartmentsError
+  } = useGetActiveUserDepartmentsByUserQuery(
+    { userId: authSlice.user?.id as number, facilityId: facilityKey },
+    { skip: !authSlice.user?.id }
+  );
+  const userDepartmentsResolved = !authSlice.user?.id || isUserDepartmentsSuccess || isUserDepartmentsError;
+
+  const outpatientDepartmentOptions = useMemo(() => {
+    const seen = new Set<string>();
+    return (activeUserDepartments ?? [])
+      .filter((d: any) => d?.departmentId != null && d?.departmentType === 'OUTPATIENT_CLINIC')
+      .filter((d: any) => {
+        const key = String(d.departmentId);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .map((d: any) => ({ label: d.departmentName ?? String(d.departmentId), value: String(d.departmentId) }));
+  }, [activeUserDepartments]);
+
+  const defaultDepartmentIds = useMemo(() => {
+    const ids = outpatientDepartmentOptions.map(o => o.value);
+    return ids.length ? ids : departmentId != null ? [String(departmentId)] : [];
+  }, [outpatientDepartmentOptions, departmentId]);
+
+  const [departmentIds, setDepartmentIds] = useState<string[]>([]);
+  const didInitDepartmentIdsRef = useRef(false);
+  useEffect(() => {
+    if (didInitDepartmentIdsRef.current || !userDepartmentsResolved || defaultDepartmentIds.length === 0) return;
+    didInitDepartmentIdsRef.current = true;
+    setDepartmentIds(defaultDepartmentIds);
+  }, [userDepartmentsResolved, defaultDepartmentIds]);
+
+  const resolveDepartmentIds = (ids: string[]) =>
+    uniqueNonEmpty(ids) ?? (departmentId != null ? [String(departmentId)] : []);
+
   const [patientSearchDraft, setPatientSearchDraft] = useState<any>({
     searchByField: 'fullName',
     patientName: ''
   });
-  const [patientSearchApplied, setPatientSearchApplied] = useState<any>({
-    searchByField: 'fullName',
-    patientName: ''
-  });
   const [record, setRecord] = useState<any>({});
-
-const handlePatientSearchClick = useCallback(() => {
-    setPatientSearchApplied(prev => ({
-        ...prev,
-        ...(patientSearchDraft ?? {})
-    }));
-
-    setPage(0);
-}, [patientSearchDraft]);
 
 
   const {
@@ -326,7 +439,14 @@ const handlePatientSearchClick = useCallback(() => {
     size: 50,
     sort: 'id,desc'
   });
-
+  const currentUserId = useMemo(() => {
+    const rawUser = authSlice?.user;
+    const id = Number(rawUser?.id ?? rawUser?.userId ?? rawUser?.key ?? NaN);
+    return Number.isFinite(id) ? id : null;
+  }, [authSlice?.user]);
+  const { data: practitionerByUserResponse } = useGetPractitionerByUserIdQuery(currentUserId as number, {
+    skip: !currentUserId
+  });
   const appointmentsMap = useMemo(() => {
     const map: any = {};
     (appointmentsData?.data ?? []).forEach((appt: any) => {
@@ -363,6 +483,58 @@ const handlePatientSearchClick = useCallback(() => {
   const [getBulkPatientBasicInfo, { data: patientsBasicInfo, isLoading: patientsBulkLoading }] =
     useGetBulkPatientBasicInfoMutation();
 
+  // ─── NEW: Practitioners for this department (used to resolve practitioner name) ───
+  const [triggerGetPractitionersByDepartment, { isFetching: isPractitionersLoading }] =
+    useLazyGetPractitionerByDepartmentQuery();
+  const [departmentPractitioners, setDepartmentPractitioners] = useState<any[]>([]);
+
+  const practitionerDepartmentIds: string[] = useMemo(
+    () => appliedFilters?.departmentIds ?? (departmentId != null ? [String(departmentId)] : []),
+    [appliedFilters?.departmentIds, departmentId]
+  );
+
+  useEffect(() => {
+    if (practitionerDepartmentIds.length === 0) {
+      setDepartmentPractitioners([]);
+      return;
+    }
+    let cancelled = false;
+    Promise.all(
+      practitionerDepartmentIds.map(id =>
+        triggerGetPractitionersByDepartment({ departmentId: id, page: 0, size: 200, sort: 'id,asc' }, true)
+          .unwrap()
+          .then((res: any) => res?.data ?? [])
+          .catch(() => [])
+      )
+    ).then(results => {
+      if (!cancelled) setDepartmentPractitioners(results.flat());
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [practitionerDepartmentIds, triggerGetPractitionersByDepartment]);
+  useEffect(() => {
+    console.log('Department practitioners updated:', departmentPractitioners);
+  }, [departmentPractitioners]);
+
+  const practitionerMap = useMemo(() => {
+    const map = new Map<string, any>();
+    (departmentPractitioners ?? []).forEach((p: any) => {
+      if (p?.id != null) map.set(String(p.id), p);
+    });
+    return map;
+  }, [departmentPractitioners]);
+
+  const practitionerOptions = useMemo(
+    () =>
+      (departmentPractitioners ?? []).map((p: any) => ({
+        label: `${p?.firstName ?? ''} ${p?.lastName ?? ''}`.trim(),
+        value: p?.id
+      })),
+    [departmentPractitioners]
+  );
+  // ─────────────────────────────────────────────────────────────────────────────────
+
   const patientIdsForBulk = useMemo(() => {
     const ids = (tableData as any[])
       .map(row => row?.patient?.id)
@@ -383,6 +555,31 @@ const handlePatientSearchClick = useCallback(() => {
       .unwrap()
       .catch(() => { });
   }, [patientIdsForBulk, getBulkPatientBasicInfo]);
+
+  const departmentIdsForBulk = useMemo(() => {
+    const ids = (tableData as any[])
+      .map(row => row?.departmentId)
+      .filter(v => v !== null && v !== undefined)
+      .map(v => Number(v));
+    return Array.from(new Set(ids));
+  }, [tableData]);
+
+  const [getDepartmentsBulk, { data: departmentsBulk }] = useGetDepartmentsBulkMutation();
+
+  useEffect(() => {
+    if (departmentIdsForBulk.length === 0) return;
+    getDepartmentsBulk(departmentIdsForBulk)
+      .unwrap()
+      .catch(() => { });
+  }, [departmentIdsForBulk, getDepartmentsBulk]);
+
+  const departmentNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    (departmentsBulk ?? []).forEach((d: any) => {
+      if (d?.id != null) map.set(String(d.id), d?.name ?? '');
+    });
+    return map;
+  }, [departmentsBulk]);
 
   const patientMap = useMemo(() => {
     const map = new Map<string, any>();
@@ -415,6 +612,22 @@ const handlePatientSearchClick = useCallback(() => {
         formatEnumString(patientFromMap?.sexAtBirth ?? row?.patient?.sexAtBirth) || '';
       const isPrivate = patientFromMap?.isPrivatePatient ?? row?.patient?.isPrivatePatient ?? false;
 
+      // ─── NEW: resolve practitioner name for this encounter ───
+      const practitionerId =
+        row?.practitioner?.id ?? row?.practitionerId ?? row?.defaultPractitionerId ?? null;
+      const practitionerFromMap =
+        practitionerId != null ? practitionerMap.get(String(practitionerId)) : null;
+
+      const practitionerFirstName = String(
+        practitionerFromMap?.firstName ?? row?.practitioner?.firstName ?? ''
+      ).trim();
+      const practitionerLastName = String(
+        practitionerFromMap?.lastName ?? row?.practitioner?.lastName ?? ''
+      ).trim();
+      const practitionerFullName =
+        [practitionerFirstName, practitionerLastName].filter(Boolean).join(' ').trim() || '-';
+      // ───────────────────────────────────────────────────────────
+
       return {
         ...row,
         key: row?.id,
@@ -428,12 +641,36 @@ const handlePatientSearchClick = useCallback(() => {
           sexAtBirth,
           isPrivatePatient: isPrivate
         },
+        practitionerObject: {
+          id: practitionerId,
+          fullName: practitionerFullName
+        },
         patientAge: dob ? calculateAgeFormat(dob) : null
       };
     });
-  }, [tableData, patientMap]);
-
+  }, [tableData, patientMap, practitionerMap]);
   const getEncounterId = (row: any) => row?.id ?? null;
+
+  /**
+   * The nurse station opens without a start endpoint, so the pre-authorization lock is
+   * checked here. Start triage / start visit are also enforced by the backend.
+   */
+  const isVisitLockedByPreAuthorization = async (row: any): Promise<boolean> => {
+    const encounterId = getEncounterId(row);
+    if (!encounterId) return false;
+    try {
+      const lock = await getPreAuthorizationLock(encounterId).unwrap();
+      if (lock?.locked) {
+        dispatch(
+          notify({ msg: lock.message ?? PRE_AUTHORIZATION_VISIT_LOCK_MESSAGE, sev: 'warning' })
+        );
+        return true;
+      }
+    } catch {
+      // A failed lock check does not block the nurse station.
+    }
+    return false;
+  };
 
   const startingEncounterIdsRef = useRef<Set<string | number>>(new Set());
 
@@ -441,9 +678,7 @@ const handlePatientSearchClick = useCallback(() => {
     const encounterId = getEncounterId(row);
     if (!encounterId) return false;
 
-    const statusUpper = String(row?.status ?? '').toUpperCase();
-
-    if (statusUpper === 'ONGOING') {
+    if (shouldSkipEncounterStart(row)) {
       return true;
     }
 
@@ -457,6 +692,9 @@ const handlePatientSearchClick = useCallback(() => {
       await startEncounter({ id: encounterId }).unwrap();
       return true;
     } catch (error: any) {
+      if (isEncounterAlreadyOngoingError(error)) {
+        return true;
+      }
       handleCrudError(error, dispatch, ENCOUNTER_ERROR_MAP);
       return false;
     } finally {
@@ -498,7 +736,42 @@ const handlePatientSearchClick = useCallback(() => {
     }
   };
 
+  // Encounter screens require the selected department to match the encounter department,
+  // so switch to it first (page reload) and resume the action after the reload.
+  const switchToEncounterDepartment = (encounterData: any, action: EncounterAction) => {
+    const targetDepartmentId = encounterData?.departmentId;
+    if (targetDepartmentId == null || String(targetDepartmentId) === String(departmentId ?? '')) {
+      return false;
+    }
+
+    const assignment = (activeUserDepartments ?? []).find(
+      (d: any) => String(d?.departmentId ?? '') === String(targetDepartmentId)
+    );
+    if (!assignment) {
+      dispatch(notify({ msg: 'You do not have permission to access this department.', sev: 'warning' }));
+      return true;
+    }
+
+    const nextDepartment = {
+      departmentId: assignment.departmentId,
+      facilityId: assignment.facilityId ?? selectedDepartment?.facilityId ?? null,
+      departmentName: assignment.departmentName ?? null,
+      facilityName: assignment.facilityName ?? null
+    };
+
+    sessionStorage.setItem(
+      PENDING_ENCOUNTER_ACTION_KEY,
+      JSON.stringify({ departmentId: nextDepartment.departmentId, action, encounter: encounterData })
+    );
+    dispatch(setSelectedDepartment(nextDepartment));
+    setTimeout(() => {
+      window.location.reload();
+    }, 50);
+    return true;
+  };
+
   const handleGoToVisit = async (encounterData: any) => {
+    if (switchToEncounterDepartment(encounterData, 'goToVisit')) return;
     const isStarted = await startEncounterSafe(encounterData);
     if (!isStarted) return;
 
@@ -524,7 +797,61 @@ const handlePatientSearchClick = useCallback(() => {
     });
   };
 
+  const handleViewVisit = async (encounterData: any) => {
+    if (switchToEncounterDepartment(encounterData, 'viewVisit')) return;
+    dispatch(showSystemLoader());
+    const fullPatient = await fetchPatientForEncounter(encounterData);
+    dispatch(hideSystemLoader());
+
+    if (!fullPatient) {
+      dispatch(notify({ msg: 'Failed to load patient data.', sev: 'error' }));
+      return;
+    }
+
+    dispatch(setEncounter(encounterData));
+    dispatch(setPatient(fullPatient));
+
+    navigate('/encounter', {
+      state: {
+        info: 'viewEncounter',
+        fromPage: 'EncounterList',
+        patient: fullPatient,
+        encounter: encounterData,
+        edit: false,
+        viewMode: 'readOnly'
+      }
+    });
+  };
+  const handleGoToDiagnosticsResults = async (encounterData: any) => {
+    if (switchToEncounterDepartment(encounterData, 'diagnosticsResults')) return;
+    dispatch(showSystemLoader());
+    const fullPatient = await fetchPatientForEncounter(encounterData);
+    dispatch(hideSystemLoader());
+
+    if (!fullPatient) {
+      dispatch(notify({ msg: 'Failed to load patient data.', sev: 'error' }));
+      return;
+    }
+
+    dispatch(setEncounter(encounterData));
+    dispatch(setPatient(fullPatient));
+
+    const isClosed = encounterData?.status?.toUpperCase() === 'CLOSED';
+
+    navigate('/encounter/diagnostics-result', {
+      state: {
+        info: 'toEncounter',
+        fromPage: 'EncounterList',
+        patient: fullPatient,
+        encounter: encounterData,
+        edit: isClosed,
+        ...(isClosed ? { viewMode: 'readOnly' } : {})
+      }
+    });
+  };
+
   const handleGoToPreVisitObservations = async (encounterData: any) => {
+    if (switchToEncounterDepartment(encounterData, 'preVisitObservations')) return;
     dispatch(showSystemLoader());
     const fullPatient = await fetchPatientForEncounter(encounterData);
     dispatch(hideSystemLoader());
@@ -547,6 +874,36 @@ const handlePatientSearchClick = useCallback(() => {
       }
     });
   };
+
+  useEffect(() => {
+    const raw = sessionStorage.getItem(PENDING_ENCOUNTER_ACTION_KEY);
+    if (!raw) return;
+    sessionStorage.removeItem(PENDING_ENCOUNTER_ACTION_KEY);
+
+    let pending: { departmentId?: string | number | null; action?: EncounterAction; encounter?: any };
+    try {
+      pending = JSON.parse(raw);
+    } catch {
+      return;
+    }
+
+    if (!pending.encounter || String(pending.departmentId ?? '') !== String(departmentId ?? '')) {
+      dispatch(notify({ msg: 'The department could not be switched. The visit was not opened.', sev: 'warning' }));
+      return;
+    }
+
+    const actions: Record<EncounterAction, (enc: any) => Promise<void>> = {
+      goToVisit: handleGoToVisit,
+      viewVisit: handleViewVisit,
+      diagnosticsResults: handleGoToDiagnosticsResults,
+      preVisitObservations: handleGoToPreVisitObservations
+    };
+    if (pending.action && actions[pending.action]) {
+      setLocalEncounter(pending.encounter);
+      actions[pending.action](pending.encounter);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleCancelEncounter = async () => {
     if (!encounter) return;
@@ -605,6 +962,8 @@ const handlePatientSearchClick = useCallback(() => {
     setHasPrescription(undefined);
     setHasOrder(undefined);
     setIsObserved(undefined);
+    setPractitionerId(undefined);
+    setDepartmentIds([...defaultDepartmentIds]);
 
     const clearedSearch = {
       searchByField: 'fullName',
@@ -612,26 +971,30 @@ const handlePatientSearchClick = useCallback(() => {
     };
 
     setPatientSearchDraft({ ...clearedSearch });
-    setPatientSearchApplied({ ...clearedSearch });
 
     setPage(0);
 
     setAppliedFilters({
       departmentId,
+      departmentIds: defaultDepartmentIds.length ? [...defaultDepartmentIds] : undefined,
       fromDate: toISODate(clearedDateFilter.fromDate) ?? todayStr,
       toDate: toISODate(clearedDateFilter.toDate) ?? todayStr,
       statusIn: [...DEFAULT_STATUS],
       patientName: undefined,
       mrn: undefined,
+      primaryMobileNumber: undefined,
+      documentNumber: undefined,
+      dateOfBirth: undefined,
       encounterReasons: undefined,
       chiefComplaint: undefined,
       priorities: undefined,
       hasPrescription: undefined,
       hasOrder: undefined,
       isObserved: undefined,
+      practitionerId: showOnlyMyPatients.showOnlyMyPatients ? practitionerByUserResponse?.id : undefined,
       page: 0,
       size: pageSize,
-      sort: DEFAULT_SORT
+      sort: DEFAULT_SORT,
     });
     setFiltersKey(prev => prev + 1);
   };
@@ -640,7 +1003,7 @@ const handlePatientSearchClick = useCallback(() => {
   const jobRole = String(authSlice.user?.jobRole ?? '').toUpperCase();
 
   const canSeeNurseStation = isAdmin || jobRole === 'NURSE';
-  const canSeeDoctorVisit = isAdmin || jobRole === 'PHYSICIAN';
+  const canSeeDoctorVisit = isAdmin || jobRole === 'PHYSICIAN' || jobRole === 'DENTIST';
   const canSeeEMR = isAdmin || jobRole === 'PHYSICIAN';
   const canSeePrint = isAdmin || jobRole === 'PHYSICIAN' || jobRole === 'NURSE';
   const canSeeCancel = isAdmin || jobRole === 'PHYSICIAN' || jobRole === 'NURSE';
@@ -661,7 +1024,7 @@ const handlePatientSearchClick = useCallback(() => {
     }
   };
 
-  
+
 
   const tableColumns = [
     {
@@ -699,6 +1062,18 @@ const handlePatientSearchClick = useCallback(() => {
           </Whisper>
         );
       }
+    },
+    {
+      key: 'departmentName',
+      title: 'DEPARTMENT',
+      render: (row: any) =>
+        row?.departmentId != null ? departmentNameMap.get(String(row.departmentId)) || '-' : '-'
+    },
+    {
+      key: 'practitionerFullName',
+      title: 'PRACTITIONER',
+      render: (row: any) => <span>{row?.practitionerObject?.fullName ?? '-'}</span>,
+      expandable: true,
     },
     {
       key: 'encounterReason',
@@ -776,6 +1151,17 @@ const handlePatientSearchClick = useCallback(() => {
         )
     },
     {
+      key: 'approvedResults',
+      title: 'APPROVED RESULTS',
+      render: (row: any) => (
+        <ApprovedResultsCell
+          encounterId={row?.id}
+          patientId={row?.patient?.id}
+          onGoToDiagnosticsResults={() => handleGoToDiagnosticsResults(row)}
+        />
+      )
+    },
+    {
       key: 'priorityLevel',
       title: 'PRIORITY',
       render: (row: any) => formatEnumString(row?.priorityLevel) ?? ''
@@ -813,10 +1199,21 @@ const handlePatientSearchClick = useCallback(() => {
       render: (row: any) => row?.startedBy ?? '-'
     },
     {
+         key: 'createdBy',
+         title: 'CREATED BY',
+           expandable: true,
+         render: (row: any) => {
+           
+           const login = row?.createdBy ;
+   
+           return <UserDateCell login={login} date={row?.createdAt } />;
+         }
+       },
+    {
       key: 'status',
       title: 'TREATMENT STATUS',
       render: (row: any) => {
-        const statusUpper = String(row?.status ?? '').toUpperCase();
+        const statusUpper = getEncounterTreatmentStatus(row);
         const statusColorMap: Record<string, string> = {
           NEW: '#0d6efd',
           ONGOING: '#198754',
@@ -829,12 +1226,12 @@ const handlePatientSearchClick = useCallback(() => {
         return (
           <MyBadgeStatus
             color={statusColorMap[statusUpper] ?? '#969fb0'}
-            contant={formatEnumString(row?.status) ?? row?.status ?? ''}
+            contant={formatEnumString(statusUpper) || '-'}
           />
         );
       }
     },
-    
+
     {
       key: 'isObserved',
       title: 'IS OBSERVED',
@@ -850,17 +1247,17 @@ const handlePatientSearchClick = useCallback(() => {
       title: ' ',
       render: (row: any) => {
         const tooltipNurse = <Tooltip>Nurse Station</Tooltip>;
-        const tooltipDoctor = <Tooltip>Go to Visit</Tooltip>;
+        const tooltipDoctor = <Tooltip><Translate>Go to Visit</Translate> </Tooltip>;
+        const tooltipViewVisit = <Tooltip>View Visit</Tooltip>;
         const tooltipEMR = <Tooltip>Go to EMR</Tooltip>;
         const tooltipPrint = <Tooltip>Print Visit Report</Tooltip>;
         const tooltipCancel = <Tooltip>Cancel Visit</Tooltip>;
-
-        const statusUpper = String(row?.status ?? '').toUpperCase();
+        const statusUpper = getEncounterTreatmentStatus(row);
         const isNew = statusUpper === 'NEW';
-
+        const isViewOnlyStatus = statusUpper === 'COMPLETED' || statusUpper === 'CANCELLED';
         return (
           <Form layout="inline" fluid className="nurse-doctor-form">
-            {canSeeNurseStation && (
+            {canSeeNurseStation && !isViewOnlyStatus && (
               <Whisper trigger="hover" placement="top" speaker={tooltipNurse}>
                 <div>
                   <MyButton
@@ -881,7 +1278,24 @@ const handlePatientSearchClick = useCallback(() => {
               </Whisper>
             )}
 
-            {canSeeDoctorVisit && (
+            {canSeeDoctorVisit && isViewOnlyStatus && (
+              <Whisper trigger="hover" placement="top" speaker={tooltipViewVisit}>
+                <div>
+                  <MyButton
+                    size="small"
+                    backgroundColor="gray"
+                    onClick={() => {
+                      setLocalEncounter(row);
+                      handleViewVisit(row);
+                    }}
+                  >
+                    <FontAwesomeIcon icon={faEye} />
+                  </MyButton>
+                </div>
+              </Whisper>
+            )}
+
+            {canSeeDoctorVisit && !isViewOnlyStatus && (
               <Whisper trigger="hover" placement="top" speaker={tooltipDoctor}>
                 <div>
                   <MyButton
@@ -918,7 +1332,7 @@ const handlePatientSearchClick = useCallback(() => {
               </Whisper>
             )}
 
-            {canSeeCancel && isNew && (
+            {canSeeCancel && isNew && !row?.isObserved && (
               <Whisper trigger="hover" placement="top" speaker={tooltipCancel}>
                 <div>
                   <MyButton
@@ -933,14 +1347,12 @@ const handlePatientSearchClick = useCallback(() => {
                 </div>
               </Whisper>
             )}
-
             {canSeePrint && (
               <Whisper trigger="hover" placement="top" speaker={tooltipPrint}>
                 <div>
-                 <VisitReportPrintButton
-                        row={row}
-                       
-                      />
+                  <VisitReportPrintButton
+                    row={row}
+                  />
                 </div>
               </Whisper>
             )}
@@ -1009,7 +1421,6 @@ const handlePatientSearchClick = useCallback(() => {
             record={dateFilter}
             setRecord={setDateFilter}
           />
-
           <MyInput
             column
             width={180}
@@ -1020,11 +1431,27 @@ const handlePatientSearchClick = useCallback(() => {
             setRecord={setDateFilter}
           />
 
+          <MyInput
+            column
+            width={260}
+            fieldType="checkPicker"
+            fieldLabel="Department"
+            fieldName="departmentIds"
+            selectData={outpatientDepartmentOptions}
+            selectDataLabel="label"
+            selectDataValue="value"
+            record={{ departmentIds }}
+            setRecord={(v: any) => {
+              setDepartmentIds(Array.isArray(v?.departmentIds) ? v.departmentIds.map(String) : []);
+              setPage(0);
+            }}
+            searchable
+          />
+
           <SearchPatientCriteria
-              record={patientSearchDraft}
-              setRecord={setPatientSearchDraft}
-              onSearchClick={handlePatientSearchClick}
-              liveSearchMinLength={3}
+            record={patientSearchDraft}
+            setRecord={setPatientSearchDraft}
+            liveSearchMinLength={0}
           />
 
           <MyInput
@@ -1042,9 +1469,19 @@ const handlePatientSearchClick = useCallback(() => {
               setPage(0);
             }}
           />
+          <MyInput
+            column
+            width={260}
+            fieldType="check"
+            fieldLabel="Show Only My Patients"
+            fieldName="showOnlyMyPatients"
+            record={showOnlyMyPatients}
+            setRecord={setShowOnlyMyPatients}
+            showLabel={false}
+          />
         </Form>
       </div>
-      
+
       <AdvancedSearchFilters
         searchFilter={true}
         clearOnClick={handleClearFilters}
@@ -1059,23 +1496,36 @@ const handlePatientSearchClick = useCallback(() => {
           const normalizedPriorities =
             uniqueNonEmpty(priorities) ??
             uniqueNonEmpty(record?.priority ? [record.priority] : undefined);
-          const { patientName, mrn } = derivePatientFilters(patientSearchApplied);
+          const { patientName, mrn, primaryMobileNumber, documentNumber, dateOfBirth } =
+            derivePatientFilters(patientSearchDraft);
+          const normalizedPractitionerId =
+            practitionerId === null || practitionerId === undefined || practitionerId === ''
+              ? undefined
+              : practitionerId;
 
           setPage(0);
 
+          const normalizedDepartmentIds = resolveDepartmentIds(departmentIds);
+          if (!uniqueNonEmpty(departmentIds)) setDepartmentIds(normalizedDepartmentIds);
+
           setAppliedFilters({
             departmentId,
+            departmentIds: normalizedDepartmentIds.length ? normalizedDepartmentIds : undefined,
             fromDate,
             toDate,
             statusIn: normalizedStatusIn,
             patientName,
             mrn,
+            primaryMobileNumber,
+            documentNumber,
+            dateOfBirth,
             encounterReasons: normalizedEncounterReasons,
             chiefComplaint,
             priorities: normalizedPriorities,
             hasPrescription,
             hasOrder,
             isObserved,
+            practitionerId: showOnlyMyPatients.showOnlyMyPatients ? practitionerByUserResponse?.id : undefined,
             page: 0,
             size: pageSize,
             sort: DEFAULT_SORT
@@ -1126,6 +1576,7 @@ const handlePatientSearchClick = useCallback(() => {
                 fieldLabel="Priority"
                 searchable={true}
               />
+
             </Form>
           </div>
         }
@@ -1145,26 +1596,33 @@ const handlePatientSearchClick = useCallback(() => {
 
   useEffect(() => {
     if (!departmentId || appliedFilters) return;
+    if (showOnlyMyPatients.showOnlyMyPatients && currentUserId && !practitionerByUserResponse) return;
+    if (!userDepartmentsResolved) return;
 
     const fromDate = toISODate(dateFilter.fromDate) ?? todayStr;
     const toDate = toISODate(dateFilter.toDate) ?? todayStr;
 
     setAppliedFilters({
       departmentId,
+      departmentIds: defaultDepartmentIds.length ? [...defaultDepartmentIds] : undefined,
       fromDate,
       toDate,
       statusIn: DEFAULT_STATUS,
       patientName: undefined,
       mrn: undefined,
+      primaryMobileNumber: undefined,
+      documentNumber: undefined,
+      dateOfBirth: undefined,
       encounterReasons: undefined,
       chiefComplaint: undefined,
       priorities: undefined,
       hasPrescription: undefined,
       hasOrder: undefined,
       isObserved: undefined,
+      practitionerId: showOnlyMyPatients.showOnlyMyPatients ? practitionerByUserResponse?.id : undefined,
       page: 0,
       size: pageSize,
-      sort: DEFAULT_SORT
+      sort: DEFAULT_SORT,
     });
   }, [
     departmentId,
@@ -1173,9 +1631,13 @@ const handlePatientSearchClick = useCallback(() => {
     dateFilter.toDate,
     todayStr,
     DEFAULT_STATUS,
-    pageSize
+    pageSize,
+    showOnlyMyPatients,
+    practitionerByUserResponse,
+    currentUserId,
+    userDepartmentsResolved,
+    defaultDepartmentIds
   ]);
-
   useEffect(() => {
     if (appliedFilters) {
       refetchEncounters();
@@ -1232,9 +1694,17 @@ const handlePatientSearchClick = useCallback(() => {
       </div>
       <div dir={isRTL ? 'rtl' : 'ltr'}>
         <Panel>
-          <div style={{display: 'flex', justifyContent:'end'}}>
-          <MyButton onClick={() => setOpenDoctorAppointments(true)}>Appointments</MyButton>
+          <div style={{ display: 'flex', justifyContent: 'end', gap: '1vw' }}>
+            <MyButton onClick={() => setOpenDoctorAppointments(true)}>Appointments</MyButton>
+
+            <MyButton
+              onClick={() => setOpenCollectSampleModal(true)}
+            >
+              <FontAwesomeIcon icon={faVialCircleCheck} />
+              <Translate>COLLECT SAMPLE</Translate>
+            </MyButton>
           </div>
+
           <MyTable
             filters={filters()}
             height={600}
@@ -1275,6 +1745,10 @@ const handlePatientSearchClick = useCallback(() => {
             open={openNurseAssessment}
             setOpen={setOpenNurseAssessment}
             actionButtonFunction={async () => {
+              if (await isVisitLockedByPreAuthorization(encounter)) {
+                setOpenNurseAssessment(false);
+                return;
+              }
               await handleGoToPreVisitObservations(encounter);
             }}
             actionType="confirm"
@@ -1320,13 +1794,20 @@ const handlePatientSearchClick = useCallback(() => {
             actionButtonFunction={() => setOpenEMRModal(false)}
             cancelButtonLabel="Cancel"
           />
-
         </Panel>
         <DoctorAppoitmentsView
-         open={openDoctorAppointments}
-         setOpen={setOpenDoctorAppointments}
-         facilityId={selectedDepartment?.facilityId}
-         departmentId={departmentId}
+          open={openDoctorAppointments}
+          setOpen={setOpenDoctorAppointments}
+          facilityId={selectedDepartment?.facilityId}
+          departmentId={departmentId}
+        />
+        
+
+        <CollectSambleModal
+          open={openCollectSampleModal}
+          setOpen={setOpenCollectSampleModal}
+          facilityId={selectedDepartment?.facilityId}
+          fromDepartmentId={departmentId}
         />
       </div>
     </>

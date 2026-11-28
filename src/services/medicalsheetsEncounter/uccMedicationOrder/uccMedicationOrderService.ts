@@ -54,6 +54,90 @@ export const uccMedicationOrderService = createApi({
       ],
     }),
 
+filterGroupedUccMedicationOrders: builder.query<
+  PagedResult<modelTypes.PatientUccMedicationOrderGroup>,
+  {
+    patientId?: Id;
+    patientIds?: number[];
+    encounterId?: Id;
+    activeIngredientId?: Id;
+    status?: string;
+    statusIn?: string[];
+    statusNotIn?: string[];
+    route?: string;
+    orderDateFrom?: string;
+    orderDateTo?: string;
+    page?: number;
+    size?: number;
+    sort?: string;
+  }
+>({
+  query: ({
+    patientId,
+    patientIds,
+    encounterId,
+    activeIngredientId,
+    status,
+    statusIn,
+    statusNotIn,
+    route,
+    orderDateFrom,
+    orderDateTo,
+    page = 0,
+    size = 10,
+    sort = 'createdDate,desc',
+  }) => ({
+    url: `/api/patient/urgent-care-medication-orders/filter-grouped`,
+    params: {
+      patientId,
+      patientIds,
+      encounterId,
+      activeIngredientId,
+      status,
+      statusIn,
+      statusNotIn,
+      route,
+      orderDateFrom,
+      orderDateTo,
+      page,
+      size,
+      sort,
+    },
+  }),
+
+  transformResponse: (
+    response: any,
+  ): PagedResult<modelTypes.PatientUccMedicationOrderGroup> => ({
+    data: response?.content ?? [],
+    totalCount: response?.totalElements ?? 0,
+  }),
+
+  providesTags: ['UccMedicationOrder'],
+}),
+
+submitUccMedicationOrderGroup: builder.mutation<
+  modelTypes.PatientUccMedicationOrder[],
+  { orderGroupId: Id; isHighAlert: boolean }
+>({
+  query: ({ orderGroupId, isHighAlert }) => ({
+    url: `/api/patient/urgent-care-medication-orders/group/${orderGroupId}/submit`,
+    method: 'POST',
+    body: { isHighAlert },
+  }),
+
+  invalidatesTags: ['UccMedicationOrder'],
+}),
+
+    // ================= CREATE PLAN =================
+    // Splits a submitted order that was not split on submit, using the frequency setup (from the submit time, over 24h)
+    createUccMedicationOrderPlan: builder.mutation<modelTypes.PatientUccMedicationOrder[], { orderGroupId: Id }>({
+      query: ({ orderGroupId }) => ({
+        url: `/api/patient/urgent-care-medication-orders/group/${orderGroupId}/plan`,
+        method: 'POST'
+      }),
+      invalidatesTags: ['UccMedicationOrder']
+    }),
+
     // ================= GET BY ID =================
     getUccMedicationOrderById: builder.query<
       modelTypes.PatientUccMedicationOrder,
@@ -82,7 +166,8 @@ export const uccMedicationOrderService = createApi({
         frequency?: string;
         page?: number;
         size?: number;
-        sort?: string;
+        // Several sort orders are sent as repeated sort params, e.g. ['orderGroupId,desc', 'doseTime,asc']
+        sort?: string | string[];
         timestamp?: number;
         orderDateFrom?: string;
         orderDateTo?: string;
@@ -107,7 +192,9 @@ export const uccMedicationOrderService = createApi({
         size = 10,
         sort = 'createdDate,desc',
       }) => ({
-        url: `/api/patient/urgent-care-medication-orders/filter`,
+        url: `/api/patient/urgent-care-medication-orders/filter?${new URLSearchParams(
+          (Array.isArray(sort) ? sort : [sort]).map(s => ['sort', s])
+        ).toString()}`,
         params: {
           patientId,
           patientIds,
@@ -124,7 +211,6 @@ export const uccMedicationOrderService = createApi({
           frequency,
           page,
           size,
-          sort,
         },
       }),
 
@@ -151,36 +237,47 @@ export const uccMedicationOrderService = createApi({
       providesTags: ['UccMedicationOrder'],
     }),
 
-submitUccMedicationOrder: builder.mutation<
+    submitUccMedicationOrder: builder.mutation<
+      modelTypes.PatientUccMedicationOrder,
+      { id: Id; isHighAlert: boolean }
+    >({
+      query: ({ id, isHighAlert }) => ({
+        url: `/api/patient/urgent-care-medication-orders/${id}/submit`,
+        method: 'POST',
+        body: { isHighAlert },
+      }),
+      invalidatesTags: (_res, _err, { id }) => [
+        { type: 'UccMedicationOrder', id },
+        'UccMedicationOrder',
+      ],
+    }),
+
+    // ================= ADMINISTER =================
+  administerUccMedicationOrder: builder.mutation<
   modelTypes.PatientUccMedicationOrder,
-  { id: Id; isHighAlert: boolean }
+  {
+    id: Id;
+    actualAdministerTime: Date;
+    brandMedicationId: number;
+    uomGroupUnitId: number;
+    quantity: number;
+  }
 >({
-  query: ({ id, isHighAlert }) => ({
-    url: `/api/patient/urgent-care-medication-orders/${id}/submit`,
+  query: ({ id, actualAdministerTime, brandMedicationId, uomGroupUnitId, quantity }) => ({
+    url: `/api/patient/urgent-care-medication-orders/${id}/administer`,
     method: 'POST',
-    body: { isHighAlert },
+    body: {
+      actualAdministerTime,
+      brandMedicationId,
+      uomGroupUnitId,
+      quantity,
+    },
   }),
   invalidatesTags: (_res, _err, { id }) => [
     { type: 'UccMedicationOrder', id },
     'UccMedicationOrder',
   ],
 }),
-
-    // ================= ADMINISTER =================
-    administerUccMedicationOrder: builder.mutation<
-      modelTypes.PatientUccMedicationOrder,
-      Id
-    >({
-      query: id => ({
-        url: `/api/patient/urgent-care-medication-orders/${id}/administer`,
-        method: 'POST',
-      }),
-      invalidatesTags: (_res, _err, id) => [
-        { type: 'UccMedicationOrder', id },
-        'UccMedicationOrder',
-      ],
-    }),
-
     // ================= DOUBLE CHECK =================
     doubleCheckUccMedicationOrder: builder.mutation<
       modelTypes.PatientUccMedicationOrder,
@@ -228,6 +325,46 @@ submitUccMedicationOrder: builder.mutation<
       ],
     }),
 
+    // All doses of one medication, so the doctor can see the status of each dose
+    getUccMedicationOrdersByGroup: builder.query<modelTypes.PatientUccMedicationOrder[], Id>({
+      query: orderGroupId => ({
+        url: `/api/patient/urgent-care-medication-orders/group/${orderGroupId}`,
+        method: 'GET',
+      }),
+      providesTags: ['UccMedicationOrder'],
+    }),
+
+    // Doctor cancel of a whole medication: given doses stay, the rest are discarded
+    cancelUccMedicationOrderGroup: builder.mutation<
+      modelTypes.PatientUccMedicationOrder[],
+      { orderGroupId: Id; cancellationReason: string }
+    >({
+      query: ({ orderGroupId, cancellationReason }) => ({
+        url: `/api/patient/urgent-care-medication-orders/group/${orderGroupId}/cancel`,
+        method: 'POST',
+        body: { cancellationReason },
+      }),
+      invalidatesTags: ['UccMedicationOrder'],
+    }),
+
+    updateUccMedicationOrderGroup: builder.mutation<
+      modelTypes.PatientUccMedicationOrder[],
+      {
+        orderGroupId: Id;
+        data: modelTypes.PatientUccMedicationOrder;
+      }
+    >({
+      query: ({ orderGroupId, data }) => ({
+        url: `/api/patient/urgent-care-medication-orders/group/${orderGroupId}`,
+        method: 'PUT',
+        body: data
+      }),
+
+      invalidatesTags: ['UccMedicationOrder']
+    }),
+
+   
+
   }),
 });
 
@@ -236,12 +373,18 @@ export const {
   useUpdateUccMedicationOrderMutation,
   useGetUccMedicationOrderByIdQuery,
   useLazyGetUccMedicationOrderByIdQuery,
+
   useFilterUccMedicationOrdersQuery,
+  useFilterGroupedUccMedicationOrdersQuery,
 
   useSubmitUccMedicationOrderMutation,
+  useSubmitUccMedicationOrderGroupMutation,
+  useCreateUccMedicationOrderPlanMutation,
+  useUpdateUccMedicationOrderGroupMutation,
   useAdministerUccMedicationOrderMutation,
   useDoubleCheckUccMedicationOrderMutation,
   useDiscardUccMedicationOrderMutation,
   useCancelUccMedicationOrderMutation,
-
+  useCancelUccMedicationOrderGroupMutation,
+  useGetUccMedicationOrdersByGroupQuery,
 } = uccMedicationOrderService;

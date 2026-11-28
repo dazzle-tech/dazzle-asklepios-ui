@@ -3,7 +3,18 @@ import { DiagnosticTest } from "@/types/model-types-new";
 import { parseLinkHeader } from "@/utils/paginationHelper";
 import { createApi } from "@reduxjs/toolkit/dist/query/react";
 
-type PagedParams = { page: number; size: number; sort?: string; timestamp?: number };
+type PagedParams = {
+  isActive?: boolean;
+  page: number;
+  size: number;
+  sort?: string;
+  timestamp?: number;
+  name?: string;
+  catalogId?: number;
+  type?: string;
+  shortName?: string;
+  internalCode?: string;
+};
 type LinkMap = {
   next?: string | null;
   prev?: string | null;
@@ -23,10 +34,20 @@ export const diagnosticTestService = createApi({
   tagTypes: ["DiagnosticTest"],
   endpoints: (builder) => ({
     getAllDiagnosticTests: builder.query<PagedResult<any>, PagedParams>({
-      query: ({ page, size, sort = "id,asc" }) => ({
+      // Optional filters are ANDed by the backend; empty ones are left out
+      query: ({ page, size, sort = "id,asc", isActive, type, name, shortName, internalCode }) => ({
         url: "/api/setup/diagnostic-test",
         method: "GET",
-        params: { page, size, sort },
+        params: {
+          page,
+          size,
+          sort,
+          isActive,
+          type: type || undefined,
+          name: name?.trim() || undefined,
+          shortName: shortName?.trim() || undefined,
+          internalCode: internalCode?.trim() || undefined,
+        },
       }),
       transformResponse: (response: any[], meta) => {
         const headers = meta?.response?.headers;
@@ -107,12 +128,69 @@ export const diagnosticTestService = createApi({
       providesTags: ["DiagnosticTest"],
     }),
 
-    // ✅ new: get active diagnostic tests by type
     getActiveDiagnosticTestsByType: builder.query<PagedResult<any>, { type: string } & PagedParams>({
-      query: ({ type, page, size, sort = "id,asc" }) => ({
+      query: ({ type, page, size, sort = "id,asc", name, catalogId }) => ({
         url: `/api/setup/diagnostic-test/active/by-type/${type}`,
         method: "GET",
-        params: { page, size, sort },
+        params: {
+          page,
+          size,
+          sort,
+          ...(name ? { name } : {}),
+          ...(catalogId != null ? { catalogId } : {}),
+        },
+      }),
+      transformResponse: (response: any[], meta) => {
+        const headers = meta?.response?.headers;
+        return {
+          data: response,
+          totalCount: Number(headers?.get("X-Total-Count") ?? 0),
+          links: parseLinkHeader(headers?.get("Link")),
+        };
+      },
+      providesTags: ["DiagnosticTest"],
+    }),
+
+    getDiagnosticTestsByInternalCode: builder.query({
+      query: ({ internalCode, ...params }) => ({
+        url: `/api/setup/diagnostic-test/by-internal-code/${internalCode}`,
+        method: "GET",
+        params,
+      }),
+      transformResponse: (response: any[], meta) => {
+        const headers = meta?.response?.headers;
+
+        return {
+          data: response,
+          totalCount: Number(headers?.get("X-Total-Count") ?? 0),
+          links: parseLinkHeader(headers?.get("Link")),
+        };
+      },
+      providesTags: ["DiagnosticTest"],
+    }),
+
+    getDiagnosticTestsByShortName: builder.query({
+      query: ({ shortName, ...params }) => ({
+        url: `/api/setup/diagnostic-test/by-short-name/${encodeURIComponent(shortName)}`,
+        method: "GET",
+        params,
+      }),
+      transformResponse: (response: any[], meta) => {
+        const headers = meta?.response?.headers;
+        return {
+          data: response,
+          totalCount: Number(headers?.get("X-Total-Count") ?? 0),
+          links: parseLinkHeader(headers?.get("Link")),
+        };
+      },
+      providesTags: ["DiagnosticTest"],
+    }),
+
+    getDiagnosticTestsByStatus: builder.query({
+      query: ({ isActive, ...params }) => ({
+        url: `/api/setup/diagnostic-test/by-status/${isActive}`,
+        method: "GET",
+        params,
       }),
       transformResponse: (response: any[], meta) => {
         const headers = meta?.response?.headers;
@@ -202,7 +280,11 @@ export const {
   useGetDiagnosticTestsByTypeQuery,
   useLazyGetDiagnosticTestsByTypeQuery,
   useLazyGetDiagnosticTestsByNameQuery,
+  useLazyGetDiagnosticTestsByShortNameQuery,
+  useLazyGetDiagnosticTestsByStatusQuery,
   useGetDiagnosticTestsByNameQuery,
+  useGetDiagnosticTestsByInternalCodeQuery,
+  useLazyGetDiagnosticTestsByInternalCodeQuery,
   useGetDiagnosticTestByIdQuery,
   useCreateDiagnosticTestMutation,
   useUpdateDiagnosticTestMutation,

@@ -24,7 +24,15 @@ export const newApUser: modelTypes.ApUser = {
   gender: null,
   jobDescription: null,
   jobRole: null,
-  admin: false
+  admin: false,
+
+  allowOngoingVisit: false,
+  canUnDischargeUrgentCare: false,
+  canUnCompleteEncounter: false,
+  canReturnClaimForResubmit: false,
+  canCancelServiceBeforeInvoice: false,
+  canEditSubmittedPrescription: false,
+  canCollectZeroPayment: false,
 };
 
 // ------------------- Candidate -------------------
@@ -57,9 +65,15 @@ export const newDepartment: modelTypes.Department = {
   defaultBufferBeforeMinutes: 0,
   defaultBufferAfterMinutes: 0,
   parallelCapacityEnabled: false,
-  requirePractitioner: false,
+  requirePractitioner: true,
   requireBilling: false,
   requirePreAssessment: false,
+  assignPractitionerOnVisitStart: false,
+  ageSpecific: false,
+  fromAge: null,
+  fromAgeUnit: null,
+  toAge: null,
+  toAgeUnit: null,
   workingDays: []
 };
 // ------------------- Facility -------------------
@@ -80,6 +94,11 @@ export const newFacility: modelTypes.Facility = {
   timeZone: '',
   defaultLabDepartmentId: null,
   defaultRadDepartmentId: null,
+  countryId: null,
+  districtId: null,
+  streetAddress: null,
+  postalCode: null,
+  defaultPhoneCountry: null,
 };
 
 // ------------------- Create Facility -------------------
@@ -98,6 +117,11 @@ export const newCreateFacility: modelTypes.CreateFacility = {
   timeZone: '',
   defaultLabDepartmentId: null,
   defaultRadDepartmentId: null,
+  countryId: null,
+  districtId: null,
+  streetAddress: null,
+  postalCode: null,
+  defaultPhoneCountry: null,
 };
 
 // ------------------- Role -------------------
@@ -176,7 +200,11 @@ export const newEncounterAttachment: modelTypes.EncounterAttachment = {
   type: undefined,
   details: undefined,
   source: undefined,
-  sourceId: undefined
+  sourceId: undefined,
+  documentDefinitionId: undefined,
+  documentVersionId: undefined,
+  documentDefinition: undefined,
+  documentVersion: undefined
 };
 
 export const newUploadEncounterAttachmentParams: modelTypes.UploadEncounterAttachmentParams = {
@@ -185,7 +213,9 @@ export const newUploadEncounterAttachmentParams: modelTypes.UploadEncounterAttac
   type: undefined,
   details: undefined,
   source: undefined,
-  sourceId: undefined
+  sourceId: undefined,
+  documentDefinitionId: undefined,
+  documentVersionId: undefined
 };
 
 // ------------------- Service -------------------
@@ -208,13 +238,24 @@ export const newService: modelTypes.Service = {
   defaultDurationMinutes: undefined,
   defaultBufferBeforeMinutes: 0,
   defaultBufferAfterMinutes: 0,
+  billingRuleId: null,
 };
 
 // ------------------- Service Item -------------------
+export const newProcedureItem: modelTypes.ProcedureItem = {
+  id: undefined,
+  type: 'DEPARTMENTS',
+  sourceId: 0,
+  specialty: undefined,
+  procedureId: undefined,
+  isActive: true
+};
+
 export const newServiceItem: modelTypes.ServiceItem = {
   id: undefined,
   type: 'DEPARTMENTS',
   sourceId: 0,
+  specialty: undefined,
   serviceId: undefined,
   createdBy: '',
   createdDate: null,
@@ -303,7 +344,9 @@ export const newProcedure: modelTypes.Procedure = {
   lastModifiedDate: null,
   facilityId: undefined,
   currency: null,
-  price: null
+  price: null,
+  billingRuleId: null,
+  relatedSurfaces: [],
 };
 
 // ------------------- Allergen -------------------
@@ -319,13 +362,26 @@ export const newAllergen: modelTypes.Allergen = {
   lastModifiedDate: null
 };
 
+// ------------------- Analyzer -------------------
+export const newAnalyzer: modelTypes.Analyzer = {
+  id: undefined,
+  code: '',
+  type: '',
+  isActive: true,
+  createdBy: '',
+  createdDate: null,
+  lastModifiedBy: null,
+  lastModifiedDate: null
+};
+
 // ------------------- Diagnostic Test -------------------
 export const newDiagnosticTest: modelTypes.DiagnosticTest = {
   id: undefined,
   type: '',
   name: '',
+  shortName:'',
   internalCode: '',
-
+ hl7IntegrationCode:'',
   ageSpecific: false,
   ageGroupList: [],
 
@@ -350,7 +406,11 @@ export const newDiagnosticTest: modelTypes.DiagnosticTest = {
   defaultDurationMinutes: undefined,
   defaultBufferBeforeMinutes: 0,
   defaultBufferAfterMinutes: 0,
-  modality:null
+  modality:null,
+  billingRuleId: null,
+  loincCodeId: null,
+  loincCode: null,
+  loincDescription: null,
 };
 
 
@@ -416,7 +476,8 @@ export const newLaboratory: modelTypes.Laboratory = {
   testInstructions: undefined,
   category: undefined,
   tubeType: undefined,
-  timing: null
+  timing: null,
+  analyzerId: undefined
 };
 
 // default empty object
@@ -535,6 +596,18 @@ export const newActiveIngredientSynonym: modelTypes.ActiveIngredientSynonym = {
   cdtId: 0
 };
 
+// ------------------- Pharmaceutical -------------------
+export const newPharmaceutical: modelTypes.Pharmaceutical = {
+  id: undefined,
+  activeIngredientId: 0,
+  pharmaceuticalName: '',
+  code: '',
+  billingCode: '',
+  itemDescription: '',
+  secondDescription: '',
+  isActive: true
+};
+
 // ------------------- Special Population -------------------
 export const newActiveIngredientSpecialPopulation: modelTypes.ActiveIngredientSpecialPopulation = {
   id: undefined,
@@ -556,6 +629,26 @@ export const newDentalAction: modelTypes.DentalAction = {
   type: null, // Enum (mandatory)
   imageName: null, // Optional image file name
   isActive: true
+};
+
+export const newDentalChartAgeRule: modelTypes.DentalChartAgeRule = {
+  id: null,
+  name: '',
+  ageFrom: null,
+  ageTo: null,
+  chartType: null,
+  numberingSystem: 'UNIVERSAL',
+  numberingMethodId: null,
+  toothNumbers: [],
+  isActive: true
+};
+
+export const newDentalToothNumberingMethod: modelTypes.DentalToothNumberingMethod = {
+  id: null,
+  name: '',
+  description: '',
+  toothLabels: {},
+  isActive: false
 };
 
 // ------------------- Test Normal Range -------------------
@@ -636,7 +729,16 @@ export const newBrandMedication: modelTypes.BrandMedication = {
   uomGroupUnitId: null,
   hasActiveIngredient: false,
   price: 0,
-  currency: ''
+  currency: '',
+  billingRuleId: null,
+  facilityId: null,
+  priceBaseUomId: null,
+  registrationNumber: '',
+  integrationCode: '',
+  gtinCode: '',
+  descriptionCode: '',
+  medDistributeArea: [],
+  localMarket: false,
 };
 
 // ------------------- Substitute -------------------
@@ -670,6 +772,7 @@ export const newVaccine: modelTypes.Vaccine = {
   id: undefined,
   name: '',
   atcCode: '',
+  code: '',
   type: '',
   roa: '',
   siteOfAdministration: '',
@@ -692,10 +795,14 @@ export const newVaccineBrand: modelTypes.VaccineBrand = {
   id: undefined,
   vaccineId: undefined,
   name: '',
+  code: '',
   manufacture: '',
   volume: 0,
   unit: '',
   marketingAuthorizationHolder: '',
+  facilityId: null,
+  price: null,
+  currency: null,
   isActive: true,
   createdBy: '',
   createdDate: null,
@@ -1154,7 +1261,9 @@ export const newAppointmentFromTemplateQuickAppointmentDTO: modelTypes.Appointme
   note: null,
   followUpEncounterId: null,
   originType: null,
-  originName: null
+  originName: null,
+  promotionName: null,
+  promotionCode: null
 };
 
 export const newAppointmentFromTemplateQuickAppointmentResponseVM: modelTypes.AppointmentFromTemplateQuickAppointmentResponseVM = {
@@ -1396,59 +1505,142 @@ export const newBillingInvoiceResponse: modelTypes.BillingInvoiceResponseVM = {
 // ------------------- Payor -------------------
 export const newPayor: modelTypes.Payor = {
   id: undefined,
+
   code: '',
   name: '',
   category: null,
+
   address: '',
   phone: '',
   email: '',
   contractManagerContact: '',
-  startDate: null,
-  expiryDate: null,
-  renewable: false,
-  allowPartialCoverage: false,
-  acceptCopay: false,
-  acceptDeductibles: false,
-  allowPackagePricing: false,
-  allowDrgBilling: false,
-  forcePreApproval: false,
+
+
+
+  // Waseel / NPHIES
+  nphiesId: '',
+  waseelPayerId: '',
+  tpaNphiesId: '',
+  isWaseelEnabled: false,
+
   isActive: true
 };
 
 export const newPayorPlan: modelTypes.PayorPlan = {
   id: undefined,
-  code: '',
+
+  payorId: undefined,
   name: '',
-  category: null,
-  address: '',
-  phone: '',
-  email: '',
-  contractManagerContact: '',
-  startDate: null,
-  expiryDate: null,
-  renewable: false,
-  allowPartialCoverage: false,
-  acceptCopay: false,
-  acceptDeductibles: false,
-  allowPackagePricing: false,
-  allowDrgBilling: false,
-  forcePreApproval: false,
+  planType: null,
+
+  // Waseel / CCHI
+  networkId: '',
+  coverageType: '',
+  payerNphiesId: '',
+  waseelPlanId: '',
+
   isActive: true,
+
   createdDate: null,
+  lastModifiedDate: null
+};
+
+export const newNphiesPayer: modelTypes.NphiesPayer = {
+  id: undefined,
+
+  nphiesId: '',
+  nameEn: '',
+  nameAr: null,
+  shortName: null,
+
+  facilityId: null,
+  facilityName: null,
+
+  insuranceAuthorityLicenseNo: null,
+  commercialRegistrationNo: null,
+  vatRegistrationNo: null,
+  unifiedNationalNo: null,
+
+  headOfficeAddress: null,
+  countryId: null,
+  countryName: null,
+  cityId: null,
+  cityName: null,
+  postalCode: null,
+  contactPerson: null,
+  phone: null,
+  mobile: null,
+  email: null,
+  website: null,
+
+  isActive: true,
+
+  approvalCoverageCompany: null,
+  validFrom: null,
+  validTo: null,
+
+  tpaIds: [],
+  tpas: [],
+
+  createdDate: null,
+  lastModifiedDate: null
+};
+
+export const newTpaDefinition: modelTypes.TpaDefinition = {
+  id: undefined,
+  tpaCode: '',
+  nphiesId: null,
+  name: '',
+  guarantorType: 'TPA',
+  activationDate: null,
+  isActive: true,
+  approvalCoverageCompany: null,
+  taxRegistrationNo: null,
+  countryId: null,
+  countryName: null,
+  cityId: null,
+  cityName: null,
+  address: null,
+  phone: null,
+  email: null,
+  insuranceCompanyIds: [],
+  insuranceCompanies: [],
+  linkedInsuranceCount: 0,
+  createdBy: null,
+  createdDate: null,
+  lastModifiedBy: null,
   lastModifiedDate: null
 };
 
 export const newPayorPlanItem: modelTypes.PayorPlanItem = {
   id: undefined,
-  payorId: 0,
+  planId: 0,
   itemType: null,
   amount: null,
   coverageType: null,
   isActive: true,
+  preAuthorization: false,
+  brandMedicationId: null,
+  diagnosticTestId: null,
+  serviceId: null,
+  procedureId: null,
   createdDate: null,
   lastModifiedDate: null
 };
 
+export const newPayorPlanCoverageClass: modelTypes.PayorPlanCoverageClass = {
+  id: undefined,
+
+  planId: undefined,
+  coverageClassType: null,
+  coverageClassValue: '',
+  coverageClassName: '',
+
+  isActive: true,
+
+  createdDate: null,
+  lastModifiedDate: null
+};
 // ------------------- Invoice Item -------------------
 export const newBillingInvoiceItem: modelTypes.BillingInvoiceItemCreateVM = {
   invoiceId: 0,
@@ -1670,7 +1862,7 @@ export const newPatient: modelTypes.Patient = {
   lastNameSecondaryLang: '',
 
   primaryMobileNumber: '',
-  receiveSms: false,
+  receiveSms: true,
   secondMobileNumber: '',
   homePhone: '',
   workPhone: '',
@@ -1678,7 +1870,7 @@ export const newPatient: modelTypes.Patient = {
   receiveEmail: false,
   preferredWayOfContact: null,
 
-  nativeLanguage: '',
+  preferredLanguage: '',
   emergencyContactName: '',
   emergencyContactRelation: '',
   emergencyContactPhone: '',
@@ -1698,6 +1890,10 @@ export const newPatient: modelTypes.Patient = {
   details: '',
   isUnknown: false,
 
+  isCchiPatient: false,
+  documentId: '',
+  isCitizen: false,
+   
   isVerified: false,
   isCompletedPatient: false,
   securityAccessLevel: null,
@@ -1754,22 +1950,63 @@ export const newPatientPreferredHealthProfessional: modelTypes.PatientPreferredH
 
 export const newPatientInsurance: modelTypes.PatientInsurance = {
   id: undefined,
+
   patientId: undefined,
-  payorId: undefined,
+
+  payorId: null,
   planId: null,
+
+  payerName: null,
+  payerNphiesId: null,
+  tpaNphiesId: null,
+  tpaName: null,
+
   policyHolderId: null,
-  policyNumber: 0,
+
+  policyNumber: '',
   groupNumber: null,
+
   expirationDate: '',
+
   remainingBenefits: null,
   remainingDeductibles: null,
+
+  memberCardId: null,
+
+  networkId: null,
+  sponsorNumber: null,
+
+  coverageType: null,
+  relationWithSubscriber: null,
+
+  policyClassName: null,
+  policyHolderName: null,
+
+  issueDate: null,
+
+  patientShare: null,
+  maxLimit: null,
+
+  waseelNewPlan: null,
+
   isPrimary: false,
+
+  groupName: null,
+  planCode: null,
+  eligibilityStatus: null,
+  siteEligibility: null,
+  inforce: null,
+  gpVisitCopay: null,
+  specialistVisitsLimit: null,
+  eligibilityBenefitsJson: null,
+  lastEligibilityRequestId: null,
+  lastEligibilitySyncedAt: null,
+
   createdBy: '',
   createdDate: null,
   lastModifiedBy: null,
   lastModifiedDate: null
 };
-
 export const newPatientInsuranceCoverage: modelTypes.PatientInsuranceCoverage = {
   id: undefined,
   insuranceId: 0,
@@ -1820,6 +2057,7 @@ export const newPatientEncounter: modelTypes.PatientEncounter = {
   facilityId: 0,
   departmentId: 0,
 
+  specialty: null,
   practitionerId: null,
   appointmentId: null,
   encounterType: '',
@@ -1832,8 +2070,13 @@ export const newPatientEncounter: modelTypes.PatientEncounter = {
   originType: null,
   originName: null,
 
+  promotionName: null,
+  promotionCode: null,
+
   notes: null,
 
+  encounterStatus: 'OPEN',
+  treatmentStatus: 'NEW',
   status: 'NEW',
   encounterDate: null,
   chiefComplaint: null,
@@ -2178,6 +2421,7 @@ export const newPatientPrescriptionMedication: modelTypes.PatientPrescriptionMed
   prescriptionHeaderId: null as any,
   medicationsId: null as any,
   activeIngredientId: null,
+  otherMedicationName: null,
   instructionsType: null,
   instructions: null,
   dose: null,
@@ -2203,7 +2447,8 @@ export const newPatientPrescriptionMedication: modelTypes.PatientPrescriptionMed
   createdBy: null,
   createdDate: null,
   lastModifiedBy: null,
-  lastModifiedDate: null
+  lastModifiedDate: null,
+  cancellationReason:null
 };
 
 // =====================
@@ -2547,6 +2792,9 @@ export enum ServiceSource {
   PROCEDURE = 'PROCEDURE',
   CONSULTATION_PORTAL = 'CONSULTATION_PORTAL',
   SERVICE_AND_PRODUCT = 'SERVICE_AND_PRODUCT',
+  DENTAL_PROCEDURE = 'DENTAL_PROCEDURE',
+  ENCOUNTER_DEFAULT_SERVICE = 'ENCOUNTER_DEFAULT_SERVICE',
+  PRESCRIPTION = 'PRESCRIPTION',
 }
 
 export const newPatientServiceProductCreateDTO: modelTypes.PatientServiceProductCreateDTO = {
@@ -2606,7 +2854,7 @@ export const newConsultation: modelTypes.Consultation = {
   consultantSpeciality: null,
   consultationMethod: '',
   practitionerId: null,
-  consultationLevel: 'ROUTINE',
+  consultationLevel: null,
   consultationContent: '',
   notes: null,
   extraDocument: null,
@@ -2761,6 +3009,10 @@ export const newVitalSigns: modelTypes.VitalSigns = {
   oxygenSaturation: null,
   respiratoryRate: null,
 
+  fluidStatus: null,
+  edema: null,
+  urineOutput: null,
+
   isTriage: false,
   isActive: true,
 
@@ -2769,6 +3021,16 @@ export const newVitalSigns: modelTypes.VitalSigns = {
   createdDate: null,
   lastModifiedDate: null
 };
+export const newRandomBloodSugar: modelTypes.RandomBloodSugar = {
+  id: undefined,
+  patientId: 0,
+  encounterId: 0,
+  randomBloodGlucose: null,
+  isActive: true,
+  createdDate: null,
+  lastModifiedDate: null
+};
+
 export const newBodyMeasurements: modelTypes.BodyMeasurements = {
   id: undefined,
 
@@ -2799,6 +3061,8 @@ export const newPatientObservationsComplaints: modelTypes.PatientObservationsCom
   functionalStatus: null,
   cognitiveCheck: null,
   bloodGroup: null,
+  isPregnant: null,
+  isLactating: null,
   createdDate: null,
   lastModifiedDate: null
 };
@@ -2811,6 +3075,7 @@ export const newPainAssessment: modelTypes.PainAssessment = {
 
   painDegree: null,
   painLevel: null,
+  painAssessmentType: null,
   painDescription: null,
 
   isActive: true,
@@ -2917,6 +3182,44 @@ export const newReferralRequest: modelTypes.ReferralRequest = {
 
   acceptedDate: null,
   acceptedBy: null
+};
+
+export const newConfigurationCreateVM: modelTypes.ConfigurationCreateVM = {
+  facilityId: undefined,
+  userId: undefined,
+  userIds: [],
+  key: '',
+  value: '',
+  valueType: '',
+  referenceType: '',
+  description: '',
+  isActive: true
+};
+
+export const newConfigurationUpdateVM: modelTypes.ConfigurationUpdateVM = {
+  id: undefined,
+  facilityId: undefined,
+  userId: undefined,
+  userIds: [],
+  key: '',
+  value: '',
+  valueType: '',
+  referenceType: '',
+  description: '',
+  isActive: undefined
+};
+
+export const newConfiguration: modelTypes.Configuration = {
+  id: undefined,
+  scopeType: undefined,
+  facility: undefined,
+  users: [],
+  key: '',
+  value: '',
+  valueType: '',
+  referenceType: '',
+  description: '',
+  isActive: undefined
 };
 
 export const newPolicyDefinition: modelTypes.PolicyDefinition = {
@@ -3118,7 +3421,7 @@ export const newPatientUccMedicationOrder: modelTypes.PatientUccMedicationOrder 
 export const newDentalProcedure: modelTypes.DentalProcedureCreateDTO = {
   patientId: undefined,
   encounterId: undefined,
-  toothNumber: undefined,
+  toothNumbers: [],
   surface: '',
   anesthesiaUsed: null,
   dose: null,
@@ -3127,6 +3430,8 @@ export const newDentalProcedure: modelTypes.DentalProcedureCreateDTO = {
   serviceId: undefined,
   cdtCodeId: null,
   notes: null,
+  informedConsentObtained: false,
+  treatmentOutcome: null
 };
 export const newGlasgowComaScaleAssessment: modelTypes.GlasgowComaScaleAssessment = {
   id: undefined,
@@ -3145,16 +3450,130 @@ export const newGlasgowComaScaleAssessment: modelTypes.GlasgowComaScaleAssessmen
   totalScore: null,
   scoreInterpretation: null
 };
+
+export const newEligibilityCheckRequest: modelTypes.EligibilityCheckRequest = {
+  patientId: null,
+  patientInsuranceId: null,
+  serviceDate: null,
+  benefits: null,
+  discovery: null,
+  validation: null,
+  transfer: null,
+  emergency: null,
+  destinationId: null
+};
+
+export const newEligibilityCheckResult: modelTypes.EligibilityCheckResult = {
+  eligibilityRequestId: null,
+  apiStatus: null,
+  statusCode: null,
+  message: null,
+  eligibilityResponseId: null,
+  eligibilityResponseUrl: null,
+  requestStatus: null
+};
+
+export const newEligibilityCheckResponse: modelTypes.EligibilityCheckResponse = {
+  eligibilityRequestId: null,
+  apiStatus: null,
+  statusCode: null,
+  message: null,
+  eligibilityResponseId: null,
+  eligibilityResponseUrl: null,
+  requestStatus: null
+};
+
+export const newPreAuthorizationTrackingResponse: modelTypes.PreAuthorizationTrackingResponse = {
+  id: null,
+
+  patientId: null,
+  encounterId: null,
+  patientInsuranceId: null,
+  payorId: null,
+  payorPlanId: null,
+
+  providerId: null,
+  providerNphiesId: null,
+
+  transactionId: null,
+  outgoingTransactionId: null,
+  approvalRequestId: null,
+  approvalResponseId: null,
+  preAuthRefNo: null,
+
+  eligibilityResponseId: null,
+  eligibilityResponseUrl: null,
+  eligibilityOfflineId: null,
+  eligibilityOfflineDate: null,
+
+  dateOrdered: null,
+
+  payeeId: null,
+  payeeType: null,
+
+  preauthType: null,
+  preauthSubType: null,
+
+  episodeId: null,
+  prescription: null,
+
+  transfer: null,
+  isNewBorn: null,
+  destinationId: null,
+
+  encounterStatus: null,
+  encounterClass: null,
+  serviceType: null,
+  serviceEventType: null,
+  serviceProvider: null,
+  encounterStartDate: null,
+  encounterEndDate: null,
+
+  totalNet: null,
+
+  status: null,
+  outcome: null,
+  message: null,
+  disposition: null,
+  statusReason: null,
+
+  isCancelled: null,
+  cancelReason: null,
+  cancelStatus: null,
+  cancelOutcome: null,
+  cancelMessage: null,
+
+  createdDate: null,
+  createdBy: null,
+  lastModifiedDate: null,
+  lastModifiedBy: null
+};
+
+export const newPreAuthorizationCommunicationRequest: modelTypes.PreAuthorizationCommunicationRequest = {
+  claimResponseId: undefined,
+  payloads: []
+};
+
+export const newPreAuthorizationCancelRequest: modelTypes.PreAuthorizationCancelRequest = {
+  preAuthorizationId: undefined,
+  approvalRequestId: undefined,
+  cancelReason: undefined
+};
+
 export const newPatientProblem: modelTypes.PatientProblem = {
   id: undefined,
   patient: null,
   condition: null,
   dateOfDiagnosis: null,
+  diagnosisDurationType: null,
+  diagnosisDuration: null,
   conditionStatus: null,
   type: null,
   dateOfResolution: null,
   byPatient: true,
   sourceOfInformation: null,
+  patientIsFree: false,
+  freeText: null,
   status: 'ACTIVE',
   cancelledBy: null,
   cancelledDate: null,
@@ -3174,20 +3593,485 @@ export const newOCRParsingResponseDTO: modelTypes.OCRParsingResponseDTO = {
    dateOfBirth: null, // change it later
    sex : '',// change it later
    placeOfBirth: ''
-}
+};
 
-export const newTimelineResponse: modelTypes.TimelineResponse = {
-  request_id: '',
-  timeline: [],
-  summary: '',
-  processing_metadata: {
-    model: '',
-    timestamp: '',
-    input_fields_count: 0,
-    timeline_event_count: 0
-  }
-}
+export const newMedicationTestValidationPatient: modelTypes.MedicationTestValidationPatient = {
+  mrn: '',
+  fullName: '',
+  gender: 'Unknown',
+  dob: ''
+};
 
+export const newMedicationTestValidationEncounter: modelTypes.MedicationTestValidationEncounter = {
+  visitId: '',
+  visitType: '',
+  plannedStartDate: '',
+  chiefComplaint: '',
+  patientAge: '',
+  diagnosis: ''
+};
+
+export const newMedicationTestValidationDiagnosis: modelTypes.MedicationTestValidationDiagnosis = {
+  type: 'Encounter Diagnosis',
+  value: ''
+};
+
+export const newMedicationValidationRequestDTO: modelTypes.MedicationValidationRequestDTO = {
+  patient: newMedicationTestValidationPatient,
+  encounter: newMedicationTestValidationEncounter,
+  complain: '',
+  diagnosis: newMedicationTestValidationDiagnosis,
+  medications: []
+};
+
+export const newTestValidationRequestDTO: modelTypes.TestValidationRequestDTO = {
+  patient: newMedicationTestValidationPatient,
+  encounter: newMedicationTestValidationEncounter,
+  complain: '',
+  diagnosis: newMedicationTestValidationDiagnosis,
+  tests: []
+};
+
+export const newValidationQuickSummaryDTO: modelTypes.ValidationQuickSummaryDTO = {
+  overall_status: '',
+  top_priority: ''
+};
+
+export const newValidationResponseDTO: modelTypes.ValidationResponseDTO = {
+  quick_summary: newValidationQuickSummaryDTO,
+  detailed_validations: [],
+  recommended_alternatives: [],
+  confidence_score: 0,
+  timestamp: ''
+};
+export type WaseelItemMappingRequest = {
+  itemType: string;
+  sourceId: number;
+  itemCode?: string;
+  itemName?: string;
+  sbsCatalogId: number;
+  isActive: boolean;
+  notes?: string;
+};
+
+export type WaseelSbsSearchParams = {
+  page: number;
+  size: number;
+  search?: string;
+  sort?: string;
+  activeOnly?: boolean;
+  waseelItemType?: string;
+  sbsCode?: string;
+  shortDescription?: string;
+  longDescription?: string;
+  updateType?: string;
+  isActive?: string;
+};
+
+export type WaseelItemMappingSearchParams = {
+  page: number;
+  size: number;
+  sort?: string;
+  itemType?: string;
+  itemName?: string;
+  itemCode?: string;
+  sbsCode?: string;
+  sbsDescription?: string;
+  isActive?: string;
+  activeOnly?: boolean;
+  refreshToken?: number;
+};
+
+export const newPriceListSetup: modelTypes.PriceListSetup = {
+  id: undefined,
+
+  facilityId: undefined,
+  facilityName: undefined,
+
+  type: undefined,
+
+  payerId: undefined,
+  payerName: undefined,
+  nphiesPayerId: undefined,
+  nphiesPayerName: undefined,
+
+  name: undefined,
+  shortName: undefined,
+  description: undefined,
+
+  versionNumber: 1,
+
+  effectiveFrom: undefined,
+  effectiveTo: undefined,
+
+  status: 'DRAFT',
+
+  currency: undefined,
+
+  isActive: true
+};
+
+export const newPriceListSetupItem: modelTypes.PriceListSetupItem = {
+  id: undefined,
+
+  priceListSetupId: undefined,
+
+  waseelItemMappingId: undefined,
+  sbsCatalogId: undefined,
+
+  itemType: undefined,
+
+  sourceId: undefined,
+
+  itemCode: undefined,
+  nonStandardCode: undefined,
+  itemName: undefined,
+
+
+  unitPrice: undefined,
+  discountPercentage: 0,
+
+  isActive: true,
+
+  requiresPreAuthorization: false
+};
+
+export const newBillingRule: modelTypes.BillingRule = {
+  id: undefined,
+  name: undefined,
+  billingItemType: 'SERVICE',
+  billingTrigger: modelTypes.BillingTrigger.ENCOUNTER_CREATED,
+  paymentType: 'BOTH',
+  isDefault: false
+};
+
+export const newBillingConfiguration:
+modelTypes.BillingConfiguration = {
+  id: undefined,
+
+  facilityId: undefined,
+
+  configurationKey: undefined,
+
+  valueType: 'STRING',
+
+  configurationValue: '',
+
+  enumCode: null,
+
+  description: '',
+
+  active: true,
+
+  status: 'DRAFT'
+};
+
+export const newFinancialDocumentNumbering:
+modelTypes.FinancialDocumentNumbering = {
+  id: undefined,
+
+  facilityId: undefined,
+
+  documentType: undefined,
+
+  prefix: '',
+
+  sequenceLength: 6,
+
+  includeYear: true,
+
+  includeFacilityCode: false,
+
+  numberSeparator: '-',
+
+  resetFrequency: 'YEARLY',
+
+  startingNumber: 1,
+
+  active: true,
+
+  status: 'DRAFT'
+};
+
+export const newTax:
+modelTypes.Tax = {
+  id:
+    undefined,
+
+  facilityId:
+    undefined,
+
+  code:
+    '',
+
+  name:
+    '',
+
+  taxType:
+    'PERCENTAGE',
+
+  percentage:
+    null,
+
+  fixedAmount:
+    null,
+
+  currency:
+    null,
+
+  calculationType:
+    'EXCLUSIVE',
+
+  applicableOn:
+    'INVOICE',
+
+  citizenCategory:
+    'ALL',
+
+  validFrom:
+    '',
+
+  validTo:
+    null,
+
+  isDefault:
+    false,
+
+  active:
+    true,
+
+  description:
+    null
+};
+
+
+export const newDiscount:
+modelTypes.Discount= {
+  id:
+    undefined,
+
+  facilityId:
+    undefined,
+
+  code:
+    '',
+
+  name:
+    '',
+
+  discountType:
+    'PERCENTAGE',
+
+  percentage:
+    null,
+
+  fixedAmount:
+    null,
+
+  currency:
+    null,
+
+  applicableOn:
+    'INVOICE',
+
+  validFrom:
+    '',
+
+  validTo:
+    null,
+
+  maximumDiscountAmount:
+    null,
+
+  minimumInvoiceAmount:
+    null,
+
+  requiresReason:
+    false,
+
+  requiresApproval:
+    false,
+
+  combinable:
+    false,
+
+  isDefault:
+    false,
+
+  active:
+    true,
+
+  description:
+    null
+};
+
+
+
+export const newBillingWalletSummary: modelTypes.BillingWalletSummary = {
+  walletId: null,
+  creditedAmount: 0,
+  availableBalance: 0,
+  reservedBalance: 0,
+  consumedAmount: 0,
+  refundedAmount: 0,
+  currency: null,
+  status: null
+};
+
+export const newEncounterBillingSummary: modelTypes.EncounterBillingSummary = {
+  chargeId: null,
+  chargeNumber: null,
+  patientId: 0,
+  encounterId: 0,
+  chargeDate: null,
+  currency: null,
+  grossAmount: 0,
+  discountAmount: 0,
+  exemptionAmount: 0,
+  taxAmount: 0,
+  netAmount: 0,
+  allocatedAmount: 0,
+  outstandingAmount: 0,
+  lineCount: 0,
+  chargeStatus: null,
+  patientResponsibilityAmount: 0,
+  patientAllocatedAmount: 0,
+  patientOutstandingAmount: 0,
+  patientWalletSettledAmount: 0,
+  patientDebitSettledAmount: 0,
+  insuranceResponsibilityAmount: 0,
+  insuranceAllocatedAmount: 0,
+  insuranceOutstandingAmount: 0,
+  otherPayerResponsibilityAmount: 0,
+  otherPayerAllocatedAmount: 0,
+  otherPayerOutstandingAmount: 0,
+  wallet: newBillingWalletSummary,
+  invoiceId: null,
+  invoiceNumber: null,
+  invoiceTotalAmount: 0,
+  invoicePaidAmount: 0,
+  invoiceOutstandingAmount: 0,
+  items: [],
+  coverageType: null,
+  patientInsuranceId: null,
+  encounterWalletAmount: 0
+};
+
+export const newCreateAdvancePaymentRequest: modelTypes.CreateAdvancePaymentRequest = {
+  patientId: 0,
+  encounterId: null,
+  facilityId: null,
+  paymentCategory: 'CASH',
+  payerType: 'PATIENT',
+  payerId: null,
+  amount: 0,
+  currency: 'SAR',
+  paymentStatus: 'COMPLETED',
+  transactionType: 'PAYMENT',
+  paymentMethodId: 0,
+  paymentMethodCode: '',
+  transactionStatus: 'SUCCESS',
+  receiptNumber: null,
+  externalReference: null,
+  authorizationCode: null,
+  processorReference: null,
+  cardLastFour: null,
+  bankReference: null,
+  cashRegisterId: null,
+  notes: null,
+  patientServiceProductIds: [],
+  requestId: ''
+};
+
+export const newBillingCheckoutRequest: modelTypes.BillingCheckoutRequest = {
+  chargeId: 0,
+  allowDebit: true,
+  creditLimit: 0,
+  debitApprovalRequired: false,
+  approvedBy: null,
+  debitDueDate: null,
+  checkoutBy: '',
+  requestId: '',
+  sourceChannel: 'CASHIER'
+};
+
+export const newBillingCancellationRequest: modelTypes.BillingCancellationRequest = {
+  patientServiceProductId: 0,
+  cancellationReason: 'MANUAL_CANCELLATION',
+  reason: '',
+  cancelledBy: '',
+  requestId: '',
+  sourceChannel: 'MANUAL'
+};
+
+export const newBillingRefundRequest: modelTypes.BillingRefundRequest = {
+  patientId: 0,
+  encounterId: null,
+  facilityId: null,
+  originalPaymentId: null,
+  originalPaymentTransactionId: null,
+  refundSourceType: 'WALLET_AVAILABLE',
+  requestedAmount: 0,
+  refundMethodCode: '',
+  refundMethodId: 0,
+  requestedBy: '',
+  reason: '',
+  externalReference: null,
+  processorReference: null,
+  referenceDocumentType: null,
+  referenceDocumentId: null,
+  referenceDocumentNumber: null,
+  notes: null,
+  requestId: '',
+  sourceChannel: 'CASHIER'
+};
+
+export const newBillingRefundReversalRequest: modelTypes.BillingRefundReversalRequest = {
+  refundId: 0,
+  amount: 0,
+  reason: '',
+  reversedBy: '',
+  requestId: '',
+  sourceChannel: 'MANUAL'
+};
+export const newPrepareDefaultServiceItem:
+modelTypes.PrepareDefaultServiceItem = {
+  serviceId:
+    0,
+
+  quantity:
+    1,
+
+  sequence:
+    1,
+
+  isExempted:
+    false
+};
+
+export const newPrepareDefaultServicesRequest:
+modelTypes.PrepareDefaultServicesRequest = {
+  patientId:
+    0,
+
+  facilityId:
+    0,
+
+  currency:
+    'SAR',
+
+  coverageType:
+    'SELF_PAY',
+
+  patientInsuranceId:
+    null,
+
+  items:
+    [],
+
+  requestId:
+    ''
+};
 export const newNotificationHeaderResponseVM: modelTypes.NotificationHeaderResponseVM = {
   code: '',
   name: '',
@@ -3351,52 +4235,42 @@ export const newNotificationSearchDTO: modelTypes.NotificationSearchDTO = {
   dateTo: null,
 };
 
-export const newMedicationTestValidationPatient: modelTypes.MedicationTestValidationPatient = {
-  mrn: '',
-  fullName: '',
-  gender: 'Unknown',
-  dob: ''
+export const newTimelineResponse: modelTypes.TimelineResponse = {
+  request_id: '',
+  timeline: [],
+  summary: '',
+  processing_metadata: {
+    model: '',
+    timestamp: '',
+    input_fields_count: 0,
+    timeline_event_count: 0
+  }
 };
 
-export const newMedicationTestValidationEncounter: modelTypes.MedicationTestValidationEncounter = {
-  visitId: '',
-  visitType: '',
-  plannedStartDate: '',
-  chiefComplaint: '',
-  patientAge: '',
-  diagnosis: ''
+export const newMobileAppConfigResponseVM: modelTypes.MobileAppConfigResponseVM = {
+  id: undefined,
+  configKey: '',
+  configType: '',
+  configValue: '',
+  configValues: [],
+  description: ''
 };
 
-export const newMedicationTestValidationDiagnosis: modelTypes.MedicationTestValidationDiagnosis = {
-  type: 'Encounter Diagnosis',
-  value: ''
+export const newMobileAppConfigCreateDTO: modelTypes.MobileAppConfigCreateDTO = {
+  configKey: '',
+  configType: '',
+  configValues: [''],
+  description: ''
 };
 
-export const newMedicationValidationRequestDTO: modelTypes.MedicationValidationRequestDTO = {
-  patient: newMedicationTestValidationPatient,
-  encounter: newMedicationTestValidationEncounter,
-  complain: '',
-  diagnosis: newMedicationTestValidationDiagnosis,
-  medications: []
-};
+// ------------------- External Results (Scan Document) -------------------
 
-export const newTestValidationRequestDTO: modelTypes.TestValidationRequestDTO = {
-  patient: newMedicationTestValidationPatient,
-  encounter: newMedicationTestValidationEncounter,
-  complain: '',
-  diagnosis: newMedicationTestValidationDiagnosis,
-  tests: []
-};
-
-export const newValidationQuickSummaryDTO: modelTypes.ValidationQuickSummaryDTO = {
-  overall_status: '',
-  top_priority: ''
-};
-
-export const newValidationResponseDTO: modelTypes.ValidationResponseDTO = {
-  quick_summary: newValidationQuickSummaryDTO,
-  detailed_validations: [],
-  recommended_alternatives: [],
-  confidence_score: 0,
-  timestamp: ''
+export const newExternalLabResultEntry: modelTypes.ExternalLabResultEntry = {
+  testName: '',
+  resultDate: null,
+  resultValue: null,
+  unit: null,
+  normalRangeValue: null,
+  marker: 'UNKNOWN',
+  physicianName: null
 };

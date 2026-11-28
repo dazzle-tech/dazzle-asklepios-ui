@@ -23,6 +23,11 @@ export const userService = createApi({
         body: user,
       }),
     }),
+
+    
+    getUserByLogin: builder.query({ query: (login: string) => ({ url: `/api/admin/users/${encodeURIComponent(login)}`, method: 'GET', }), }),
+
+
     getActiveAdmins: builder.query({
       query: (pageable?: { page?: number; size?: number; sort?: string }) => {
         const params = new URLSearchParams();
@@ -77,7 +82,21 @@ export const userService = createApi({
       },
     }),
 
-    
+
+    getUserEncountersAccess: builder.query({
+      query: (userId: number) =>
+        `/api/admin/users/${userId}/encounters-access`,
+    }),
+
+    updateUserEncountersAccess: builder.mutation({
+      query: ({ userId, data }) => ({
+        url: `/api/admin/users/${userId}/encounters-access`,
+        method: 'PUT',
+        body: data,
+      }),
+    }),
+
+
     addUser: builder.mutation({
       query: user => ({
         url: '/api/admin/users',
@@ -105,6 +124,13 @@ export const userService = createApi({
         headers: {
           'Content-Type': 'application/json',
         },
+      }),
+    }),
+    forgotPassword: builder.mutation<{ maskedEmail: string | null }, string>({
+      query: (login) => ({
+        url: '/api/account/forgot-password',
+        method: 'POST',
+        body: { login },
       }),
     }),
     getAccount: builder.query({
@@ -236,7 +262,16 @@ export const userService = createApi({
         method: 'POST',
       }),
     }),
+    getUsersByIds: builder.query<any[], number[]>({
+      query: ids => ({
+        url: '/api/admin/users-by-ids',
+        params: {
+        ids: ids.join(',')
+        }
+  })
+}),
   }),
+  
 
 });
 
@@ -249,6 +284,7 @@ export const {
   useUpdateUserMutation,
   useSearchUsersQuery,
   useRequestPasswordResetMutation,
+  useForgotPasswordMutation,
   useGetAccountQuery,
   useSaveAccountMutation,
   useFinishPasswordResetMutation,
@@ -263,7 +299,13 @@ export const {
   useValidateCreatePasswordKeyQuery,
   useLazyValidateCreatePasswordKeyQuery,
   useGetUserFullNameByLoginQuery,
+  useLazyGetUserFullNameByLoginQuery,
   useResendCreatePasswordEmailMutation,
   useToggleUserActivationMutation,
-
+  useGetUserEncountersAccessQuery,
+  useLazyGetUserEncountersAccessQuery,
+  useUpdateUserEncountersAccessMutation,
+  useGetUserByLoginQuery,
+  useLazyGetUserByLoginQuery,
+  useGetUsersByIdsQuery
 } = userService;

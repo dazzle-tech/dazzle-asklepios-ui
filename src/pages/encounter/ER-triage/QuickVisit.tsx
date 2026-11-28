@@ -196,7 +196,11 @@ const QuickVisit = ({ }) => {
                         open={openDischargeModal}
                         setOpen={setOpenDischargeModal}
                         encounter={propsData.encounter}
-                        onSuccess={() => navigate('/ER-department')}
+                        onSuccess={() => {
+                            if (localEncounter?.encounterType === 'EMERGENCY') {
+                                navigate('/ER-department');
+                            }
+                        }}
                     />
                 </div>
             )}

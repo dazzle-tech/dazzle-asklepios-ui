@@ -24,8 +24,16 @@ export interface ApUser {
   jobDescription?: string | null;
   jobRole?: string | null;
   admin?: boolean;
-  hasResetKey?: boolean; // Transient field to indicate if resetKey exists (for UI logic)
+  hasResetKey?: boolean;
+  allowOngoingVisit: boolean;
+  canUnDischargeUrgentCare: boolean;
+  canUnCompleteEncounter: boolean;
+  canReturnClaimForResubmit: boolean;
+  canCancelServiceBeforeInvoice: boolean;
+  canEditSubmittedPrescription: boolean;
+  canCollectZeroPayment: boolean;
 }
+
 
 export interface Candidate {
   id?: number;
@@ -67,6 +75,12 @@ export interface Department {
   requirePractitioner: boolean,
   requireBilling: boolean,
   requirePreAssessment: boolean,
+  assignPractitionerOnVisitStart: boolean,
+  ageSpecific: boolean;
+  fromAge?: number | null;
+  fromAgeUnit?: string | null;
+  toAge?: number | null;
+  toAgeUnit?: string | null;
   workingDays?: OrganizationWorkingDay[];
 }
 
@@ -91,6 +105,12 @@ export interface DepartmentResponseVM {
   requirePractitioner?: boolean | null;
   requireBilling?: boolean | null;
   requirePreAssessment?: boolean | null;
+  assignPractitionerOnVisitStart?: boolean | null;
+  ageSpecific?: boolean | null;
+  fromAge?: number | null;
+  fromAgeUnit?: string | null;
+  toAge?: number | null;
+  toAgeUnit?: string | null;
   workingDays?: OrganizationWorkingDay[] | null;
 }
 
@@ -113,6 +133,15 @@ export interface Facility {
   defaultRadDepartmentId?: number | null;
   defaultLabDepartmentName?: string | null;
   defaultRadDepartmentName?: string | null;
+  approvingDiagnosticTestSettlePayment?: boolean;
+  countryId?: number | null;
+  countryName?: string | null;
+  districtId?: number | null;
+  districtName?: string | null;
+  streetAddress?: string | null;
+  postalCode?: string | null;
+  defaultPhoneCountry?: string | null;
+  facilityAddress?: string | null;
 }
 
 export interface CreateFacility {
@@ -130,6 +159,12 @@ export interface CreateFacility {
   timeZone?: string;
   defaultLabDepartmentId?: number | null;
   defaultRadDepartmentId?: number | null;
+  approvingDiagnosticTestSettlePayment?: boolean;
+  countryId?: number | null;
+  districtId?: number | null;
+  streetAddress?: string | null;
+  postalCode?: string | null;
+  defaultPhoneCountry?: string | null;
 }
 
 export interface Role {
@@ -152,6 +187,7 @@ export interface UserDepartment {
   isActive?: boolean;
   isDefault?: boolean;
   departmentName?: string | null;
+  departmentType?: string | null;
   facilityName?: string | null;
 }
 
@@ -211,12 +247,14 @@ export interface Service {
   defaultDurationMinutes?: number,
   defaultBufferBeforeMinutes: number,
   defaultBufferAfterMinutes: number,
+  billingRuleId?: number | null,
 }
 
 export interface ServiceItem {
   id?: number;
   type: string; // @Enumerated(EnumType.STRING)
   sourceId: number; // FK to the source entity (e.g., Department id)
+  specialty?: string | null; // sub-specialty LOV key (required for DEPARTMENTS)
   serviceId?: number | null; // ManyToOne -> Service (nullable on the wire)
   createdBy: string;
   createdDate?: Date | null;
@@ -229,6 +267,7 @@ export interface ServiceItem {
 export interface ServiceItemCreate {
   type: string;
   sourceId: number;
+  specialty?: string | null;
   serviceId: number; // required by backend create
   createdBy?: string;
   createdDate?: Date | null;
@@ -242,10 +281,43 @@ export interface ServiceItemUpdate {
   id: number;
   type?: string | null;
   sourceId?: number | null;
+  specialty?: string | null;
   serviceId: number; // required by backend update
   isActive?: boolean | null;
   lastModifiedBy?: string | null;
   lastModifiedDate?: Date | null;
+}
+
+export interface ProcedureItem {
+  id?: number;
+  type: string; // @Enumerated(EnumType.STRING) -> ProcedureItemsType
+  sourceId: number; // FK to the source entity (e.g., Department id)
+  specialty?: string | null; // sub-specialty LOV key (required for DEPARTMENTS)
+  procedureId?: number | null;
+  createdBy?: string;
+  createdDate?: Date | null;
+  lastModifiedBy?: string | null;
+  lastModifiedDate?: Date | null;
+  isActive: boolean;
+}
+
+/** Create payload (POST /api/setup/procedure-items) */
+export interface ProcedureItemCreate {
+  type: string;
+  sourceId: number;
+  specialty?: string | null;
+  procedureId: number;
+  isActive?: boolean | null;
+}
+
+/** Update payload (PUT /api/setup/procedure-items/{id}) */
+export interface ProcedureItemUpdate {
+  id: number;
+  type: string;
+  sourceId: number;
+  specialty?: string | null;
+  procedureId: number;
+  isActive: boolean;
 }
 
 export type CatalogResponseVM = {
@@ -387,7 +459,7 @@ export interface AvailabilityTemplateResponseVM {
   templateName: string;
   templateType: string;
   templateColor?: string | null;
-  status: string;
+  status?: string;
   versionNo?: number | null;
   copyFromTemplateId?: number | null;
   parentTemplateId?: number | null;
@@ -418,7 +490,7 @@ export interface AvailabilityTemplateCreateDTO {
   templateType: string;
   resourceId: number;
   templateColor?: string | null;
-  status: string;
+  status?: string;
   versionNo?: number | null;
   copyFromTemplateId?: number | null;
   parentTemplateId?: number | null;
@@ -485,6 +557,17 @@ export interface AvailabilityGenerationBatch {
   lastModifiedDate?: string | null;
 }
 
+/** PUT `/availability-generation-batches/{batchId}/cancel-upcoming-available-slots` */
+export interface CancelUpcomingAvailableSlotsDTO {
+  cancelReason: string;
+}
+
+export interface CancelUpcomingAvailableSlotsResponseVM {
+  batchId?: number | null;
+  cancelledCount?: number | null;
+  message?: string | null;
+}
+
 /* =========================
  *  Appointments From Template
  * ========================= */
@@ -537,6 +620,8 @@ export interface AppointmentFromTemplateQuickAppointmentDTO {
   followUpEncounterId?: number | null;
   originType?: string | null;
   originName?: string | null;
+  promotionName?: string | null;
+  promotionCode?: string | null;
 }
 
 export interface AppointmentFromTemplateQuickAppointmentResponseVM {
@@ -601,6 +686,44 @@ export interface BulkAppointmentRescheduleResponseVM {
   message?: string | null;
 }
 
+/** GET `/appointments/transfer/sources|targets` — AppointmentTransferVM */
+export interface AppointmentTransferVM {
+  id: number;
+  patientId: number;
+  patientName: string;
+  medicalRecordNumber: string;
+  departmentId: number;
+  departmentName: string;
+  practitionerId: number;
+  practitionerName: string;
+  resourceType: TemplateType;
+  resourceId: number;
+  startDatetime: string;
+  endDatetime: string;
+  status: AppointmentStatus;
+  bookingMode: BookingMode;
+}
+
+/** POST `/appointments/bulk-transfer` — AppointmentTransferMappingDTO */
+export interface AppointmentTransferMappingDTO {
+  oldAppointmentId: number;
+  newAppointmentId: number;
+}
+
+/** POST `/appointments/bulk-transfer` — BulkAppointmentTransferDTO */
+export interface BulkAppointmentTransferDTO {
+  transfers: AppointmentTransferMappingDTO[];
+}
+
+/** POST `/appointments/bulk-transfer` — BulkAppointmentTransferResponseVM */
+export interface BulkAppointmentTransferResponseVM {
+  success: boolean;
+  message: string;
+  transferredCount: number;
+  oldAppointmentIds: number[];
+  newAppointmentIds: number[];
+}
+
 export type AppointmentRequestStatus = string;
 
 export interface AppointmentRequestResponseVM {
@@ -637,6 +760,13 @@ export interface AppointmentRequestResponseVM {
   lastModifiedBy?: string | null;
   lastModifiedDate?: string | null;
   preferredDate?: string | null;
+  preferredStartTime?: string | null;
+  preferredEndTime?: string | null;
+  recurring?: boolean | null;
+  recurrenceDays?: string | null;
+  recurrenceStartDate?: string | null;
+  recurrencePeriod?: number | null;
+  recurrenceUnit?: string | null;
 }
 
 export interface AppointmentRequestCreateDTO {
@@ -808,6 +938,18 @@ export interface EncounterAttachment {
   details?: string;
   source?: string;
   sourceId?: number; // Link to specific order/medication within encounter
+  documentDefinitionId?: number | null;
+  documentVersionId?: number | null;
+  documentDefinition?: {
+    id?: number;
+    code?: string;
+    name?: string;
+  } | null;
+  documentVersion?: {
+    id?: number;
+    version?: number;
+    fileName?: string;
+  } | null;
   createdBy?: string;
   createdDate?: Date | null;
   lastModifiedBy?: string | null;
@@ -863,11 +1005,14 @@ export interface UploadPatientAttachmentParams {
 
 export interface UploadEncounterAttachmentParams {
   encounterId: number;
+  patientId?: number;
   file: File;
   type?: string;
   details?: string;
   source?: string;
   sourceId?: number;
+  documentDefinitionId?: number | null;
+  documentVersionId?: number | null;
 }
 
 export interface UploadInventoryTransferAttachmentParams {
@@ -897,6 +1042,21 @@ export interface Allergen {
 }
 
 /* =========================
+ *  Analyzer
+ * ========================= */
+
+export interface Analyzer {
+  id?: number;
+  code: string;
+  type: string;
+  isActive?: boolean;
+  createdBy?: string;
+  createdDate?: Date | null;
+  lastModifiedBy?: string | null;
+  lastModifiedDate?: Date | null;
+}
+
+/* =========================
  *  Procedures / Diagnostics / Lab / Radiology
  * ========================= */
 
@@ -918,6 +1078,8 @@ export interface Procedure {
   facilityId?: number;
   currency?: string | null;
   price?: number | null;
+  billingRuleId?: number | null;
+  relatedSurfaces?: string[];
 }
 // DiagnosticTest matches the domain entity fields (incl. raw DB strings + transient lists)
 
@@ -925,8 +1087,9 @@ export interface DiagnosticTest {
   id?: number;
   type: string;
   name: string;
+  shortName:string;
   internalCode: string;
-
+  hl7IntegrationCode:string;
   ageSpecific?: boolean;
   ageGroupList?: string[];
   genderSpecific?: boolean;
@@ -948,7 +1111,11 @@ export interface DiagnosticTest {
   defaultDurationMinutes?: number,
   defaultBufferBeforeMinutes: number,
   defaultBufferAfterMinutes: number,
-  modality: string
+  modality:string
+  billingRuleId?: number | null;
+  loincCodeId?: number | null;
+  loincCode?: string | null;
+  loincDescription?: string | null;
 }
 export interface DiagnosticOrderTestCollectedSampleDTO {
   orderId: number;
@@ -1010,6 +1177,7 @@ export interface Laboratory {
   category?: string;
   tubeType?: string;
   timing?: string;
+  analyzerId?: number;
 }
 
 export interface DiagnosticTestProfile {
@@ -1128,9 +1296,39 @@ export interface DentalAction {
   isActive?: boolean; // Defaults true
 }
 
+/** Dental Chart Setup age-range configuration (setup-service). */
+export interface DentalChartAgeRule {
+  id?: number | null;
+  name: string;
+  /** Inclusive lower bound in completed years. */
+  ageFrom: number | null;
+  /** Exclusive upper bound in completed years; null/empty = open-ended. */
+  ageTo?: number | null;
+  /** Persisted as ADULT, CHILD, or MIXED. */
+  chartType: 'ADULT' | 'CHILD' | 'MIXED' | string | null;
+  /** Display numbering only; selection uses stable Tooth1–32 / ToothA–T ids. */
+  numberingSystem?: 'UNIVERSAL' | 'FDI' | 'PALMER' | string | null;
+  /** Optional custom Tooth Numbering method; null/absent keeps the legacy numberingSystem. */
+  numberingMethodId?: number | null;
+  /** Stable internal tooth identifiers for this rule's inventory. */
+  toothNumbers?: string[] | null;
+  isActive?: boolean;
+}
+
+/** Dental Tooth Numbering Setup method (setup-service): display labels keyed by stable tooth id. */
+export interface DentalToothNumberingMethod {
+  id?: number | null;
+  name: string;
+  description?: string | null;
+  /** Tooth1–Tooth32 / ToothA–ToothT -> display label. Display metadata only. */
+  toothLabels?: Record<string, string> | null;
+  isActive?: boolean;
+}
+
 export interface DiagnosticTestNormalRange {
   id?: number;
   testId: number;
+  isActive?: boolean;
 
   gender?: string;
   ageFrom?: number;
@@ -1204,6 +1402,7 @@ export interface Vaccine {
   id?: number;
   name: string;
   atcCode?: string | null;
+  code?: string | null;
   type: string;
   roa: string;
   siteOfAdministration?: string | null;
@@ -1225,10 +1424,16 @@ export interface VaccineBrand {
   id?: number;
   vaccineId: number;
   name: string;
+  /** Item code used in price lists and Waseel SBS mapping */
+  code: string;
   manufacture: string;
   volume: number;
   unit: string;
   marketingAuthorizationHolder?: string | null;
+  facilityId: number | null;
+  price: number | null;
+  /** Read-only: always taken from the facility's default currency */
+  currency?: string | null;
   isActive?: boolean;
   createdBy?: string | null;
   createdDate?: Date | null;
@@ -1272,7 +1477,19 @@ export interface BrandMedication {
   uomGroupUnitId?: number;
   hasActiveIngredient?: boolean;
   price: number;
+  /** Read-only: always taken from the facility's default currency */
   currency: string;
+  billingRuleId?: number | null;
+  facilityId?: number | null;
+  /** Unit from the selected UOM group that the price is based on */
+  priceBaseUomId?: number | null;
+  registrationNumber?: string | null;
+  integrationCode?: string | null;
+  gtinCode?: string | null;
+  descriptionCode?: string | null;
+  /** Multi-select of MedDistributeArea values (PHARMACY, HOSPITAL) */
+  medDistributeArea?: string[];
+  localMarket?: boolean;
 }
 
 export interface MedicationCategoryClass {
@@ -1287,6 +1504,18 @@ export interface ActiveIngredientSynonym {
   cdtId: number;
   activeIngredientId: number;
   synonym: string;
+}
+
+export interface Pharmaceutical {
+  id?: number;
+  activeIngredientId: number;
+  activeIngredientName?: string;
+  pharmaceuticalName: string;
+  code?: string;
+  billingCode?: string;
+  itemDescription?: string;
+  secondDescription?: string;
+  isActive: boolean;
 }
 
 export interface ActiveIngredientIndication {
@@ -1397,10 +1626,25 @@ export interface prescriptionInstructions {
   frequency: string;
 }
 
+// Shape sent when CREATING a CDT<->DentalAction link (plain id).
 export interface CdtDentalAction {
   id?: number;
   dentalActionId: number;
   cdtId: number;
+}
+
+// Shape actually RETURNED by GET endpoints (CdtDentalActionResponseVM) -- the setup-service
+// controller nests the full CdtCode object under `cdtId`, it is not a plain number here.
+export interface CdtDentalActionResponseVM {
+  id: number;
+  dentalActionId: number;
+  cdtId: {
+    id: number;
+    code?: string;
+    description?: string;
+    cdtClass?: string;
+    isActive?: boolean;
+  } | null;
 }
 
 export interface BrandMedicationActiveIngredient {
@@ -1513,6 +1757,391 @@ export interface InventoryProduct {
 }
 
 /* =========================
+ *  Inventory - warehouses (inventory-service /api/inventory)
+ * ========================= */
+
+/** Working hours are minutes since midnight (e.g. 08:30 -> 510). */
+export interface Warehouse {
+  id?: number;
+  facilityId: number;
+  departmentId?: number | null;
+  name: string;
+  code: string;
+  isDefault?: boolean | null;
+  closeWarehouse?: boolean | null;
+  locationKey?: string | null;
+  capacity?: string | null;
+  workingHoursFromTime?: number | null;
+  workingHoursToTime?: number | null;
+  isActive?: boolean | null;
+  createdBy?: string;
+  createdDate?: string;
+  lastModifiedBy?: string;
+  lastModifiedDate?: string;
+}
+
+export interface WarehouseSearchCriteria {
+  facilityId?: number | null;
+  departmentId?: number | null;
+  name?: string | null;
+  code?: string | null;
+  isDefault?: boolean | null;
+  closeWarehouse?: boolean | null;
+  isActive?: boolean | null;
+}
+
+export interface WarehouseUser {
+  id: number;
+  warehouseId: number;
+  userId: number;
+  createdBy?: string;
+  createdDate?: string;
+}
+
+/** A product stocked in a warehouse. Quantities are in the product's base UOM. */
+export interface WarehouseProduct {
+  id: number;
+  warehouseId: number;
+  productId: number;
+  productName?: string | null;
+  productCode?: string | null;
+  productType?: string | null;
+  baseUom?: number | null;
+  uomGroupId?: number | null;
+  /** LOT / SERIAL; with batchManaged it makes the lot/serial number mandatory on stock moves */
+  inventoryType?: 'LOT' | 'SERIAL' | null;
+  batchManaged?: boolean | null;
+  expiryDateMandatory?: boolean | null;
+  quantity: number;
+  reOrderQuantity?: number | null;
+  miniOrder?: number | null;
+  maxOrder?: number | null;
+  workingHoursFromTime?: number | null;
+  workingHoursToTime?: number | null;
+  avgCost?: number | null;
+  isActive: boolean;
+  belowReorder: boolean;
+  createdBy?: string;
+  createdDate?: string;
+  lastModifiedBy?: string;
+  lastModifiedDate?: string;
+}
+
+/** Create (with productId) / update (with id) payload; quantity and avgCost are owned by stock transactions. */
+export interface WarehouseProductPayload {
+  id?: number;
+  productId?: number | null;
+  reOrderQuantity?: number | null;
+  miniOrder?: number | null;
+  maxOrder?: number | null;
+  workingHoursFromTime?: number | null;
+  workingHoursToTime?: number | null;
+  isActive?: boolean | null;
+}
+
+export interface WarehouseProductSearchCriteria {
+  warehouseId?: number | null;
+  productId?: number | null;
+  productName?: string | null;
+  productType?: string | null;
+  isActive?: boolean | null;
+  belowReorder?: boolean | null;
+  inStock?: boolean | null;
+}
+
+export interface WarehouseProductLot {
+  id: number;
+  warehouseProductId: number;
+  lotSerialNum?: string | null;
+  quantity: number;
+  expiryDate?: string | null;
+  expired: boolean;
+  isActive: boolean;
+}
+
+/* =========================
+ *  Inventory - Stock In / Stock Out
+ * ========================= */
+
+export type StockTransactionType = 'STOCK_IN' | 'STOCK_OUT';
+export type StockTransactionStatus = 'DRAFT' | 'CONFIRMED' | 'CANCELLED';
+
+export interface InventoryTransaction {
+  id?: number;
+  transNo?: string;
+  transType: StockTransactionType | null;
+  /** StockInReasons / StockOutReasons name, depending on transType */
+  reason: string | null;
+  warehouseId: number | null;
+  docNum?: string | null;
+  vendor?: string | null;
+  invoiceNum?: string | null;
+  remarks?: string | null;
+  status?: StockTransactionStatus;
+  approvedBy?: string | null;
+  approvedDate?: string | null;
+  createdBy?: string;
+  createdDate?: string;
+  lastModifiedBy?: string;
+  lastModifiedDate?: string;
+}
+
+export interface InventoryTransactionSearchCriteria {
+  warehouseId?: number | null;
+  transType?: StockTransactionType | null;
+  reason?: string | null;
+  status?: StockTransactionStatus | null;
+  transNo?: string | null;
+  vendor?: string | null;
+  invoiceNum?: string | null;
+  fromDate?: string | null;
+  toDate?: string | null;
+}
+
+/** Add / replace a draft line. quantity is in transUomId; unitCost (stock in) is per transUomId. */
+export interface TransactionProductPayload {
+  productId: number;
+  transUomId: number;
+  quantity: number;
+  lotSerialNumber?: string | null;
+  expiryDate?: string | null;
+  unitCost?: number | null;
+  notes?: string | null;
+}
+
+export interface TransactionProduct {
+  id: number;
+  transactionId: number;
+  productId: number;
+  productName?: string | null;
+  productCode?: string | null;
+  baseUom?: number | null;
+  uomGroupId?: number | null;
+  transUomId: number;
+  quantity: number;
+  quantityBaseUom?: number | null;
+  lotSerialNumber?: string | null;
+  expiryDate?: string | null;
+  unitCost?: number | null;
+  totalCost?: number | null;
+  oldAvgCost?: number | null;
+  newAvgCost?: number | null;
+  isEffectedWarehouse: boolean;
+  status?: 'PENDING' | 'APPLIED' | null;
+  notes?: string | null;
+}
+
+/* =========================
+ *  Inventory - transfers between warehouses
+ * ========================= */
+
+export type TransferStatus = 'DRAFT' | 'SUBMITTED' | 'IN_PROGRESS' | 'COMPLETED' | 'REJECTED' | 'CANCELLED';
+export type TransferLineStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export interface InventoryTransfer {
+  id?: number;
+  transNo?: string;
+  reason?: string | null;
+  fromWarehouseId: number | null;
+  toWarehouseId: number | null;
+  note?: string | null;
+  status?: TransferStatus;
+  approvedBy?: string | null;
+  approvedDate?: string | null;
+  createdBy?: string;
+  createdDate?: string;
+  lastModifiedBy?: string;
+  lastModifiedDate?: string;
+}
+
+export interface InventoryTransferSearchCriteria {
+  fromWarehouseId?: number | null;
+  toWarehouseId?: number | null;
+  /** either side */
+  warehouseId?: number | null;
+  statuses?: TransferStatus[] | null;
+  transNo?: string | null;
+  fromDate?: string | null;
+  toDate?: string | null;
+}
+
+/** quantityRequested is in transUomId; lotSerialNumber is the source lot */
+export interface TransferProductPayload {
+  productId: number;
+  transUomId: number;
+  quantityRequested: number;
+  lotSerialNumber?: string | null;
+  notes?: string | null;
+}
+
+export interface TransferProduct {
+  id: number;
+  transferId: number;
+  productId: number;
+  productName?: string | null;
+  productCode?: string | null;
+  baseUom?: number | null;
+  uomGroupId?: number | null;
+  transUomId: number;
+  quantityRequested: number;
+  quantityRequestedBaseUom?: number | null;
+  quantityApproved?: number | null;
+  quantityApprovedBaseUom?: number | null;
+  lotSerialNumber?: string | null;
+  isEffectedWarehouse?: boolean | null;
+  status: TransferLineStatus;
+  rejectedReason?: string | null;
+  notes?: string | null;
+}
+
+/** One approval batch; quantityApproved (transaction UOM) defaults to the requested quantity. */
+export interface TransferDecision {
+  approve?: { lineId: number; quantityApproved?: number | null }[];
+  reject?: { lineId: number; reason: string }[];
+}
+
+/* =========================
+ *  Inventory - read-only stock views (/api/inventory/stock). Quantities in base UOM.
+ * ========================= */
+
+export type StockStatus = 'AVAILABLE' | 'LOW_STOCK' | 'OUT_OF_STOCK';
+
+export interface StockItem {
+  warehouseProductId: number;
+  warehouseId: number;
+  productId: number;
+  name?: string | null;
+  code?: string | null;
+  type?: string | null;
+  inventoryType?: 'LOT' | 'SERIAL' | null;
+  baseUom?: number | null;
+  uomGroupId?: number | null;
+  availableQuantity: number;
+  /** requested by pending outgoing transfers */
+  reservedQuantity: number;
+  reorderPoint?: number | null;
+  consumedToday: number;
+  avgCost?: number | null;
+  lastReplenished?: string | null;
+  status: StockStatus;
+}
+
+export interface StockSummary {
+  warehouseId: number;
+  itemCount: number;
+  outOfStockCount: number;
+  lowStockCount: number;
+  stockValue: number;
+  expiredLots: number;
+  nearExpiryLots: number;
+  nearExpiryDays: number;
+}
+
+export interface LotStock {
+  warehouseProductDetailsId: number;
+  warehouseProductId: number;
+  productId: number;
+  productName?: string | null;
+  productCode?: string | null;
+  lotSerialNumber?: string | null;
+  quantity: number;
+  expiryDate?: string | null;
+}
+
+export interface ProductUsage {
+  productId: number;
+  productName?: string | null;
+  productCode?: string | null;
+  baseUom?: number | null;
+  totalQuantity: number;
+  quantityPerDay: number;
+  days: number;
+}
+
+export interface IncomingTransfer {
+  transferId: number;
+  transNo: string;
+  transferStatus: TransferStatus;
+  fromWarehouseId: number;
+  fromWarehouseName?: string | null;
+  lineId: number;
+  productId: number;
+  productName?: string | null;
+  transUomId?: number | null;
+  quantityRequested: number;
+  quantityRequestedBaseUom?: number | null;
+  lotSerialNumber?: string | null;
+  requestedDate?: string | null;
+}
+
+export interface WarehouseDistribution {
+  warehouseProductId: number;
+  warehouseId: number;
+  warehouseName?: string | null;
+  warehouseCode?: string | null;
+  departmentId?: number | null;
+  quantity: number;
+  avgCost?: number | null;
+  reorderPoint?: number | null;
+  isActive?: boolean | null;
+  lastModifiedDate?: string | null;
+  status: StockStatus;
+}
+
+export interface ProductStockOverview {
+  productId: number;
+  totalQuantity: number;
+  totalValue: number;
+  warehouseCount: number;
+  warehouses: WarehouseDistribution[];
+}
+
+export interface TransactionLogEntry {
+  transactionId: number;
+  transNo: string;
+  transType: StockTransactionType;
+  reason?: string | null;
+  warehouseId: number;
+  warehouseName?: string | null;
+  lineId: number;
+  transUomId?: number | null;
+  quantity: number;
+  quantityBaseUom?: number | null;
+  lotSerialNumber?: string | null;
+  expiryDate?: string | null;
+  unitCost?: number | null;
+  totalCost?: number | null;
+  oldAvgCost?: number | null;
+  newAvgCost?: number | null;
+  performedBy?: string | null;
+  performedDate?: string | null;
+}
+
+export interface TransferLogEntry {
+  transferId: number;
+  transNo: string;
+  reason?: string | null;
+  transferStatus: TransferStatus;
+  fromWarehouseId: number;
+  fromWarehouseName?: string | null;
+  toWarehouseId: number;
+  toWarehouseName?: string | null;
+  note?: string | null;
+  lineId: number;
+  transUomId?: number | null;
+  quantityRequested: number;
+  quantityApproved?: number | null;
+  quantityApprovedBaseUom?: number | null;
+  lotSerialNumber?: string | null;
+  lineStatus: TransferLineStatus;
+  rejectedReason?: string | null;
+  initiatedBy?: string | null;
+  initiatedDate?: string | null;
+  approvedBy?: string | null;
+  approvedDate?: string | null;
+}
+
+/* =========================
  *  Geography
  * ========================= */
 
@@ -1568,7 +2197,7 @@ export interface Patient {
   receiveEmail?: boolean | null;
   preferredWayOfContact?: string | null;
 
-  nativeLanguage?: string | null;
+  preferredLanguage?: string | null;
   emergencyContactName?: string | null;
   emergencyContactRelation?: string | null;
   emergencyContactPhone?: string | null;
@@ -1587,6 +2216,10 @@ export interface Patient {
 
   details?: string | null;
   isUnknown?: boolean | null;
+
+  isCchiPatient?: boolean | null;
+  documentId?: string | null;
+  isCitizen?: boolean | null;
 
   isVerified?: boolean | null;
   isCompletedPatient?: boolean | null;
@@ -1850,7 +2483,7 @@ export interface BillingInvoiceResponseVM {
   facilityId: number;
   patientKey?: string | null;
   encounterKey?: string | null;
-  status: string;
+  status?: string;
   totalAmount: number | string;
   paidAmount: number | string;
   balanceAmount: number | string;
@@ -1863,62 +2496,273 @@ export interface BillingInvoiceResponseVM {
 
 export interface Payor {
   id?: number;
+
   code: string;
   name: string;
   category: string | null;
+
   address?: string;
   phone?: string;
   email?: string;
   contractManagerContact?: string;
-  startDate?: Date | string | null;
-  expiryDate?: Date | string | null;
-  renewable: boolean;
-  allowPartialCoverage: boolean;
-  acceptCopay: boolean;
-  acceptDeductibles: boolean;
-  allowPackagePricing: boolean;
-  allowDrgBilling: boolean;
-  forcePreApproval: boolean;
+
+
+
+  // Waseel / NPHIES
+  nphiesId?: string;
+  waseelPayerId?: string;
+  tpaNphiesId?: string;
+  isWaseelEnabled: boolean;
+
   isActive: boolean;
+
   createdDate?: Date | null;
   lastModifiedDate?: Date | null;
 }
 
 export interface PayorPlan {
   id?: number;
-  code: string;
+
+  payorId?: number;
   name: string;
-  category: string | null;
-  address?: string;
-  phone?: string;
-  email?: string;
-  contractManagerContact?: string;
-  startDate?: Date | string | null;
-  expiryDate?: Date | string | null;
-  renewable: boolean;
-  allowPartialCoverage: boolean;
-  acceptCopay: boolean;
-  acceptDeductibles: boolean;
-  allowPackagePricing: boolean;
-  allowDrgBilling: boolean;
-  forcePreApproval: boolean;
+  planType: string | null;
+
+  // Waseel / CCHI
+  networkId?: string;
+  coverageType?: string;
+  payerNphiesId?: string;
+  waseelPlanId?: string;
+
   isActive: boolean;
+
   createdDate?: Date | null;
   lastModifiedDate?: Date | null;
 }
 
+export interface NphiesPayer {
+  id?: number;
+
+  nphiesId: string;
+  nameEn: string;
+  nameAr?: string | null;
+  shortName?: string | null;
+
+  facilityId?: number | null;
+  facilityName?: string | null;
+
+  insuranceAuthorityLicenseNo?: string | null;
+  commercialRegistrationNo?: string | null;
+  vatRegistrationNo?: string | null;
+  unifiedNationalNo?: string | null;
+
+  headOfficeAddress?: string | null;
+  countryId?: number | null;
+  countryName?: string | null;
+  cityId?: number | null;
+  cityName?: string | null;
+  postalCode?: string | null;
+  contactPerson?: string | null;
+  phone?: string | null;
+  mobile?: string | null;
+  email?: string | null;
+  website?: string | null;
+
+  isActive: boolean;
+
+  approvalCoverageCompany?: string | null;
+
+  inactiveReason?: string | null;
+
+  validFrom?: string | null;
+  validTo?: string | null;
+
+  tpaIds?: number[];
+  tpas?: LinkedTpa[];
+
+  createdDate?: Date | string | null;
+  lastModifiedDate?: Date | string | null;
+}
+
+export interface LinkedTpa {
+  id: number;
+  tpaCode: string;
+  nphiesId?: string | null;
+  name: string;
+  isActive: boolean;
+}
+
+export interface InsuranceCompanyPolicy {
+  id: number;
+  insuranceCompanyId: number;
+  policyName: string;
+  policyNumber?: string | null;
+  policyCode: string;
+  validFrom: string;
+  validTo?: string | null;
+  isActive?: boolean;
+  inactiveReason?: string | null;
+}
+
+export type TpaResolutionStatus =
+  | 'NO_TPA'
+  | 'RESOLVED'
+  | 'SELECTION_REQUIRED'
+  | 'NPHIES_ID_MISSING';
+
+export interface TpaResolution {
+  status: TpaResolutionStatus;
+  tpaNphiesId?: string | null;
+  tpaName?: string | null;
+  candidates: { id: number; name: string; nphiesId?: string | null }[];
+}
+
+export interface TpaDefinition {
+  id?: number;
+  tpaCode: string;
+  nphiesId?: string | null;
+  name: string;
+  guarantorType: string;
+  activationDate: string | null;
+  isActive: boolean;
+  approvalCoverageCompany?: string | null;
+  taxRegistrationNo?: string | null;
+  countryId?: number | null;
+  countryName?: string | null;
+  cityId?: number | null;
+  cityName?: string | null;
+  address?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  insuranceCompanyIds?: number[];
+  insuranceCompanies?: TpaLinkedInsuranceCompany[];
+  linkedInsuranceCount?: number;
+  createdBy?: string | null;
+  createdDate?: Date | string | null;
+  lastModifiedBy?: string | null;
+  lastModifiedDate?: Date | string | null;
+}
+
+export interface TpaLinkedInsuranceCompany {
+  id: number;
+  nphiesId: string;
+  nameEn: string;
+  nameAr?: string | null;
+  isActive: boolean;
+}
+
+export interface PayerDashboardSummary {
+  insuranceCount: number;
+  tpaCount: number;
+  insurancesWithContracts: number;
+  insurancesWithPriceLists: number;
+  tpasWithContracts: number;
+}
+
+export interface PayerDashboardLinkedParty {
+  id: number;
+  code?: string | null;
+  name?: string | null;
+  isActive?: boolean | null;
+}
+
+export interface PayerDashboardPriceList {
+  id: number;
+  name: string;
+  status?: string | null;
+  type?: string | null;
+  isActive?: boolean | null;
+  effectiveFrom?: string | null;
+  effectiveTo?: string | null;
+}
+
+export interface PayerDashboardContract {
+  id: number;
+  policyNumber?: string | null;
+  guarantorType?: string | null;
+  className?: string | null;
+  isActive?: boolean | null;
+  insurancePayerId?: number | null;
+  insurancePayerName?: string | null;
+  parentPayerName?: string | null;
+  priceListSetupId?: number | null;
+  priceListName?: string | null;
+}
+
+export interface PayerDashboardInsuranceListItem {
+  id: number;
+  nphiesId: string;
+  nameEn: string;
+  nameAr?: string | null;
+  isActive: boolean;
+}
+
+export interface PayerDashboardTpaListItem {
+  id: number;
+  tpaCode: string;
+  name: string;
+  isActive: boolean;
+}
+
+export interface PayerDashboardInsuranceCard {
+  id: number;
+  nphiesId: string;
+  nameEn: string;
+  nameAr?: string | null;
+  isActive: boolean;
+  approvalCoverageCompany?: string | null;
+  facilityName?: string | null;
+  tpas: PayerDashboardLinkedParty[];
+  priceLists: PayerDashboardPriceList[];
+  contracts: PayerDashboardContract[];
+}
+
+export interface PayerDashboardTpaCard {
+  id: number;
+  tpaCode: string;
+  name: string;
+  isActive: boolean;
+  approvalCoverageCompany?: string | null;
+  insuranceCompanies: PayerDashboardLinkedParty[];
+  contracts: PayerDashboardContract[];
+}
+
+export interface PayerRelationshipDashboard {
+  summary: PayerDashboardSummary | null;
+  insurances: PayerDashboardInsuranceListItem[];
+  tpas: PayerDashboardTpaListItem[];
+}
+
 export interface PayorPlanItem {
   id?: number;
-  payorId: number;
+  planId: number;
   itemType: string;
   amount?: number | null;
   coverageType: string;
   isActive: boolean;
+  preAuthorization?: boolean;
+  brandMedicationId?: number | null;
+  diagnosticTestId?: number | null;
+  serviceId?: number | null;
+  procedureId?: number | null;
   createdDate?: Date | string | null;
   lastModifiedDate?: Date | string | null;
 }
-/* Billing Items */
 
+export interface PayorPlanCoverageClass {
+  id?: number;
+
+  planId?: number;
+  coverageClassType: string | null;
+  coverageClassValue: string;
+  coverageClassName?: string;
+
+  isActive: boolean;
+
+  createdDate?: Date | null;
+  lastModifiedDate?: Date | null;
+}
+
+/* Billing Items */
 export interface BillingInvoiceItemCreateVM {
   invoiceId: number;
   nurseServiceProductKey?: string | null;
@@ -2164,16 +3008,54 @@ export interface PatientDocument {
 export interface PatientInsurance {
   id?: number;
   patientId: number;
-  payorId: number;
+
+  payorId?: number | null;
   planId?: number | null;
+
+  payerName?: string | null;
+  payerNphiesId?: string | null;
+  tpaNphiesId?: string | null;
+  tpaName?: string | null;
+
   policyHolderId?: number | null;
 
-  policyNumber: number | string; // BigDecimal on backend
-  groupNumber?: number | string | null; // BigDecimal on backend
+  policyNumber: number | string;
+  groupNumber?: number | string | null;
 
-  expirationDate: string; // LocalDate -> string (YYYY-MM-DD)
-  remainingBenefits?: number | string | null; // BigDecimal
-  remainingDeductibles?: number | string | null; // BigDecimal
+  expirationDate: string;
+
+  remainingBenefits?: number | string | null;
+  remainingDeductibles?: number | string | null;
+
+  memberCardId?: string | null;
+
+  networkId?: string | null;
+  sponsorNumber?: string | null;
+
+  coverageType?: string | null;
+  relationWithSubscriber?: string | null;
+
+  policyClassName?: string | null;
+  policyHolderName?: string | null;
+
+  groupName?: string | null;
+  planCode?: string | null;
+  eligibilityStatus?: string | null;
+  siteEligibility?: string | null;
+  inforce?: string | null;
+  gpVisitCopay?: number | string | null;
+  specialistVisitsLimit?: number | null;
+  eligibilityBenefitsJson?: string | null;
+  lastEligibilityRequestId?: number | null;
+  lastEligibilitySyncedAt?: Date | string | null;
+
+  issueDate?: string | null;
+
+  patientShare?: number | string | null;
+  maxLimit?: number | string | null;
+
+  waseelNewPlan?: boolean | null;
+
   isPrimary?: boolean | null;
 
   createdBy?: string | null;
@@ -2210,7 +3092,7 @@ export interface EncounterVaccination {
   vaccineLotNumber?: number | string | null;
   dateAdministered?: string | null;
 
-  status: string;
+  status?: string;
 
   cancellationReason?: string | null;
 
@@ -2237,25 +3119,43 @@ export interface PatientEncounter {
   facilityId: number;
   departmentId: number;
 
+  specialty?: string | null;
   practitionerId?: number | null;
   appointmentId?: string | null;
   encounterType: string;
   encounterReason: string;
 
   followUpEncounterId?: number | null;
+  followUpEncounter?: {
+    id: number;
+    encounterNumber?: string | null;
+    createdDate?: Date | string | null;
+    createdAt?: Date | string | null;
+  } | null;
+  createdDate?: Date | string | null;
+  createdAt?: Date | string | null;
 
   priorityLevel: string;
 
   originType?: string | null;
   originName?: string | null;
 
+  promotionName?: string | null;
+  promotionCode?: string | null;
+
   notes?: string | null;
 
-  status: string;
-  encounterStatus: string;
+  encounterStatus?: string | null;
+  treatmentStatus?: string;
+  /** @deprecated use treatmentStatus */
+  status?: string;
   encounterDate?: Date | null;
+  startedDate?: string | null;
+  startedBy?: string | null;
   physicalExaminationSummery?: string | null;
   historyOfPresentIllness?: string | null;
+  coverageType?: string | null;
+  patientInsuranceId?: number | null;
 
 }
 
@@ -2329,12 +3229,26 @@ export interface PatientInsurance {
   planId?: number | null;
   policyHolderId?: number | null;
 
-  policyNumber: number | string; // BigDecimal on backend
-  groupNumber?: number | string | null; // BigDecimal on backend
+  policyNumber: number | string;
+  groupNumber?: number | string | null;
 
   expirationDate: string; // LocalDate -> string (YYYY-MM-DD)
-  remainingBenefits?: number | string | null; // BigDecimal
-  remainingDeductibles?: number | string | null; // BigDecimal
+  remainingBenefits?: number | string | null;
+  remainingDeductibles?: number | string | null;
+
+  memberCardId?: string | null;
+  payerNphiesId?: string | null;
+  networkId?: string | null;
+  sponsorNumber?: string | null;
+  coverageType?: string | null;
+  relationWithSubscriber?: string | null;
+  policyClassName?: string | null;
+  policyHolderName?: string | null;
+  issueDate?: string | null; // LocalDate -> string (YYYY-MM-DD)
+  patientShare?: number | string | null;
+  maxLimit?: number | string | null;
+  waseelNewPlan?: boolean | null;
+
   isPrimary?: boolean | null;
 
   createdBy?: string | null;
@@ -2371,7 +3285,7 @@ export interface EncounterVaccination {
   vaccineLotNumber?: number | string | null;
   dateAdministered?: string | null;
 
-  status: string;
+  status?: string;
 
   cancellationReason?: string | null;
 
@@ -2417,16 +3331,22 @@ export interface PatientEncounter {
   encounterType: string;
   encounterReason: string;
   priorityLevel: string;
-  status: string;
-  encounterStatus: string;
+  encounterStatus?: string | null;
+  treatmentStatus?: string;
+  /** @deprecated use treatmentStatus */
+  status?: string;
 
   followUpEncounter?: {
     id: number;
     encounterNumber?: string | null;
+    createdDate?: string | null;
+    createdAt?: string | null;
   } | null;
 
   originType?: string | null;
   originName?: string | null;
+  promotionName?: string | null;
+  promotionCode?: string | null;
   notes?: string | null;
   chiefComplaint?: string | null;
 
@@ -2439,6 +3359,8 @@ export interface PatientEncounter {
   lastModifiedBy?: string | null;
   lastModifiedDate?: string | null;
   historyOfPresentIllness?: string | null;
+  coverageType?: string | null;
+  patientInsuranceId?: number | null;
 }
 
 
@@ -2511,12 +3433,26 @@ export interface PatientInsurance {
   planId?: number | null;
   policyHolderId?: number | null;
 
-  policyNumber: number | string; // BigDecimal on backend
-  groupNumber?: number | string | null; // BigDecimal on backend
+  policyNumber: number | string;
+  groupNumber?: number | string | null;
 
   expirationDate: string; // LocalDate -> string (YYYY-MM-DD)
-  remainingBenefits?: number | string | null; // BigDecimal
-  remainingDeductibles?: number | string | null; // BigDecimal
+  remainingBenefits?: number | string | null;
+  remainingDeductibles?: number | string | null;
+
+  memberCardId?: string | null;
+  payerNphiesId?: string | null;
+  networkId?: string | null;
+  sponsorNumber?: string | null;
+  coverageType?: string | null;
+  relationWithSubscriber?: string | null;
+  policyClassName?: string | null;
+  policyHolderName?: string | null;
+  issueDate?: string | null; // LocalDate -> string (YYYY-MM-DD)
+  patientShare?: number | string | null;
+  maxLimit?: number | string | null;
+  waseelNewPlan?: boolean | null;
+
   isPrimary?: boolean | null;
 
   createdBy?: string | null;
@@ -2601,7 +3537,7 @@ export interface EncounterVaccination {
   vaccineLotNumber?: number | string | null;
   dateAdministered?: string | null;
 
-  status: string;
+  status?: string;
 
   cancellationReason?: string | null;
 
@@ -2643,7 +3579,7 @@ export interface BillingInvoiceCreateVM {
 
   notes?: string | null;
 
-  status: string;
+  status?: string;
   encounterDate?: Date | null;
 }
 
@@ -2703,14 +3639,19 @@ export interface PatientEncounter {
   originType?: string | null;
   originName?: string | null;
 
+  promotionName?: string | null;
+  promotionCode?: string | null;
+
   notes?: string | null;
 
   departmentDailySequenceNumber?: number | null;
 
   encounterDate?: Date | null;
 
-  status: string;
-    encounterStatus: string;
+  encounterStatus?: string | null;
+  treatmentStatus?: string;
+  /** @deprecated use treatmentStatus */
+  status?: string;
 
   chiefComplaint?: string | null;
 
@@ -2722,6 +3663,8 @@ export interface PatientEncounter {
   isObserved: boolean;
   physicalExaminationSummery?: string | null;
   historyOfPresentIllness?: string | null;
+  coverageType?: string | null;
+  patientInsuranceId?: number | null;
 }
 
 export interface PatientPaymentServiceItemDTO {
@@ -2842,7 +3785,10 @@ export interface PatientPaymentDetails {
 export interface PatientLedgerSummaryDTO {
   patientId: number;
   totalDebt: number;
+  insuranceOutstandingAmount?: number;
   walletBalance: number;
+  reservedBalance?: number;
+  consumedAmount?: number;
 }
 
 export interface PatientChargeDTO {
@@ -3160,7 +4106,7 @@ export interface PatientAllergiesResponseVM {
   byPatient?: boolean;
   sourceOfInformation?: string;
   note?: string;
-  status: string;
+  status?: string;
   allergicReactions: string;
 
   resolvedBy?: string;
@@ -3197,10 +4143,10 @@ export interface PatientPrescription {
   id: number;
   patientId: number;
   encounterId: number;
-  prescriptionNum: number;
+  prescriptionNum: string;
   prescriptionDate: string;
   urgencyLevel: string;
-  status: string;
+  status?: string;
   fromFacilityId: number;
   fromDepartmentId: number;
   toFacilityId?: number | null;
@@ -3214,8 +4160,9 @@ export interface PatientPrescription {
 export interface PatientPrescriptionMedication {
   id: number;
   prescriptionHeaderId: number;
-  medicationsId: number;
-  activeIngredientId: number;
+  medicationsId: number | null;
+  activeIngredientId: number | null;
+  otherMedicationName?: string | null;
   instructionsType: null;
   instructions?: string | null;
   dose?: number | null;
@@ -3242,6 +4189,7 @@ export interface PatientPrescriptionMedication {
   createdDate?: string | null;
   lastModifiedBy?: string | null;
   lastModifiedDate?: string | null;
+  cancellationReason?:string|null;
 }
 
 export interface ProgressNote {
@@ -3314,7 +4262,7 @@ export interface PatientAllergiesCreateDTO {
   byPatient?: boolean;
   sourceOfInformation?: string;
   note?: string;
-  status: string;
+  status?: string;
   allergicReactions?: string;
 
   activeIngredients?: number[];
@@ -3438,6 +4386,7 @@ export type PatientProcedureCreateVM = {
   notes?: string | null;
   extraDocumentation?: string | null;
   result?: string | null;
+  acceptUncoveredAsCash?: boolean;
 };
 
 // UPDATE
@@ -3469,6 +4418,7 @@ export interface DiagnosticOrder extends AuditingEntity {
   id?: number;
   patientId?: number;
   encounterId?: number;
+  orderNumber?: string;
   saveDraft?: boolean;
   status?: DiagnosticStatus;
   submittedBy?: string;
@@ -3502,6 +4452,7 @@ export interface DiagnosticOrderTest extends AuditingEntity {
   /* ===== Status & lifecycle ===== */
 
   status?: DiagnosticOrderTestStatus;
+  coveragePreApprovalPending?: boolean | null;
 
   acceptedDate?: string;
   rejectedDate?: string;
@@ -3523,6 +4474,14 @@ export interface DiagnosticOrderTest extends AuditingEntity {
   undoAcceptBy?: string;
   undoAcceptDate?: string;
   icdDiagnosisId?: number;
+
+  confirmedBy?: string;
+  confirmedAt?: string;
+
+  /** Status of the test's billing line; null when no pre-authorization applies. */
+  preAuthorizationStatus?: string | null;
+  /** True when sample collection waits on pre-authorization (NPHIES contracts). */
+  preAuthorizationBlocked?: boolean | null;
 }
 
 export interface DiagnosticOrderCreateDTO {
@@ -3569,6 +4528,7 @@ export interface DiagnosticOrderTestCreateDTO {
   submitDate?: string;
   orderType?: TestType;
   icdDiagnosisId?: number;
+  acceptUncoveredAsCash?: boolean;
 }
 
 export interface DiagnosticOrderTestUpdateDTO extends DiagnosticOrderTestCreateDTO {
@@ -3596,7 +4556,10 @@ export interface BulkRejectDTO {
   ids: number[];
   rejectedReason: string;
 }
-
+export interface BulkCancelDTO {
+  ids: number[];
+  cancellationReason: string;
+}
 export interface DiagnosticOrderTestResultCreateDTO {
   orderTestId: number;
   profileTestId?: number | null;
@@ -3883,6 +4846,12 @@ export type EmergencyTriageLevelAssessmentUpdate = Pick<
   | 'consultationRequired'
 >;
 
+export type CTASEmergencyTriageLevelUpdate = Pick<
+  EmergencyTriage,
+  | 'id'
+  | 'emergencyLevel'
+>;
+
 // PUT /api/patient/emergency-triage/{id}/destination
 export type EmergencyTriageDestinationUpdate = Pick<EmergencyTriage, 'id' | 'destination'>;
 
@@ -3893,7 +4862,8 @@ export type BillingItemType =
   | 'RADIOLOGY'
   | 'PATHOLOGY'
   | 'SERVICE'
-  | 'PROCEDURE';
+  | 'PROCEDURE'
+  | 'VACCINE';
 
 export type PatientServiceAndProduct = {
   id: number;
@@ -3905,6 +4875,7 @@ export type PatientServiceAndProduct = {
   diagnosticTestId?: number | null;
   serviceId?: number | null;
   procedureId?: number | null;
+  vaccineBrandId?: number | null;
 
   quantity: number;
   unitPrice: number;
@@ -3918,6 +4889,22 @@ export type PatientServiceAndProduct = {
   billingInvoiceItemId?: number | null;
   serviceSource: ServiceSource;
   SourceId?: number | null;
+  paymentStatus?: string | null;
+  createdDate?: string | null;
+  preAuthorizationStatus?: string | null;
+  preAuthorizationReferenceNo?: string | null;
+  preAuthorizationRequired?: boolean | null;
+  /** Local (NPHIES) pre-approval reason, e.g. "Coverage limit exceeded". List responses only. */
+  preAuthorizationReason?: string | null;
+  itemName?: string | null;
+  itemCode?: string | null;
+  priceSource?: string | null;
+  netAmount?: number | null;
+  patientShareAmount?: number | null;
+  insuranceShareAmount?: number | null;
+  clinicalStatus?: string | null;
+  // MEDICATION: UOM unit the quantity is charged in (null = the brand's price base unit)
+  uomGroupUnitId?: number | null;
 };
 
 export enum ServiceSource {
@@ -3926,6 +4913,10 @@ export enum ServiceSource {
   PROCEDURE = 'PROCEDURE',
   CONSULTATION_PORTAL = 'CONSULTATION_PORTAL',
   SERVICE_AND_PRODUCT = 'SERVICE_AND_PRODUCT',
+  DENTAL_PROCEDURE = 'DENTAL_PROCEDURE',
+  ENCOUNTER_DEFAULT_SERVICE = 'ENCOUNTER_DEFAULT_SERVICE',
+  PRESCRIPTION = 'PRESCRIPTION',
+  VACCINATION = 'VACCINATION',
 }
 
 export type PatientServiceProductCreateDTO = {
@@ -3946,6 +4937,9 @@ export type PatientServiceProductCreateDTO = {
   currency: string;
   serviceSource: ServiceSource;
   SourceId?: number | null; // ID of the source entity (e.g., diagnostic order test ID, procedure ID, etc.)
+  acceptUncoveredAsCash?: boolean | null;
+  uomGroupUnitId?: number | null;
+  vaccineBrandId?: number | null;
 };
 
 export type PatientServiceProductUpdateDTO = {
@@ -3967,6 +4961,8 @@ export type PatientServiceProductUpdateDTO = {
   isBilled?: boolean | null;
   billingInvoiceId?: number | null;
   billingInvoiceItemId?: number | null;
+  uomGroupUnitId?: number | null;
+  vaccineBrandId?: number | null;
 };
 
 // =============================
@@ -4264,29 +5260,43 @@ export interface PatientDiagnosis {
   lastModifiedBy?: string | null;
   lastModifiedDate?: Date | null;
 }
-export interface VitalSigns {
-  id?: number;
 
+export interface VitalSigns {
+    id?: number;
+
+    patientId: number;
+    encounterId: number;
+
+    bloodPressureSystolic?: number | null;
+    bloodPressureDiastolic?: number | null;
+    measurementSite?: string | null;
+
+    heartRate?: number | null;
+    temperature?: number | null;
+    oxygenSaturation?: number | null;
+    respiratoryRate?: number | null;
+
+    fluidStatus?: string | null;
+    edema?: string | null;
+    urineOutput?: string | null;
+
+    isTriage?: boolean | null;
+    isActive: boolean;
+
+    notes?: string | null;
+
+    createdDate?: Date | string | null;
+    lastModifiedDate?: Date | string | null;
+}
+
+export interface RandomBloodSugar {
+  id?: number;
   patientId: number;
   encounterId: number;
-
-  bloodPressureSystolic?: number | null;
-  bloodPressureDiastolic?: number | null;
-  measurementSite?: string | null;
-
-  heartRate?: number | null;
-  temperature?: number | null;
-  oxygenSaturation?: number | null;
-  respiratoryRate?: number | null;
-
-  isTriage?: boolean | null;
+  randomBloodGlucose?: string | null;
   isActive: boolean;
-
-  notes?: string | null;
-
   createdDate?: Date | string | null;
   lastModifiedDate?: Date | string | null;
-
 }
 
 export interface BodyMeasurements {
@@ -4309,18 +5319,36 @@ export interface PatientObservationsComplaints {
   id?: number;
 
   patientId: number;
+
   encounterId: number;
 
   reasonOfVisit?: string | null;
+
+  byPatient?: boolean;
+
+  sourceOfInformation?: string | null;
+
   latestFunctionalStatus?: string | null;
+
   latestCognitiveCheck?: string | null;
 
   patientConditions?: string | null;
+
   isActive: boolean;
+
   functionalStatus?: string | null;
+
   cognitiveCheck?: string | null;
+
   bloodGroup?: string | null;
+
+  // Female patients only.
+  isPregnant?: boolean | null;
+
+  isLactating?: boolean | null;
+
   createdDate?: Date | string | null;
+
   lastModifiedDate?: Date | string | null;
 }
 
@@ -4332,6 +5360,7 @@ export interface PainAssessment {
 
   painDegree?: string | null;
   painLevel?: 'NO_PAIN' | 'MILD' | 'MODERATE' | 'SEVERE' | string | null;
+  painAssessmentType?: 'NUMERIC' | 'FLACC' | 'FACES' | string | null;
   painDescription?: string | null;
 
   isActive: boolean;
@@ -4441,6 +5470,55 @@ export interface ReferralRequest {
 
   acceptedDate?: string | null;
   acceptedBy?: string | null;
+}
+
+export interface ConfigurationUser {
+  id: number;
+  login?: string;
+  firstName?: string;
+  lastName?: string;
+  email?: string;
+  jobRole?: string;
+}
+
+export interface ConfigurationCreateVM {
+  facilityId?: number;
+  /** Form-only. Sent to the API as userIds. */
+  userId?: number;
+  userIds?: number[];
+  key: string;
+  value: string;
+  valueType: string;
+  referenceType: string;
+  description: string;
+  isActive?: boolean;
+}
+
+export interface ConfigurationUpdateVM {
+  id: number;
+  facilityId?: number;
+  /** Form-only. Sent to the API as userIds. */
+  userId?: number;
+  userIds?: number[];
+  key: string;
+  value: string;
+  valueType: string;
+  referenceType: string;
+  description: string;
+  isActive?: boolean;
+}
+
+export interface Configuration {
+  id: number;
+  scopeType?: string;
+  facility?: Facility;
+  users?: ConfigurationUser[];
+  key: string;
+  value: string;
+  valueType: string;
+  referenceType: string;
+  description: string;
+  isActive?: boolean;
 }
 
 export type PatientInformationReportVM = {
@@ -4804,14 +5882,115 @@ export interface PatientEncounterDischarge {
   encounterId: number | null;
   dischargeType: string | null;
   dischargeAt: Date | string | null;
+  investigationNotPerformedReason?: string | null;
 }
-export interface CurrentMedication {
+export interface SurgicalHistory {
+  id?: number;
   patientId: number;
-  activeIngredientId: number;
+  surgery: string | null;
+  facility: string | null;
+  anesthesiaType: string | null;
+  dateOfSurgery: string | Date | number | null;
+  complications: string | null;
+  adverseReactionsToAnesthesia: string | null;
+  hasImplantsOrDevices: boolean | null;
+  implantsOrDevicesDescription: string | null;
+  patientIsFree: boolean;
+  freeText: string | null;
+  status?: string | null;
+  cancelledBy?: string | null;
+  cancelledDate?: string | Date | null;
+  cancellationReason?: string | null;
+  createdBy?: string | null;
+  createdDate?: string | Date | null;
+  lastModifiedBy?: string | null;
+  lastModifiedDate?: string | Date | null;
+}
+
+export interface SocialHistory {
+  id?: number | null;
+  patientId: number;
+  isCurrentSmoker: boolean | null;
+  smokeStartDate: string | Date | number | null;
+  cigaretteAmount: number | null;
+  cigaretteType: string | null;
+  isPreviousSmoker: boolean | null;
+  smokeQuitDate: string | Date | number | null;
+  exposureToSecondHandSmoke: boolean | null;
+  alcoholConsumption: boolean | null;
+  typeOfAlcohol: string | null;
+  alcoholSinceWhen: string | Date | number | null;
+  substanceUse: boolean | null;
+  route: string | null;
+  frequency: string | null;
+  physicalLimitation: string | null;
+  diagnosedEatingDisorders: string | null;
+  patientIsFree: boolean;
+  freeText: string | null;
+  status?: string | null;
+  cancelledBy?: string | null;
+  cancelledDate?: string | Date | null;
+  cancellationReason?: string | null;
+  createdBy?: string | null;
+  createdDate?: string | Date | null;
+  lastModifiedBy?: string | null;
+  lastModifiedDate?: string | Date | null;
+}
+
+export interface FamilyHistory {
+  id?: number;
+  patientId: number;
+  condition: string | null;
+  relation: string | null;
+  inheritedDiseases: boolean | null;
+  patientIsFree?: boolean;
+  freeText?: string | null;
+  status?: string | null;
+  cancelledBy?: string | null;
+  cancelledDate?: string | Date | null;
+  cancellationReason?: string | null;
+  createdBy?: string | null;
+  createdDate?: string | Date | null;
+  lastModifiedBy?: string | null;
+  lastModifiedDate?: string | Date | null;
+}
+
+export interface Hospitalization {
+  id?: number;
+  patientId: number;
+  facility: string | null;
+  reason: string | null;
+  admissionType: string | null;
+  dateOfAdmission: string | Date | null;
+  admissionDurationType?: 'YEARS' | 'MONTHS' | 'DAYS' | null;
+  admissionDuration?: number | null;
+  lengthOfStayDays?: number | null;
+  outcomes?: string | null;
+  medicalInterventionsPerformed?: string | null;
+  patientIsFree?: boolean;
+  freeText?: string | null;
+  status?: string | null;
+  cancelledBy?: string | null;
+  cancelledDate?: string | Date | null;
+  cancellationReason?: string | null;
+  createdBy?: string | null;
+  createdDate?: string | Date | null;
+  lastModifiedBy?: string | null;
+  lastModifiedDate?: string | Date | null;
+}
+
+export interface CurrentMedication {
+  id?: number;
+  patientId: number;
+  activeIngredientId: number | null;
   dosage?: number | null;
   unit?: string | null;
   frequency?: string | null;
   startDate: string | Date | null;
+  startDurationType?: 'YEARS' | 'MONTHS' | 'DAYS' | null;
+  startDuration?: number | null;
+  patientIsFree?: boolean;
+  freeText?: string | null;
 }
 
 export type CurrentMedicationCreate = CurrentMedication;
@@ -4825,66 +6004,112 @@ export type CurrentMedicationForm = CurrentMedication & {
 };
 
 
-export interface PatientUccMedicationOrder {
-  id?: number;
+  export interface PatientUccMedicationOrder {
+    id?: number;
 
-  patientId: number;
-  encounterId: number;
+    patientId: number;
+    encounterId: number;
 
-  activeIngredientId: number;
+    activeIngredientId: number;
 
-  instructionType: 'MANUAL_INSTRUCTIONS' | 'CUSTOM_INSTRUCTIONS';
-  instructionText?: string | null;
+    instructionType: 'MANUAL_INSTRUCTIONS' | 'CUSTOM_INSTRUCTIONS';
+    instructionText?: string | null;
 
-  dose?: number | null;
-  doseUnit?: string | null;
-  route?: string | null;
-  frequency?: string | null;
+    dose?: number | null;
+    doseUnit?: string | null;
+    route?: string | null;
+    frequency?: string | null;
 
-  isHighAlert?: boolean | null;
+    isHighAlert?: boolean | null;
 
-  status?:
-  | 'WAITING_DOUBLE_CHECK'
-  | 'ADMINISTERED'
-  | 'CANCELLED'
-  | 'DISCARDED'
-  | 'NEW'
-  | 'SUBMITTED';
+    status?:
+    | 'WAITING_DOUBLE_CHECK'
+    | 'ADMINISTERED'
+    | 'CANCELLED'
+    | 'DISCARDED'
+    | 'NEW'
+    | 'SUBMITTED';
 
-  submittedDate?: string | Date | null;
-  submittedBy?: string | null;
+    submittedDate?: string | Date | null;
+    submittedBy?: string | null;
 
-  administeredDate?: string | Date | null;
-  administeredBy?: string | null;
+    administeredDate?: string | Date | null;
+    administeredBy?: string | null;
 
-  doubleCheckedDate?: string | Date | null;
-  doubleCheckedBy?: string | null;
+    doubleCheckedDate?: string | Date | null;
+    doubleCheckedBy?: string | null;
 
-  discardedDate?: string | Date | null;
-  discardedBy?: string | null;
-  discardReason?: string | null;
+    discardedDate?: string | Date | null;
+    discardedBy?: string | null;
+    discardReason?: string | null;
 
-  cancelledDate?: string | Date | null;
-  cancelledBy?: string | null;
-  cancellationReason?: string | null;
-  createdBy?: string | null;
-  createdDate?: string | Date | null;
-  lastModifiedBy?: string | null;
-  lastModifiedDate?: string | Date | null;
-}
+    cancelledDate?: string | Date | null;
+    cancelledBy?: string | null;
+    cancellationReason?: string | null;
+    createdBy?: string | null;
+    createdDate?: string | Date | null;
+    lastModifiedBy?: string | null;
+    lastModifiedDate?: string | Date | null;
+  }
+
+  export interface PatientUccMedicationOrderGroup {
+    orderGroupId: number;
+
+    patientId: number;
+    encounterId: number;
+    activeIngredientId: number;
+
+    instructionType: 'MANUAL_INSTRUCTIONS' | 'CUSTOM_INSTRUCTIONS';
+
+    instructionText?: string | null;
+
+    dose?: number | null;
+    doseUnit?: string | null;
+    route?: string | null;
+
+    frequency?: string | null;
+    frequencyNumber?: number | null;
+    frequencyUnit?: string | null;
+    duration?: number | null;
+    startTime?: string | null;
+
+    doseCount: number;
+
+    isHighAlert?: boolean | null;
+
+    status?:
+      | 'WAITING_DOUBLE_CHECK'
+      | 'ADMINISTERED'
+      | 'CANCELLED'
+      | 'DISCARDED'
+      | 'NEW'
+      | 'SUBMITTED'
+      // Doses with mixed statuses
+      | 'PARTIALLY';
+
+    submittedDate?: string | Date | null;
+    submittedBy?: string | null;
+
+    cancelledBy?: string | null;
+    cancelledDate?: string | null;
+    cancellationReason?: string | null;
+    // True while some dose is still NEW or SUBMITTED
+    hasOpenDoses?: boolean | null;
+
+    createdBy?: string | null;
+    createdDate?: string | Date | null;
+
+    lastModifiedBy?: string | null;
+    lastModifiedDate?: string | Date | null;
+  }
 
 // ------------------- Dental Procedures -------------------
 
-export type ToothNumber =
-  | 'Tooth1' | 'Tooth2' | 'Tooth3' | 'Tooth4' | 'Tooth5' | 'Tooth6' | 'Tooth7' | 'Tooth8'
-  | 'Tooth9' | 'Tooth10' | 'Tooth11' | 'Tooth12' | 'Tooth13' | 'Tooth14' | 'Tooth15' | 'Tooth16'
-  | 'Tooth17' | 'Tooth18' | 'Tooth19' | 'Tooth20' | 'Tooth21' | 'Tooth22' | 'Tooth23' | 'Tooth24'
-  | 'Tooth25' | 'Tooth26' | 'Tooth27' | 'Tooth28' | 'Tooth29' | 'Tooth30' | 'Tooth31' | 'Tooth32';
 export interface DentalProcedureResponseVM {
   id?: number;
   patientId?: number;
   encounterId?: number;
-  toothNumber?: ToothNumber;
+  toothNumbers?: string[];
   surface?: string;
   anesthesiaUsed?: string | null;
   dose?: number | null;
@@ -4894,41 +6119,91 @@ export interface DentalProcedureResponseVM {
   serviceId?: number | null;
   cdtCodeId?: number | null;
   notes?: string | null;
+  informedConsentObtained?: boolean | null;
+  treatmentOutcome?: string | null;
   cancelled?: boolean;
+  createdBy?: string | null;
+  createdDate?: string | null;
+  lastModifiedBy?: string | null;
+  lastModifiedDate?: string | null;
+  cancelledBy?: string | null;
+  cancelledDate?: string | null;
+  cancellationReason?: string | null;
+  /** The insurance state of each tooth, from its billing line. */
+  toothApprovals?: DentalToothApproval[];
+}
+
+export type DentalToothApprovalStatus =
+  | 'NO_APPROVAL_NEEDED'
+  | 'PENDING_APPROVAL'
+  | 'APPROVED'
+  | 'PARTIALLY_APPROVED'
+  | 'REJECTED'
+  | 'CANCELLED';
+
+export interface DentalToothApproval {
+  toothNumber: string;
+  status: DentalToothApprovalStatus;
+}
+
+export interface DentalProcedureCreateDTO {
+  patientId: number;
+  encounterId: number;
+  toothNumbers: string[];
+  surface: string;
+  anesthesiaUsed?: string | null;
+  dose?: number | null;
+  unit?: string | null;
+  fillingMaterial?: string | null;
+  procedureId: number;
+  serviceId?: number | null;
+  cdtCodeId?: number | null;
+  notes?: string | null;
+  informedConsentObtained?: boolean | null;
+  treatmentOutcome?: string | null;
+  acceptUncoveredAsCash?: boolean | null;
+}
+
+export interface DentalProcedureUpdateDTO {
+  id: number;
+  toothNumbers: string[];
+  surface: string;
+  anesthesiaUsed?: string | null;
+  dose?: number | null;
+  unit?: string | null;
+  fillingMaterial?: string | null;
+  procedureId: number;
+  serviceId?: number | null;
+  cdtCodeId?: number | null;
+  notes?: string | null;
+  informedConsentObtained?: boolean | null;
+  treatmentOutcome?: string | null;
+}
+
+export interface DentalHistory {
+  id?: number;
+  patientId?: number;
+  encounterId?: number;
+  historyText?: string;
   createdBy?: string | null;
   createdDate?: string | null;
   lastModifiedBy?: string | null;
   lastModifiedDate?: string | null;
 }
 
-export interface DentalProcedureCreateDTO {
-  patientId: number;
-  encounterId: number;
-  toothNumber: ToothNumber;
-  surface: string;
-  anesthesiaUsed?: string | null;
-  dose?: number | null;
-  unit?: string | null;
-  fillingMaterial?: string | null;
-  procedureId: number;
-  serviceId?: number | null;
-  cdtCodeId?: number | null;
-  notes?: string | null;
+export interface PatientFamilyEducation {
+  id?: number;
+  patientId?: number;
+  encounterId?: number;
+  topic?: string;
+  method?: 'VERBAL' | 'WRITTEN' | 'DEMONSTRATION' | 'VIDEO' | 'HANDOUT' | null;
+  effectiveness?: string | null;
+  createdBy?: string | null;
+  createdDate?: string | null;
+  lastModifiedBy?: string | null;
+  lastModifiedDate?: string | null;
 }
 
-export interface DentalProcedureUpdateDTO {
-  id: number;
-  toothNumber: ToothNumber;
-  surface: string;
-  anesthesiaUsed?: string | null;
-  dose?: number | null;
-  unit?: string | null;
-  fillingMaterial?: string | null;
-  procedureId: number;
-  serviceId?: number | null;
-  cdtCodeId?: number | null;
-  notes?: string | null;
-}
 export interface GlasgowComaScaleAssessment {
   id?: number;
   encounter?: any | null;
@@ -4946,26 +6221,266 @@ export interface GlasgowComaScaleAssessment {
   totalScore?: number | null;
   scoreInterpretation?: string | null;
 }
-export interface PatientProblem {
-  id?: number;
-  patient?: any | null;
 
-  condition: string | null;
-  dateOfDiagnosis?: string | Date | null;
-  conditionStatus: string | null;
-  type: string | null;
-  dateOfResolution?: string | Date | null;
-  byPatient: boolean | null;
-  sourceOfInformation?: string | null;
-  status?: string | null;
-  cancelledBy?: string | null;
-  cancelledDate?: string | Date | null;
-  cancellationReason?: string | null;
-  createdBy?: string | null;
-  createdDate?: string | Date | null;
-  lastModifiedBy?: string | null;
-  lastModifiedDate?: string | Date | null;
+// ------------------- Waseel Eligibility -------------------
+
+export interface EligibilityCheckRequest {
+  patientId?: number | null;
+  patientInsuranceId?: number | null;
+  serviceDate?: string | null;
+  benefits?: boolean | null;
+  discovery?: boolean | null;
+  validation?: boolean | null;
+  transfer?: boolean | null;
+  emergency?: boolean | null;
+  destinationId?: string | null;
 }
+
+export interface EligibilityCheckResult {
+  eligibilityRequestId?: number | null;
+  apiStatus?: string | null;
+  statusCode?: string | null;
+  message?: string | null;
+  eligibilityResponseId?: string | null;
+  eligibilityResponseUrl?: string | null;
+  requestStatus?: string | null;
+  /** False when the payer answered that the patient is not eligible; null when the check did not tell. */
+  eligible?: boolean | null;
+  notEligibleReason?: string | null;
+}
+
+export interface EligibilityCheckResponse {
+  eligibilityRequestId?: number | null;
+  apiStatus?: string | null;
+  statusCode?: string | null;
+  message?: string | null;
+  eligibilityResponseId?: string | null;
+  eligibilityResponseUrl?: string | null;
+  requestStatus?: string | null;
+  eligible?: boolean | null;
+  notEligibleReason?: string | null;
+}
+
+// ------------------- Waseel Pre-Authorization -------------------
+
+export interface PreAuthorizationTrackingItemResponse {
+  id?: number | null;
+  sequence?: number | null;
+  itemType?: string | null;
+  itemCode?: string | null;
+  itemDescription?: string | null;
+  nonStandardCode?: string | null;
+  nonStandardDesc?: string | null;
+  isPackage?: boolean | null;
+  isMaternity?: boolean | null;
+  quantity?: number | string | null;
+  quantityCode?: string | null;
+  unitPrice?: number | string | null;
+  discount?: number | string | null;
+  factor?: number | string | null;
+  taxPercent?: number | string | null;
+  tax?: number | string | null;
+  patientSharePercent?: number | string | null;
+  patientShare?: number | string | null;
+  payerShare?: number | string | null;
+  net?: number | string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  waseelItemId?: number | null;
+  itemDecision?: string | null;
+  reasonCodes?: string | null;
+}
+
+export interface PreAuthorizationTrackingResponse {
+  id?: number | null;
+
+  patientId?: number | null;
+  encounterId?: number | null;
+  patientInsuranceId?: number | null;
+  payorId?: number | null;
+  payorPlanId?: number | null;
+
+  providerId?: string | null;
+  providerNphiesId?: string | null;
+
+  transactionId?: number | null;
+  outgoingTransactionId?: string | null;
+  approvalRequestId?: number | null;
+  approvalResponseId?: number | null;
+  preAuthRefNo?: string | null;
+
+  eligibilityResponseId?: string | null;
+  eligibilityResponseUrl?: string | null;
+  eligibilityOfflineId?: string | null;
+  eligibilityOfflineDate?: string | null; // LocalDate -> string (YYYY-MM-DD)
+
+  dateOrdered?: string | null; // LocalDate -> string (YYYY-MM-DD)
+
+  payeeId?: number | null;
+  payeeType?: string | null;
+
+  preauthType?: string | null;
+  preauthSubType?: string | null;
+
+  episodeId?: string | null;
+  prescription?: string | null;
+
+  transfer?: boolean | null;
+  isNewBorn?: boolean | null;
+  destinationId?: string | null;
+
+  encounterStatus?: string | null;
+  encounterClass?: string | null;
+  serviceType?: string | null;
+  serviceEventType?: string | null;
+  serviceProvider?: number | null;
+  encounterStartDate?: string | null; // LocalDate -> string (YYYY-MM-DD)
+  encounterEndDate?: string | null; // LocalDate -> string (YYYY-MM-DD)
+
+  totalNet?: number | string | null; // BigDecimal
+
+  status?: string | null;
+  outcome?: string | null;
+  message?: string | null;
+  disposition?: string | null;
+  statusReason?: string | null;
+
+  isCancelled?: boolean | null;
+  cancelReason?: string | null;
+  cancelStatus?: string | null;
+  cancelOutcome?: string | null;
+  cancelMessage?: string | null;
+
+  searchCompleted?: boolean | null;
+  canCommunicate?: boolean | null;
+  canCancel?: boolean | null;
+  canResubmit?: boolean | null;
+  resubmittedFromId?: number | null;
+  resubmittedAsId?: number | null;
+  waseelClaimItemIds?: number[] | null;
+  items?: PreAuthorizationTrackingItemResponse[] | null;
+  communicationCount?: number | null;
+
+  createdDate?: string | null; // Instant -> string (ISO)
+  createdBy?: string | null;
+  lastModifiedDate?: string | null; // Instant -> string (ISO)
+  lastModifiedBy?: string | null;
+}
+
+export interface PreAuthorizationCommunicationPayloadHistory {
+  contentType?: 'TEXT' | 'ATTACHMENT' | 'TEXT_AND_ATTACHMENT' | string | null;
+  payloadValue?: string | null;
+  claimItemId?: number | null;
+  attachmentId?: number | null;
+  attachmentName?: string | null;
+  attachmentType?: string | null;
+  sizeBytes?: number | null;
+  isSentToWaseel?: boolean | null;
+  downloadUrl?: string | null;
+}
+
+export interface PreAuthorizationCommunicationHistoryResponse {
+  trackId?: number | null;
+  trackType?: string | null;
+  status?: string | null;
+  outcome?: string | null;
+  message?: string | null;
+  communicationId?: number | null;
+  transactionId?: number | null;
+  approvalResponseId?: number | null;
+  createdDate?: string | null;
+  createdBy?: string | null;
+  payloads?: PreAuthorizationCommunicationPayloadHistory[] | null;
+}
+
+export interface EncounterPreAuthorizationRefreshItem {
+  patientServiceProductId?: number | null;
+  preAuthorizationRequestId?: number | null;
+  approvalRequestId?: number | null;
+  preAuthorizationStatus?: string | null;
+  waseelStatus?: string | null;
+  canPayAsCash?: boolean | null;
+  canClonePreAuthorization?: boolean | null;
+}
+
+export interface EncounterPreAuthorizationRefreshResponse {
+  encounterId?: number | null;
+  refreshedRequestCount?: number | null;
+  approvedItemCount?: number | null;
+  rejectedItemCount?: number | null;
+  pendingItemCount?: number | null;
+  canCloseCalculation?: boolean | null;
+  message?: string | null;
+  items?: EncounterPreAuthorizationRefreshItem[] | null;
+}
+
+export interface PreAuthorizationCommunicationRequest {
+  preAuthorizationId?: number;
+  claimResponseId?: number;
+  payloads?: {
+    attachmentName?: string;
+    attachmentType?: string;
+    claimItemId?: number;
+    createdDate?: string;
+    payloadAttachment?: string;
+    payloadValue?: string;
+    attachmentId?: number;
+  }[];
+}
+
+export type CancelReason =
+  | 'SERVICE_NOT_PERFORMED'
+  | 'WRONG_INFORMATION'
+  | 'TRANSACTION_ALREADY_SUBMITTED';
+
+export type LocalPreAuthorizationDecision = 'APPROVED' | 'PARTIAL' | 'REJECTED';
+
+export type LocalPreAuthorizationDecisionRequest = {
+  decision: LocalPreAuthorizationDecision;
+  note?: string | null;
+  /** Insurance amount approved on a PARTIAL decision. */
+  approvedAmount?: number | null;
+};
+
+/** Contract split of a local pre-approval request line. */
+export type LocalPreAuthorizationCoverageResponse = {
+  netAmount: number;
+  patientShare: number;
+  insuranceShare: number;
+};
+
+export type PreAuthorizationCancelRequest = {
+  preAuthorizationId?: number;
+  approvalRequestId?: number;
+  cancelReason?: CancelReason;
+};
+
+  export interface PatientProblem {
+    id?: number;
+    patient?: any | null;
+
+    condition: string | null;
+    dateOfDiagnosis?: string | Date | null;
+    diagnosisDurationType?: 'YEARS' | 'MONTHS' | 'DAYS' | null;
+    diagnosisDuration?: number | null;
+    conditionStatus: string | null;
+    type: string | null;
+    dateOfResolution?: string | Date | null;
+    byPatient: boolean | null;
+    sourceOfInformation?: string | null;
+
+    patientIsFree: boolean;
+    freeText?: string | null;
+
+    status?: string | null;
+    cancelledBy?: string | null;
+    cancelledDate?: string | Date | null;
+    cancellationReason?: string | null;
+    createdBy?: string | null;
+    createdDate?: string | Date | null;
+    lastModifiedBy?: string | null;
+    lastModifiedDate?: string | Date | null;
+  }
 
 export interface OCRParsingResponseDTO {
    type: string | null;
@@ -4978,29 +6493,1542 @@ export interface OCRParsingResponseDTO {
    placeOfBirth: string;
 }
 
-export interface TimelineEvent {
-  date: string;
-  event_type: string;
-  title: string;
-  description: string;
-  clinical_importance: string;
-  source: string;
+export interface MedicationTestValidationPatient {
+  mrn: string;
+  fullName?: string;
+  gender?: string;
+  dob?: string;
+  [k: string]: any;
 }
 
-export interface ProcessingMetadata {
-  model: string;
-  timestamp: string;
-  input_fields_count: number;
-  timeline_event_count: number;
+export interface MedicationTestValidationEncounter {
+  visitId?: string;
+  visitType?: string;
+  plannedStartDate?: string;
+  chiefComplaint?: string;
+  patientAge?: string;
+  diagnosis?: string;
+  [k: string]: any;
 }
 
-export interface TimelineResponse {
-  request_id: string;
-  timeline: TimelineEvent[];
-  summary: string;
-  processing_metadata: ProcessingMetadata;
+export interface MedicationTestValidationDiagnosis {
+  type?: string;
+  value?: string;
+  [k: string]: any;
 }
-export type NotificationTemplateChannel = 'EMAIL' | 'IN_APP' | 'SMS' | 'WHATSAPP';
+
+export interface MedicationValidationRequestDTO {
+  patientId: number;
+  encounterId: number;
+  prescriptionId?: number;
+  // [k: string]: any;
+}
+
+export interface TestValidationRequestDTO {
+  patientId: number;
+  encounterId: number;
+  orderNumber?: number;
+  // [k: string]: any;
+}
+
+export interface ValidationQuickSummaryDTO {
+  overall_status?: string;
+  top_priority?: string;
+  [k: string]: any;
+}
+
+export interface DetailedValidationDTO {
+  item?: string;
+  severity?: string;
+  issue?: string;
+  recommendation?: string;
+  evidence?: string;
+  [k: string]: any;
+}
+
+export interface RecommendedAlternativeDTO {
+  original_item?: string;
+  alternative?: string;
+  rationale?: string;
+  [k: string]: any;
+}
+
+export interface ValidationResponseDTO {
+  quick_summary?: ValidationQuickSummaryDTO;
+  detailed_validations?: DetailedValidationDTO[];
+  recommended_alternatives?: RecommendedAlternativeDTO[];
+  confidence_score?: number;
+  timestamp?: string;
+  [k: string]: any;
+}
+
+
+
+export type WaseelSbsImportResult = {
+  totalRows: number;
+  successRows: number;
+  failedRows: number;
+  message: string;
+  errorDetails?: string;
+};
+
+export type WaseelSbsCatalog = {
+  id: number;
+  waseelItemType?: string;
+  sbsCode: string;
+  updateType?: string;
+  revisionDetails?: string;
+  shortDescription?: string;
+  longDescription?: string;
+  isActive: boolean;
+};
+
+export type WaseelItemMapping = {
+  id: number;
+  itemType?: string;
+  sourceId?: number;
+  itemCode?: string;
+  itemName?: string;
+  sbsCatalogId: number;
+  waseelItemType?: string;
+  sbsCode: string;
+  sbsDescription?: string;
+  isActive: boolean;
+  notes?: string;
+};
+
+export type PriceListSetupType =
+  | 'CASH'
+  | 'SELF_PAY'
+  | 'INSURANCE'
+  | 'CORPORATE'
+  | 'PACKAGE'
+  | 'EMPLOYEE';
+
+export type PriceListSetupStatus =
+  | 'DRAFT'
+  | 'APPROVED'
+  | 'ACTIVE'
+  | 'INACTIVE'
+  | 'EXPIRED'
+  | 'CANCELLED';
+
+export type PriceListItemType =
+  | 'MEDICATION'
+  | 'LABORATORY'
+  | 'RADIOLOGY'
+  | 'PATHOLOGY'
+  | 'SERVICE'
+  | 'PROCEDURE'
+  | 'VACCINE';
+
+// Item Price Dashboard, "Data checks" tab
+export type PriceListDataCheckKey =
+  | 'INACTIVE_SOURCE_ACTIVE_ITEM'
+  | 'MISSING_FROM_CASH'
+  | 'CASH_PRICE_DIFFERS'
+  | 'INSURANCE_WITHOUT_SBS'
+  | 'ZERO_PRICE'
+  | 'DUPLICATE_IN_LIST'
+  | 'ORPHAN_ITEM';
+
+export type PriceListDataCheckSummary = {
+  checks: { key: PriceListDataCheckKey; count: number }[];
+};
+
+export type PriceListDataCheckRow = {
+  itemType?: PriceListItemType | null;
+  sourceId?: number | null;
+  itemCode?: string | null;
+  itemName?: string | null;
+  priceListId?: number | null;
+  priceListName?: string | null;
+  priceListItemId?: number | null;
+  unitPrice?: number | null;
+  setupPrice?: number | null;
+  detail?: string | null;
+};
+
+export type PriceListDataCheckPage = {
+  key: PriceListDataCheckKey;
+  content: PriceListDataCheckRow[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+};
+
+export type PricingMethod =
+  | 'FIXED_PRICE'
+  | 'DISCOUNT'
+  | 'MARKUP'
+  | 'NO_CHARGE'
+  | 'MANUAL';
+
+  export type PriceListSetup = {
+  id?: number;
+
+  facilityId?: number;
+  facilityName?: string;
+
+  type?: PriceListSetupType;
+
+  payerId?: number;
+  payerName?: string;
+  nphiesPayerId?: number;
+  nphiesPayerName?: string;
+
+  name?: string;
+  shortName?: string;
+  description?: string;
+
+  versionNumber?: number;
+
+  effectiveFrom?: string;
+  effectiveTo?: string;
+
+  status?: PriceListSetupStatus;
+
+  currency?: string;
+  taxId?: number;
+  appliesToAllFacilities?: boolean;
+
+  createdDate?: string;
+  lastModifiedDate?: string;
+  createdBy?: string;
+  lastModifiedBy?: string;
+
+  isActive?: boolean;
+};
+
+export type PriceListSetupItem = {
+  id?: number;
+
+  priceListSetupId?: number;
+
+  waseelItemMappingId?: number;
+  sbsCatalogId?: number;
+
+  itemType?: PriceListItemType;
+
+  sourceId?: number;
+
+  itemCode?: string;
+  nonStandardCode?: string | null;
+  itemName?: string;
+
+  // Read-only: the item's name in its setup definition
+  setupItemName?: string | null;
+
+  unitPrice?: number;
+  discountPercentage?: number;
+
+  isActive?: boolean;
+
+  requiresPreAuthorization?: boolean;
+};
+export type SavePriceListSetupItemRequest = {
+  waseelItemMappingId?: number | null;
+  sbsCatalogId?: number | null;
+  itemType: PriceListItemType;
+  sourceId: number;
+  itemCode: string;
+  nonStandardCode?: string | null;
+  itemName: string;
+  pricingMethod: PricingMethod;
+  unitPrice: number;
+  discountPercentage: number;
+  isActive?: boolean;
+  requiresPreAuthorization?: boolean;
+};
+export type SavePriceListSetupRequest = {
+  facilityId: number;
+  type: PriceListSetupType;
+  payerId?: number | null;
+  nphiesPayerId?: number | null;
+  name: string;
+  shortName?: string | null;
+  description?: string | null;
+  versionNumber: number;
+  effectiveFrom: string | null;
+  effectiveTo?: string | null;
+  currency: string;
+  status?: PriceListSetupStatus;
+  appliesToAllFacilities?: boolean;
+  taxId?: number | null;
+};
+
+export type ClonePriceListSetupRequest =
+  SavePriceListSetupRequest & {
+    cloneItems: boolean;
+  };
+
+export type PriceListSetupItemImportError = {
+  rowNumber: number;
+  itemCode?: string;
+  message: string;
+};
+
+export type PriceListSetupItemImportResult = {
+  totalRows: number;
+  inserted: number;
+  updated: number;
+  failed: number;
+  errors: PriceListSetupItemImportError[];
+};
+
+export type PriceListItemCoverageStatus = 'COMPLETE' | 'PARTIAL' | string;
+export type PriceListItemPresence = 'PRESENT' | 'MISSING' | 'INACTIVE' | string;
+
+export interface PriceListItemDashboardSummary {
+  priceListCount: number;
+  uniqueItemCount: number;
+  completeItemCount: number;
+  partialItemCount: number;
+  byItemType: PriceListItemDashboardTypeCount[];
+}
+
+export interface PriceListItemDashboardTypeCount {
+  itemType: PriceListItemType;
+  itemCount: number;
+}
+
+export interface PriceListItemDashboardPage {
+  content: PriceListItemDashboardCatalogItem[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+export interface PriceListItemDashboardCatalogItem {
+  itemType: PriceListItemType;
+  sourceId: number;
+  itemCode?: string | null;
+  itemName?: string | null;
+  category?: string | null;
+  nonStandardCode?: string | null;
+  presentInCount: number;
+  missingFromCount: number;
+  coverageStatus: PriceListItemCoverageStatus;
+  coveragePercent: number;
+  minUnitPrice?: number | string | null;
+  maxUnitPrice?: number | string | null;
+  hasPriceVariance: boolean;
+}
+
+export interface PriceListItemDashboardColumn {
+  id: number;
+  name: string;
+  shortName?: string | null;
+  description?: string | null;
+  type?: PriceListSetupType | string | null;
+  status?: PriceListSetupStatus | string | null;
+  isActive?: boolean | null;
+  currency?: string | null;
+  versionNumber?: number | null;
+  effectiveFrom?: string | null;
+  effectiveTo?: string | null;
+  facilityId?: number | null;
+  facilityName?: string | null;
+  appliesToAllFacilities?: boolean | null;
+  payerId?: number | null;
+  payerName?: string | null;
+  nphiesPayerId?: number | null;
+  nphiesPayerName?: string | null;
+}
+
+export interface PriceListItemDashboardEntry {
+  id: number;
+  priceListSetupId: number;
+  waseelItemMappingId?: number | null;
+  sbsCatalogId?: number | null;
+  itemCode?: string | null;
+  nonStandardCode?: string | null;
+  itemName?: string | null;
+  category?: string | null;
+  unitPrice?: number | string | null;
+  discountPercentage?: number | string | null;
+  netPrice?: number | string | null;
+  isActive?: boolean | null;
+  requiresPreAuthorization?: boolean | null;
+  createdDate?: string | null;
+  lastModifiedDate?: string | null;
+}
+
+export interface PriceListItemDashboardCoverage {
+  priceList: PriceListItemDashboardColumn;
+  present: boolean;
+  presence: PriceListItemPresence;
+  entries: PriceListItemDashboardEntry[];
+}
+
+export interface PriceListItemDashboardCard {
+  itemType: PriceListItemType;
+  sourceId: number;
+  itemCode?: string | null;
+  itemName?: string | null;
+  category?: string | null;
+  nonStandardCode?: string | null;
+  presentInCount: number;
+  missingFromCount: number;
+  coverageStatus: PriceListItemCoverageStatus;
+  coveragePercent: number;
+  hasPriceVariance: boolean;
+  minUnitPrice?: number | string | null;
+  maxUnitPrice?: number | string | null;
+  priceLists: PriceListItemDashboardCoverage[];
+}
+
+export interface PriceListItemDashboard {
+  summary: PriceListItemDashboardSummary | null;
+  priceLists: PriceListItemDashboardColumn[];
+}
+
+export enum BillingTrigger {
+  ENCOUNTER_CREATED = 'ENCOUNTER_CREATED',
+  TREATMENT_STARTED = 'TREATMENT_STARTED',
+  ORDERED = 'ORDERED',
+  DISPENSED = 'DISPENSED',
+  SERVICE_COMPLETED = 'SERVICE_COMPLETED',
+  CHECKOUT = 'CHECKOUT',
+  MANUAL = 'MANUAL',
+  DEBIT_NOTE = 'DEBIT_NOTE',
+  SUBMIT_ORDER = 'SUBMIT_ORDER',
+  COLLECT_SAMPLE = 'COLLECT_SAMPLE',
+  ACCEPT_ORDER = 'ACCEPT_ORDER',
+  APPROVED = 'APPROVED'
+}
+
+export enum BillingEventType {
+  ENCOUNTER_CREATED = 'ENCOUNTER_CREATED',
+  TREATMENT_STARTED = 'TREATMENT_STARTED',
+  ITEM_ORDERED = 'ITEM_ORDERED',
+  ITEM_DISPENSED = 'ITEM_DISPENSED',
+  SERVICE_COMPLETED = 'SERVICE_COMPLETED',
+  ITEM_UPDATED = 'ITEM_UPDATED',
+  ITEM_CANCELLED = 'ITEM_CANCELLED',
+  ENCOUNTER_CANCELLED = 'ENCOUNTER_CANCELLED',
+  CHECKOUT = 'CHECKOUT',
+  MANUAL = 'MANUAL',
+  DEBIT_NOTE = 'DEBIT_NOTE',
+  SUBMIT_ORDER = 'SUBMIT_ORDER',
+  COLLECT_SAMPLE = 'COLLECT_SAMPLE',
+  ACCEPT_ORDER = 'ACCEPT_ORDER',
+  APPROVED = 'APPROVED'
+}
+
+export enum BillingSettlementPath {
+  REMAINING_TO_PAY = 'REMAINING_TO_PAY',
+  LEDGER_DEBIT_AT_CHECKOUT = 'LEDGER_DEBIT_AT_CHECKOUT',
+  MANUAL = 'MANUAL'
+}
+
+export type BillingRuleEvaluationRequest = {
+  billingItemType: BillingItemType;
+  billingEvent: BillingEventType;
+  serviceId?: number | null;
+  procedureId?: number | null;
+  diagnosticTestId?: number | null;
+  brandMedicationId?: number | null;
+};
+
+export type BillingRuleEvaluationResponse = {
+  ruleFound: boolean;
+  billingRuleId?: number | null;
+  billingRuleName?: string | null;
+  billingItemType?: BillingItemType | null;
+  billingTrigger?: BillingTrigger | null;
+  settlementPath?: BillingSettlementPath | null;
+  billingEvent?: BillingEventType | null;
+  eventMatches?: boolean;
+  billsOnCurrentEvent?: boolean;
+  message?: string | null;
+};
+
+export type BillingRulePaymentType = 'SELF_PAY' | 'INSURANCE' | 'BOTH';
+
+export type BillingRule = {
+  id?: number;
+  name?: string;
+  billingItemType?: BillingItemType;
+  billingTrigger?: BillingTrigger;
+  paymentType?: BillingRulePaymentType;
+  isDefault?: boolean;
+  createdBy?: string;
+  createdDate?: string;
+  lastModifiedBy?: string;
+  lastModifiedDate?: string;
+};
+
+export type SaveBillingRuleRequest = {
+  id?: number | null;
+  name: string;
+  billingItemType: BillingItemType;
+  billingTrigger: BillingTrigger;
+  paymentType: BillingRulePaymentType;
+  isDefault: boolean;
+};
+
+export type BillingConfigurationKey =
+  | 'DEFAULT_CURRENCY_ID'
+  | 'DEFAULT_PRICE_LIST_ID'
+  | 'DEFAULT_CASH_PAYER_ID'
+  | 'DEFAULT_PAYMENT_METHOD_ID'
+  | 'DEFAULT_TAX_ID'
+  | 'DECIMAL_PRECISION'
+  | 'ROUNDING_METHOD'
+  | 'PRICES_INCLUDE_TAX'
+  | 'APPLY_TAX_AUTOMATICALLY'
+  | 'ALLOW_TAX_OVERRIDE'
+  | 'ALLOW_INVOICE_WITHOUT_PAYER'
+  | 'ALLOW_MANUAL_PRICE_OVERRIDE'
+  | 'REQUIRE_PRICE_OVERRIDE_REASON'
+  | 'ALLOW_NEGATIVE_INVOICE_LINES'
+  | 'REQUIRE_ENCOUNTER_REFERENCE'
+  | 'REQUIRE_PATIENT_REFERENCE'
+  | 'ALLOW_DRAFT_INVOICE'
+  | 'AUTO_FINALIZE_INVOICE'
+  | 'ALLOW_DISCOUNT'
+  | 'ALLOW_MANUAL_DISCOUNT'
+  | 'MAXIMUM_MANUAL_DISCOUNT_PERCENTAGE'
+  | 'REQUIRE_DISCOUNT_REASON'
+  | 'ALLOW_PARTIAL_PAYMENT'
+  | 'ALLOW_MULTIPLE_PAYMENT_METHODS'
+  | 'ALLOW_OVERPAYMENT'
+  | 'ALLOW_PAYMENT_BEFORE_INVOICE_FINALIZATION'
+  | 'AUTO_CLOSE_FULLY_PAID_INVOICE'
+  | 'ALLOW_UNALLOCATED_PAYMENT'
+  | 'ALLOW_INVOICE_CANCELLATION'
+  | 'REQUIRE_CANCELLATION_REASON'
+  | 'ALLOW_CANCELLATION_AFTER_PAYMENT'
+  | 'ALLOW_CREDIT_NOTES'
+  | 'REQUIRE_CREDIT_NOTE_REASON'
+  | 'ALLOW_REOPEN_FINALIZED_INVOICE'
+  | 'REQUIRE_CANCELLATION_APPROVAL'
+  | 'INVOICE_PREFIX'
+  | 'CREDIT_NOTE_PREFIX'
+  | 'RECEIPT_PREFIX'
+  | 'PAYMENT_PREFIX'
+  | 'INCLUDE_YEAR'
+  | 'INCLUDE_FACILITY_CODE'
+  | 'SEQUENCE_LENGTH'
+  | 'RESET_FREQUENCY'
+  | 'NUMBER_SEPARATOR';
+
+export type BillingConfigurationValueType =
+  | 'STRING'
+  | 'BOOLEAN'
+  | 'INTEGER'
+  | 'LONG'
+  | 'DECIMAL'
+  | 'ENUM'
+  | 'DATE'
+  | 'DATETIME'
+  | 'JSON';
+
+export type BillingConfigurationStatus =
+  | 'DRAFT'
+  | 'ACTIVE'
+  | 'INACTIVE';
+
+export type BillingConfiguration = {
+  id?: number;
+
+  facilityId?: number;
+
+  configurationKey?:
+    BillingConfigurationKey;
+
+  valueType?:
+    BillingConfigurationValueType;
+
+  configurationValue?: string;
+
+  enumCode?: string | null;
+
+  description?: string | null;
+
+  active?: boolean;
+
+  status?:
+    BillingConfigurationStatus;
+
+  createdBy?: string;
+
+  createdDate?: string;
+
+  lastModifiedBy?: string;
+
+  lastModifiedDate?: string;
+};
+
+export type SaveBillingConfigurationRequest = {
+  facilityId: number;
+
+  configurationKey:
+    BillingConfigurationKey;
+
+  valueType:
+    BillingConfigurationValueType;
+
+  configurationValue: string;
+
+  enumCode?: string | null;
+
+  description?: string | null;
+
+  active: boolean;
+
+  status:
+    BillingConfigurationStatus;
+};
+
+export type FinancialDocumentNumbering = {
+  id?: number;
+
+  facilityId?: number;
+
+  documentType?: string;
+
+  prefix?: string;
+
+  sequenceLength?: number;
+
+  includeYear?: boolean;
+
+  includeFacilityCode?: boolean;
+
+  numberSeparator?: string;
+
+  resetFrequency?: string;
+
+  startingNumber?: number;
+
+  active?: boolean;
+
+  status?: BillingConfigurationStatus;
+};
+
+export type SaveFinancialDocumentNumberingRequest = {
+  id?: number | null;
+
+  facilityId: number;
+
+  documentType: string;
+
+  prefix: string;
+
+  sequenceLength: number;
+
+  includeYear: boolean;
+
+  includeFacilityCode: boolean;
+
+  numberSeparator: string;
+
+  resetFrequency: string;
+
+  startingNumber: number;
+
+  active: boolean;
+
+  status: BillingConfigurationStatus;
+};
+
+export type FinancialDocumentNumberingBulkRequest = {
+  facilityId: number;
+
+  configurations: SaveFinancialDocumentNumberingRequest[];
+};
+
+export type FinancialDocumentSequenceStatus = {
+  documentType?: string;
+
+  periodKey?: string;
+
+  lastNumber?: number;
+
+  nextNumber?: number;
+
+  sampleDocumentNumber?: string;
+};
+
+export type AllocateFinancialDocumentNumberRequest = {
+  documentType: string;
+  requestId: string;
+};
+
+export type AllocatedFinancialDocumentNumber = {
+  facilityId: number;
+  documentType: string;
+  documentNumber: string;
+  sequenceNumber: number;
+  periodKey?: string;
+  requestId: string;
+  configurationId?: number;
+};
+
+export type TaxType =
+  | 'PERCENTAGE'
+  | 'FIXED_AMOUNT';
+
+export type TaxCalculationType =
+  | 'EXCLUSIVE'
+  | 'INCLUSIVE';
+
+export type TaxApplicableOn =
+  | 'INVOICE'
+  | 'CHARGE_LINE'
+  | 'SERVICE'
+  | 'PROCEDURE'
+  | 'MEDICATION'
+  | 'LABORATORY'
+  | 'RADIOLOGY'
+  | 'PATHOLOGY';
+
+export type TaxCitizenCategory =
+  | 'ALL'
+  | 'CITIZEN'
+  | 'NON_CITIZEN';
+
+/*
+ * إذا كان Currency موجودًا عندك مسبقًا،
+ * لا تعيدي تعريفه.
+ */
+export type Currency =
+  string;
+
+export type Tax = {
+  id?: number;
+
+  facilityId?: number;
+
+  code?: string;
+
+  name?: string;
+
+  taxType?: TaxType;
+
+  percentage?: number | null;
+
+  fixedAmount?: number | null;
+
+  currency?: Currency | null;
+
+  calculationType?:
+    TaxCalculationType;
+
+  applicableOn?:
+    TaxApplicableOn;
+
+  citizenCategory?:
+    TaxCitizenCategory;
+
+  applyOnPatientCopayment?: boolean;
+
+  applyOnClaimShare?: boolean;
+
+  validFrom?: string;
+
+  validTo?: string | null;
+
+  isDefault?: boolean;
+
+  active?: boolean;
+
+  description?: string | null;
+};
+
+export type SaveTaxRequest = {
+  facilityId: number;
+
+  code: string;
+
+  name: string;
+
+  taxType: TaxType;
+
+  percentage?: number | null;
+
+  fixedAmount?: number | null;
+
+  currency?: Currency | null;
+
+  calculationType:
+    TaxCalculationType;
+
+  applicableOn:
+    TaxApplicableOn;
+
+  citizenCategory?:
+    TaxCitizenCategory;
+
+  applyOnPatientCopayment?: boolean;
+
+  applyOnClaimShare?: boolean;
+
+  validFrom: string;
+
+  validTo?: string | null;
+
+  isDefault?: boolean;
+
+  active?: boolean;
+
+  description?: string | null;
+};
+
+export type DiscountType =
+  | 'PERCENTAGE'
+  | 'FIXED_AMOUNT';
+
+export type DiscountApplicableOn =
+  | 'INVOICE'
+  | 'INVOICE_LINE'
+  | 'SERVICE'
+  | 'PRODUCT';
+
+
+export type Discount = {
+  id?: number;
+
+  facilityId?: number;
+
+  code?: string;
+
+  name?: string;
+
+  discountType?:
+    DiscountType;
+
+  percentage?:
+    number | null;
+
+  fixedAmount?:
+    number | null;
+
+  currency?:
+    Currency | null;
+
+  applicableOn?:
+    DiscountApplicableOn;
+
+  validFrom?: string;
+
+  validTo?:
+    string | null;
+
+  maximumDiscountAmount?:
+    number | null;
+
+  minimumInvoiceAmount?:
+    number | null;
+
+  requiresReason?:
+    boolean;
+
+  requiresApproval?:
+    boolean;
+
+  combinable?:
+    boolean;
+
+  isDefault?:
+    boolean;
+
+  active?:
+    boolean;
+
+  description?:
+    string | null;
+};
+
+export type SaveDiscountRequest = {
+  facilityId: number;
+
+  code: string;
+
+  name: string;
+
+  discountType:
+    DiscountType;
+
+  percentage?:
+    number | null;
+
+  fixedAmount?:
+    number | null;
+
+  currency?:
+    Currency | null;
+
+  applicableOn:
+    DiscountApplicableOn;
+
+  validFrom: string;
+
+  validTo?:
+    string | null;
+
+  maximumDiscountAmount?:
+    number | null;
+
+  minimumInvoiceAmount?:
+    number | null;
+
+  requiresReason?:
+    boolean;
+
+  requiresApproval?:
+    boolean;
+
+  combinable?:
+    boolean;
+
+  isDefault?:
+    boolean;
+
+  active?:
+    boolean;
+
+  description?:
+    string | null;
+};
+export type BillingWalletStatus =
+  | 'ACTIVE'
+  | 'INACTIVE'
+  | 'BLOCKED'
+  | 'CLOSED';
+
+export type BillingChargeStatus =
+  | 'DRAFT'
+  | 'OPEN'
+  | 'PARTIALLY_ALLOCATED'
+  | 'FULLY_ALLOCATED'
+  | 'CLOSED'
+  | 'CANCELLED'
+  | 'REVERSED';
+
+export type BillingChargeLineStatus =
+  | 'DRAFT'
+  | 'OPEN'
+  | 'PARTIALLY_ALLOCATED'
+  | 'FULLY_ALLOCATED'
+  | 'CLOSED'
+  | 'CANCELLED'
+  | 'REVERSED';
+
+export type BillingResponsibilityStatus =
+  | 'CALCULATED'
+  | 'PARTIALLY_ALLOCATED'
+  | 'FULLY_ALLOCATED'
+  | 'CLOSED'
+  | 'CANCELLED'
+  | 'SUPERSEDED';
+
+export type ResponsiblePartyType =
+  | 'PATIENT'
+  | 'INSURANCE'
+  | 'OTHER_PAYER';
+
+export type ResponsibilityRole =
+  | 'PRIMARY'
+  | 'SECONDARY'
+  | 'TERTIARY'
+  | string;
+
+export type BillingLedgerSourceChannel =
+  | 'BILLING_ENGINE'
+  | 'CASHIER'
+  | 'PATIENT_PORTAL'
+  | 'INSURANCE'
+  | 'API'
+  | 'SYSTEM'
+  | 'MANUAL';
+
+export type BillingPaymentStatus =
+  | 'PENDING'
+  | 'PROCESSING'
+  | 'COMPLETED'
+  | 'FAILED'
+  | 'CANCELLED'
+  | 'REFUNDED';
+
+export type BillingPaymentTransactionStatus =
+  | 'PENDING'
+  | 'PROCESSING'
+  | 'SUCCESS'
+  | 'FAILED'
+  | 'CANCELLED'
+  | 'REVERSED';
+
+export type BillingPaymentTransactionType =
+  | 'PAYMENT'
+  | 'AUTHORIZATION'
+  | 'CAPTURE'
+  | 'REFUND'
+  | 'VOID'
+  | 'REVERSAL';
+
+export type BillingRefundStatus =
+  | 'REQUESTED'
+  | 'APPROVED'
+  | 'PROCESSING'
+  | 'PARTIALLY_COMPLETED'
+  | 'COMPLETED'
+  | 'REJECTED'
+  | 'CANCELLED'
+  | 'REVERSED'
+  | 'FAILED';
+
+export type BillingRefundSourceType =
+  | 'ORIGINAL_PAYMENT'
+  | 'WALLET_AVAILABLE'
+  | 'OVERPAYMENT'
+  | 'MANUAL_ADJUSTMENT'
+  | string;
+
+export type BillingCancellationReason =
+  | 'SERVICE_DELETED'
+  | 'QUANTITY_ZERO'
+  | 'ENCOUNTER_CANCELLED'
+  | 'SERVICE_CANCELLED'
+  | 'ORDER_CANCELLED'
+  | 'CLINICAL_DECISION'
+  | 'DUPLICATE_ENTRY'
+  | 'MANUAL_CANCELLATION';
+
+export type BillingWalletSummary = {
+  walletId: number | null;
+  creditedAmount: number;
+  availableBalance: number;
+  reservedBalance: number;
+  consumedAmount: number;
+  refundedAmount: number;
+  currency: Currency | null;
+  status: BillingWalletStatus | null;
+};
+
+export type BillingResponsibilitySummary = {
+  responsibilityId: number;
+  responsiblePartyType: ResponsiblePartyType;
+  responsibilityRole: ResponsibilityRole;
+  payerId: number | null;
+  patientInsuranceId: number | null;
+  responsibilityAmount: number;
+  allocatedAmount: number;
+  outstandingAmount: number;
+  coveragePercentage: number;
+  deductibleAmount: number;
+  copayAmount: number;
+  coinsuranceAmount: number;
+  nonCoveredAmount: number;
+  currency: Currency;
+  status: BillingResponsibilityStatus;
+};
+
+export type EncounterBillingItemSummary = {
+  patientServiceProductId: number | null;
+  chargeLineId: number;
+  billingItemType: string | null;
+  sourceId: number | null;
+  itemCode: string | null;
+  itemName: string | null;
+  itemDescription?: string | null;
+  serviceSource?: string | null;
+  quantity: number;
+  unitPrice: number;
+  setupUnitPrice?: number | null;
+  priceSource?: string | null;
+  priceListItemCode?: string | null;
+  grossAmount: number;
+  discountAmount: number;
+  exemptionAmount: number;
+  taxAmount: number;
+  taxRate?: number | null;
+  discountType?: string | null;
+  discountRate?: number | null;
+  discountSource?: string | null;
+  discountReason?: string | null;
+  netAmount: number;
+  patientResponsibilityAmount: number;
+  insuranceResponsibilityAmount: number;
+  otherPayerResponsibilityAmount: number;
+  reservedAmount: number;
+  allocatedAmount: number;
+  outstandingAmount: number;
+  exempted: boolean;
+  currency: Currency;
+  status: BillingChargeLineStatus;
+  chargedAt?: string | null;
+  responsibilities: BillingResponsibilitySummary[];
+  clinicalStatus?: string | null;
+  patientTaxAmount?: number | null;
+  insuranceTaxAmount?: number | null;
+  priceListName?: string | null;
+};
+
+export type WaseelBenefitDetail = {
+  categoryKey?: string | null;
+  itemName?: string | null;
+  itemCode?: string | null;
+  typeDisplay?: string | null;
+  typeCode?: string | null;
+  value?: string | null;
+  unit?: string | null;
+};
+
+export type InsuranceBenefitRule = {
+  id?: number | null;
+  benefitCategory?: string | null;
+  itemName?: string | null;
+  itemCode?: string | null;
+  networkType?: string | null;
+  providerType?: string | null;
+  term?: string | null;
+  unit?: string | null;
+  currency?: string | null;
+  maximumBenefit?: number | null;
+  approvalLimit?: number | null;
+  patientCopaymentPercentage?: number | null;
+  patientMaximumCopayment?: number | null;
+  globalDefault?: boolean | null;
+  exceptionsJson?: string | null;
+};
+
+export type WaseelCoverageDetails = {
+  eligibilityRequestId?: number | null;
+  eligibilityResponseId?: string | null;
+  patientInsuranceId?: number | null;
+  memberId?: string | null;
+  policyNumber?: string | null;
+  policyHolder?: string | null;
+  network?: string | null;
+  inforce?: string | null;
+  coverageStatus?: string | null;
+  copaymentPercent?: number | null;
+  copaymentCap?: number | null;
+  eligibilityCheckedAt?: string | null;
+  benefits?: WaseelBenefitDetail[];
+  benefitRules?: InsuranceBenefitRule[];
+  policyClassName?: string | null;
+  expiryDate?: string | null;
+  payerName?: string | null;
+  coverageType?: string | null;
+  relationWithSubscriber?: string | null;
+  planCode?: string | null;
+  groupName?: string | null;
+  groupNumber?: string | null;
+};
+
+export type EncounterBillingSummary = {
+  chargeId: number | null;
+  chargeNumber: string | null;
+  patientId: number;
+  encounterId: number;
+  chargeDate: string | null;
+  currency: Currency | null;
+  grossAmount: number;
+  discountAmount: number;
+  exemptionAmount: number;
+  taxAmount: number;
+  netAmount: number;
+  allocatedAmount: number;
+  outstandingAmount: number;
+  lineCount: number;
+  chargeStatus: BillingChargeStatus | null;
+  patientResponsibilityAmount: number;
+  patientAllocatedAmount: number;
+  patientOutstandingAmount: number;
+  patientWalletSettledAmount?: number;
+  patientDebitSettledAmount?: number;
+  insuranceResponsibilityAmount: number;
+  insuranceAllocatedAmount: number;
+  insuranceOutstandingAmount: number;
+  otherPayerResponsibilityAmount: number;
+  otherPayerAllocatedAmount: number;
+  otherPayerOutstandingAmount: number;
+  wallet: BillingWalletSummary;
+  invoiceId?: number | null;
+  invoiceNumber?: string | null;
+  invoiceTotalAmount?: number;
+  invoicePaidAmount?: number;
+  invoiceOutstandingAmount?: number;
+  items: EncounterBillingItemSummary[];
+  coverageType?: string | null;
+  patientInsuranceId?: number | null;
+  /** Wallet reserved or applied on this encounter only. */
+  encounterWalletAmount?: number;
+};
+
+export type CreateAdvancePaymentRequest = {
+  patientId: number;
+  encounterId?: number | null;
+  facilityId?: number | null;
+  paymentCategory: string;
+  payerType: string;
+  payerId?: number | null;
+  amount: number;
+  currency: Currency;
+  paymentStatus: BillingPaymentStatus;
+  transactionType: BillingPaymentTransactionType;
+  paymentMethodId: number;
+  paymentMethodCode: string;
+  transactionStatus: BillingPaymentTransactionStatus;
+  receiptNumber?: string | null;
+  externalReference?: string | null;
+  authorizationCode?: string | null;
+  processorReference?: string | null;
+  cardLastFour?: string | null;
+  bankReference?: string | null;
+  cashRegisterId?: number | null;
+  notes?: string | null;
+  patientServiceProductIds?: number[];
+  requestId: string;
+};
+
+export type BillingPaymentReservationResult = {
+  patientServiceProductId: number;
+  reservationId: number | null;
+  reservationNumber: string | null;
+  itemDescription?: string | null;
+  billingItemType?: string | null;
+  patientResponsibilityAmount: number;
+  reservedAmount: number;
+  uncoveredAmount: number;
+  fullyCovered: boolean;
+};
+
+export type BillingPaymentResult = {
+  paymentId: number;
+  paymentNumber: string;
+  receiptNumber?: string | null;
+  paymentTransactionId: number | null;
+  paymentTransactionNumber: string | null;
+  walletId: number;
+  paymentAmount: number;
+  walletAvailableBalance: number;
+  walletReservedBalance: number;
+  walletConsumedAmount: number;
+  walletRefundedAmount: number;
+  totalReservedAmount: number;
+  currency: Currency;
+  paymentStatus: BillingPaymentStatus;
+  transactionStatus: BillingPaymentTransactionStatus | null;
+  reservations: BillingPaymentReservationResult[];
+};
+
+export type BillingCheckoutRequest = {
+  chargeId: number;
+  allowDebit: boolean;
+  creditLimit: number;
+  debitApprovalRequired: boolean;
+  approvedBy?: string | null;
+  debitDueDate?: string | null;
+  checkoutBy: string;
+  requestId: string;
+  sourceChannel: BillingLedgerSourceChannel;
+};
+
+export type BillingCheckoutLineResult = {
+  chargeLineId: number;
+  patientServiceProductId: number;
+  responsibilityId: number;
+  originalResponsibilityAmount: number;
+  reservedAllocationAmount: number;
+  availableWalletAllocationAmount: number;
+  debitAllocationAmount: number;
+  finalOutstandingAmount: number;
+  settled: boolean;
+};
+
+export type BillingCheckoutResult = {
+  chargeId: number;
+  chargeNumber: string;
+  patientId: number;
+  encounterId: number;
+  netAmount: number;
+  reservedAllocatedAmount: number;
+  availableWalletAllocatedAmount: number;
+  debitCreatedAmount: number;
+  patientOutstandingAmount: number;
+  insuranceOutstandingAmount: number;
+  otherPayerOutstandingAmount: number;
+  totalOutstandingAmount: number;
+  currency: Currency;
+  chargeStatus: BillingChargeStatus;
+  patientSettled: boolean;
+  financiallyClosed: boolean;
+  lines: BillingCheckoutLineResult[];
+};
+
+export type BillingCancellationRequest = {
+  patientServiceProductId: number;
+  cancellationReason: BillingCancellationReason;
+  reason: string;
+  cancelledBy: string;
+  requestId: string;
+  sourceChannel: BillingLedgerSourceChannel;
+};
+
+export type ServiceCancellationBeforeInvoiceRequest = {
+  patientServiceProductId: number;
+  reason: string;
+};
+
+export type BillingCancellationResult = {
+  patientServiceProductId: number;
+  chargeId: number | null;
+  chargeLineId: number | null;
+  walletAllocationReversedAmount: number;
+  debitAllocationReversedAmount: number;
+  totalReversedAllocationAmount: number;
+  releasedReservationAmount: number;
+  walletAvailableBalance: number;
+  walletReservedBalance: number;
+  walletConsumedAmount: number;
+  cancelled: boolean;
+};
+
+export type BillingRefundRequest = {
+  patientId: number;
+  encounterId?: number | null;
+  facilityId?: number | null;
+  originalPaymentId?: number | null;
+  originalPaymentTransactionId?: number | null;
+  refundSourceType: BillingRefundSourceType;
+  requestedAmount: number;
+  refundMethodCode: string;
+  refundMethodId: number;
+  requestedBy: string;
+  reason: string;
+  externalReference?: string | null;
+  processorReference?: string | null;
+  referenceDocumentType?: string | null;
+  referenceDocumentId?: number | null;
+  referenceDocumentNumber?: string | null;
+  notes?: string | null;
+  requestId: string;
+  sourceChannel: BillingLedgerSourceChannel;
+};
+
+export type BillingRefundResult = {
+  refundId: number;
+  refundNumber: string;
+  refundPaymentTransactionId: number | null;
+  refundPaymentTransactionNumber: string | null;
+  walletId: number;
+  originalPaymentId: number | null;
+  requestedAmount: number;
+  approvedAmount: number;
+  refundedAmount: number;
+  reversedAmount: number;
+  walletAvailableBalance: number;
+  walletReservedBalance: number;
+  walletConsumedAmount: number;
+  walletRefundedAmount: number;
+  currency: Currency;
+  refundSourceType: BillingRefundSourceType;
+  status: BillingRefundStatus;
+  financialDocumentId?: number | null;
+  documentNumber?: string | null;
+};
+
+export type BillingRefundReversalRequest = {
+  refundId: number;
+  amount: number;
+  reason: string;
+  reversedBy: string;
+  requestId: string;
+  sourceChannel: BillingLedgerSourceChannel;
+};
+
+export type BillingRefundReversalResult = {
+  originalRefundId: number;
+  reversalRefundId: number;
+  reversalRefundNumber: string;
+  reversedAmount: number;
+  remainingReversibleAmount: number;
+  walletAvailableBalance: number;
+  walletRefundedAmount: number;
+  originalRefundStatus: BillingRefundStatus;
+  reversalStatus: BillingRefundStatus;
+};
+
+/*
+ * Add these types to:
+ * src/types/model-types-new.ts
+ */
+
+export type BillingCoverageType =
+  | 'SELF_PAY'
+  | 'INSURANCE';
+
+export type PrepareDefaultServiceItem = {
+  serviceId: number;
+  quantity: number;
+  sequence: number;
+  isExempted: boolean;
+};
+
+export type PrepareDefaultProcedureItem = {
+  procedureId: number;
+  sequence: number;
+  isExempted: boolean;
+};
+
+export type PrepareDefaultServicesRequest = {
+  patientId: number;
+  facilityId: number;
+  currency: Currency;
+  coverageType: BillingCoverageType;
+  patientInsuranceId: number | null;
+  items: PrepareDefaultServiceItem[];
+  procedures?: PrepareDefaultProcedureItem[];
+  requestId: string;
+  payZeroNow?: boolean | null;
+  acceptUncoveredAsCash?: boolean | null;
+};
+
+export type PreparedDefaultServiceResult = {
+  patientServiceProductId: number;
+  serviceId: number;
+  sequence: number;
+  billingResult: BillingOperationResult;
+};
+
+export type PreparedDefaultProcedureResult = {
+  patientServiceProductId: number;
+  patientProcedureId: number;
+  procedureId: number;
+  sequence: number;
+  billingResult: BillingOperationResult;
+};
+
+export type PrepareDefaultServicesResult = {
+  patientId: number;
+  encounterId: number;
+  facilityId: number;
+  coverageType: BillingCoverageType;
+  patientInsuranceId: number | null;
+  items: PreparedDefaultServiceResult[];
+  procedures?: PreparedDefaultProcedureResult[];
+  processed: boolean;
+  message: string;
+};
+
+export type PreviewDefaultServicesPricingRequest = {
+  patientId: number;
+  facilityId: number;
+  currency: Currency;
+  coverageType: BillingCoverageType;
+  patientInsuranceId: number | null;
+  items: PrepareDefaultServiceItem[];
+  procedures?: PrepareDefaultProcedureItem[];
+};
+
+export type PreviewDefaultServicePricingResult = {
+  serviceId: number | null;
+  procedureId?: number | null;
+  sequence: number;
+  setupUnitPrice: number | null;
+  unitPrice: number | null;
+  grossAmount: number | null;
+  discountAmount: number | null;
+  taxAmount: number | null;
+  netAmount: number | null;
+  priceSource: string | null;
+  priceListItemCode: string | null;
+  patientShareAmount?: number | null;
+  insuranceShareAmount?: number | null;
+  insuranceVisit?: boolean;
+  coveredByInsurance?: boolean;
+  requiresCashConfirmation?: boolean;
+  notCoveredReason?: string | null;
+  cashUnitPrice?: number | null;
+  /** The coverage contract holds this service for pre-approval; shares are zero until the decision. */
+  preAuthorizationRequired?: boolean;
+  contractCashReason?: string | null;
+};
+
+export type PreviewDefaultServicesPricingResult = {
+  patientId: number;
+  encounterId: number;
+  facilityId: number;
+  coverageType: BillingCoverageType;
+  patientInsuranceId: number | null;
+  currency: Currency;
+  grossAmount: number;
+  discountAmount: number;
+  taxAmount: number;
+  netAmount: number;
+  items: PreviewDefaultServicePricingResult[];
+  procedures?: PreviewDefaultServicePricingResult[];
+};
+
+export type BillingOperationResult = {
+  patientServiceProductId: number;
+  chargeId: number | null;
+  chargeLineId: number | null;
+  pricingSnapshotId: number | null;
+  grossAmount: number;
+  discountAmount: number;
+  exemptionAmount: number;
+  taxAmount: number;
+  netAmount: number;
+  patientResponsibilityAmount: number;
+  insuranceResponsibilityAmount: number;
+  reservedAmount: number;
+  processed: boolean;
+  message: string | null;
+};
+
+/*
+ * Keep your existing billing types below these additions:
+ *
+ * BillingWalletStatus
+ * BillingChargeStatus
+ * BillingChargeLineStatus
+ * BillingResponsibilityStatus
+ * ResponsiblePartyType
+ * BillingWalletSummary
+ * EncounterBillingItemSummary
+ * EncounterBillingSummary
+ * CreateAdvancePaymentRequest
+ * BillingPaymentResult
+ * BillingCheckoutRequest
+ * BillingCheckoutResult
+ * BillingCancellationRequest
+ * BillingCancellationResult
+ * BillingRefundRequest
+ * BillingRefundResult
+ * BillingRefundReversalRequest
+ * BillingRefundReversalResult
+ */
+export type NotificationTemplateChannel = 'EMAIL' | 'IN_APP' | 'SMS' | 'WHATSAPP' | 'PUSH';
+
+export type WhatsAppLanguageCode = string;
+
+export type WhatsAppTemplateCategory = string;
+
+export type WhatsAppHeaderType = string;
+
+export type WhatsAppButtonType = string;
+
+export interface WhatsAppButton {
+  type?: WhatsAppButtonType | null;
+  text?: string | null;
+  url?: string | null;
+  phoneNumber?: string | null;
+  couponCode?: string | null;
+  flowId?: string | null;
+}
+
+export interface WhatsAppTemplateParameter {
+  parameterName?: string | null;
+  exampleValue?: string | null;
+}
 
 export type WhatsAppLanguageCode = string;
 
@@ -5033,6 +8061,7 @@ export type NotificationPriority = string;
 export type RecipientRule =
   | 'PATIENT_EMAIL'
   | 'PATIENT_PHONE'
+  | 'PATIENT_USER'
   | 'PRACTITIONER_EMAIL'
   | 'PRACTITIONER_PHONE'
   | 'DATA'
@@ -5042,7 +8071,8 @@ export type RecipientRule =
   | 'CURRENT_USER'
   | 'CURRENT_USER_PHONE'
   | 'CREATED_BY_USER'
-  | 'CREATED_BY_USER_PHONE';
+  | 'CREATED_BY_USER_PHONE'
+  | 'TASK_USER';
 
 export interface NotificationHeaderResponseVM {
   id?: number;
@@ -5252,6 +8282,285 @@ export interface NotificationEventResponseVM {
   createdDate?: string | Date | null;
 }
 
+export type ClaimStatus =
+  | 'DRAFT'
+  | 'SUBMITTING'
+  | 'SUBMITTED'
+  | 'ACCEPTED'
+  | 'REJECTED'
+  | 'FAILED';
+
+export interface ClaimTrackingItemResponse {
+  id?: number | null;
+  sequence?: number | null;
+  patientServiceProductId?: number | null;
+  financialDocumentItemId?: number | null;
+  billingChargeLineId?: number | null;
+  itemType?: string | null;
+  itemCode?: string | null;
+  itemDescription?: string | null;
+  invoiceNo?: string | null;
+  quantity?: number | null;
+  unitPrice?: number | null;
+  net?: number | null;
+  patientShare?: number | null;
+  payerShare?: number | null;
+}
+
+export interface ClaimValidationError {
+  code?: string | null;
+  message?: string | null;
+  section?: string | null;
+}
+
+export interface ClaimTrackingResponse {
+  id?: number | null;
+  patientId?: number | null;
+  encounterId?: number | null;
+  financialDocumentId?: number | null;
+  preAuthorizationId?: number | null;
+  patientInsuranceId?: number | null;
+  claimType?: string | null;
+  claimSubType?: string | null;
+  uploadName?: string | null;
+  uploadId?: number | null;
+  provClaimNo?: string | null;
+  claimReference?: string | null;
+  preAuthRefNo?: string | null;
+  approvalResponseId?: number | null;
+  totalNet?: number | null;
+  status?: ClaimStatus | string | null;
+  outcome?: string | null;
+  message?: string | null;
+  submittedAt?: string | Date | null;
+  createdDate?: string | Date | null;
+  createdBy?: string | null;
+  lastModifiedDate?: string | Date | null;
+  lastModifiedBy?: string | null;
+  canResubmit?: boolean | null;
+  canRefreshUpload?: boolean | null;
+  items?: ClaimTrackingItemResponse[] | null;
+  validationErrors?: ClaimValidationError[] | null;
+  statusDescription?: string | null;
+}
+
+export interface ClaimSubmissionResponse {
+  id?: number | null;
+  encounterId?: number | null;
+  financialDocumentId?: number | null;
+  preAuthorizationId?: number | null;
+  claimType?: string | null;
+  claimSubType?: string | null;
+  uploadName?: string | null;
+  uploadId?: number | null;
+  provClaimNo?: string | null;
+  claimReference?: string | null;
+  preAuthRefNo?: string | null;
+  totalNet?: number | null;
+  status?: ClaimStatus | string | null;
+  outcome?: string | null;
+  message?: string | null;
+  submittedAt?: string | Date | null;
+}
+
+export interface PendingClaimInvoiceResponse {
+  financialDocumentId?: number | null;
+  documentNumber?: string | null;
+  encounterId?: number | null;
+  encounter?: PatientEncounter | null;
+  encounterType?: string | null;
+  patientId?: number | null;
+  patient?: Patient | null;
+  payorId?: number | null;
+  claimReference?: string | null;
+  totalAmount?: number | null;
+  currency?: string | null;
+  createdDate?: string | Date | null;
+  claimType?: string | null;
+  claimSubType?: string | null;
+  matchingItemCount?: number | null;
+  matchingNetAmount?: number | null;
+  selectable?: boolean | null;
+  rejectedClaim?: boolean | null;
+  rejectionMessage?: string | null;
+}
+
+export interface ClaimBatchSubmitResponse {
+  uploadName?: string | null;
+  uploadId?: number | null;
+  outcome?: string | null;
+  message?: string | null;
+  submittedClaimCount?: number | null;
+  claims?: ClaimSubmissionResponse[] | null;
+}
+
+export interface WaseelClaimUploadResponse {
+  transcationLogId?: number | null;
+  message?: string | null;
+  uploadId?: number | null;
+  providerId?: number | null;
+  uploadName?: string | null;
+  uploadDate?: string | null;
+  noOfNotUploadedClaims?: number | null;
+  noOfUploadedClaims?: number | null;
+  totalAmtOfUploadedClaims?: number | null;
+  noOfAcceptedClaims?: number | null;
+  totalAmtOfAcceptedClaims?: number | null;
+  noOfNotAcceptedClaims?: number | null;
+  totalAmtOfNotAcceptedClaims?: number | null;
+  lastModifiedDate?: string | null;
+  ratioOfAccepted?: number | null;
+  ratioOfNotAccepted?: number | null;
+}
+
+export interface ClaimSettlementRowResponse {
+  claimId?: number | null;
+  settlementNo?: string | null;
+  settlementDate?: string | null;
+  insuranceCompany?: string | null;
+  tpa?: string | null;
+  claimNo?: string | null;
+  claimDate?: string | null;
+  billedAmount?: number | null;
+  approvedAmount?: number | null;
+  rejectedAmount?: number | null;
+  patientShare?: number | null;
+  insuranceAmount?: number | null;
+  paidAmount?: number | null;
+  outstandingAmount?: number | null;
+  settlementStatus?: string | null;
+  patientId?: number | null;
+  patientName?: string | null;
+  medicalRecordNumber?: string | null;
+  sexAtBirth?: string | null;
+  dateOfBirth?: string | null;
+  invoiceNumber?: string | null;
+  visitNumber?: string | null;
+  visitType?: string | null;
+}
+
+export interface InsurancePayerReceivablesSummaryResponse {
+  payerId?: number | null;
+  payerName?: string | null;
+  currency?: string | null;
+  totalBilled?: number | null;
+  totalReceived?: number | null;
+  outstandingBalance?: number | null;
+  pendingClaims?: number | null;
+  paidClaims?: number | null;
+  partiallyPaidClaims?: number | null;
+  rejectedClaims?: number | null;
+  cancelledClaims?: number | null;
+  overallStatus?: string | null;
+}
+
+export interface PatientEncounterFieldAudit {
+  id: number;
+  patientEncounter: PatientEncounter;
+  fieldName: string;
+  operationType: string;
+  oldValue: string | null;
+  newValue: string | null;
+  logDate: string;
+  logBy: string | null;
+}
+
+export interface EncounterAssessmentLog {
+  id: number;
+  encounterAssessment: EncounterAssessment;
+  fieldName: string;
+  operationType: string;
+  oldValue: string | null;
+  newValue: string | null;
+  logDate: string;
+  logBy: string | null;
+}
+
+export interface EncounterPlanFieldAudit {
+  id: number;
+  encounterPlanId: number;
+  fieldName: string;
+  operationType: string;
+  oldValue?: string | null;
+  newValue?: string | null;
+  logDate: string;
+  logBy: string;
+}
+
+export interface FLACCPainScale {
+  id: number;
+
+  patientId: number;
+  encounterId: number;
+
+  face: string;
+  legs: string;
+  activity: string;
+  cry: string;
+  consolability: string;
+
+  totalScore: number;
+  status: string;
+
+  cancellationReason?: string;
+  cancelledAt?: string;
+  cancelledBy?: string;
+
+  createdBy: string;
+  createdDate: string;
+
+  lastModifiedBy?: string;
+  lastModifiedDate?: string;
+  painLevel?: string;
+}
+
+export interface FLACCPainScaleCreateDTO {
+  patientId: number;
+  encounterId: number;
+
+  face: string;
+  legs: string;
+  activity: string;
+  cry: string;
+  consolability: string;
+}
+
+export interface FLACCPainScaleUpdateDTO {
+  id: number;
+
+  patientId: number;
+  encounterId: number;
+
+  face: string;
+  legs: string;
+  activity: string;
+  cry: string;
+  consolability: string;
+}
+
+export interface TimelineEvent {
+  date: string;
+  event_type: string;
+  title: string;
+  description: string;
+  clinical_importance: string;
+  source: string;
+}
+
+export interface ProcessingMetadata {
+  model: string;
+  timestamp: string;
+  input_fields_count: number;
+  timeline_event_count: number;
+}
+
+export interface TimelineResponse {
+  request_id: string;
+  timeline: TimelineEvent[];
+  summary: string;
+  processing_metadata: ProcessingMetadata;
+}
+
 export interface AutoPopulateRequest {
   userText: string;
   patientId: number;
@@ -5304,69 +8613,1671 @@ export interface AutoPopulationResponse {
   warnings: AutoPopulationWarning[];
   processing_metadata?: Record<string, any>;
 }
-export interface MedicationTestValidationPatient {
-  mrn: string;
-  fullName?: string;
-  gender?: string;
-  dob?: string;
-  [k: string]: any;
+export interface DischargeReportSection {
+  section_name: string;
+  content: string;
+  confidence: number;
+  sources: string[];
 }
 
-export interface MedicationTestValidationEncounter {
-  visitId?: string;
-  visitType?: string;
-  plannedStartDate?: string;
-  chiefComplaint?: string;
-  patientAge?: string;
-  diagnosis?: string;
-  [k: string]: any;
-}
-
-export interface MedicationTestValidationDiagnosis {
-  type?: string;
-  value?: string;
-  [k: string]: any;
-}
-
-export interface MedicationValidationRequestDTO {
-  patientId: number;
-  encounterId: number;
-  // [k: string]: any;
-}
-
-export interface TestValidationRequestDTO {
-  patientId: number;
-  encounterId: number;
-  // [k: string]: any;
-}
-
-export interface ValidationQuickSummaryDTO {
-  overall_status?: string;
-  top_priority?: string;
-  [k: string]: any;
-}
-
-export interface DetailedValidationDTO {
-  item?: string;
-  severity?: string;
-  issue?: string;
-  recommendation?: string;
-  evidence?: string;
-  [k: string]: any;
-}
-
-export interface RecommendedAlternativeDTO {
-  original_item?: string;
-  alternative?: string;
-  rationale?: string;
-  [k: string]: any;
-}
-
-export interface ValidationResponseDTO {
-  quick_summary?: ValidationQuickSummaryDTO;
-  detailed_validations?: DetailedValidationDTO[];
-  recommended_alternatives?: RecommendedAlternativeDTO[];
+export interface DischargeReportResponse {
+  patient_id: string;
+  generation_timestamp: string;
+  generation_mode: string;
+  report_sections: DischargeReportSection[];
+  full_report_text: string;
+  template_used?: Record<string, any> | null;
   confidence_score?: number;
-  timestamp?: string;
-  [k: string]: any;
+  disclaimer?: string;
+  requires_physician_review?: boolean;
+}
+
+export interface NephrologyKidneyAssessment {
+  id: number;
+
+  patientId: number;
+  encounterId: number;
+
+  ckdStage?: string | null;
+  kidneyCondition?: string | null;
+  causeOfKidneyDisease?: string | null;
+  otherCauseOfKidneyDisease?: string | null;
+
+  diabetes?: boolean | null;
+  hypertension?: boolean | null;
+  proteinuria?: boolean | null;
+  hematuria?: boolean | null;
+
+  isActive: boolean;
+
+  createdBy?: string | null;
+  createdDate?: string | null;
+  lastModifiedBy?: string | null;
+  lastModifiedDate?: string | null;
+}
+
+export interface NephrologyKidneyAssessmentCreateDTO {
+  patientId: number;
+  encounterId: number;
+
+  ckdStage?: string | null;
+  kidneyCondition?: string | null;
+  causeOfKidneyDisease?: string | null;
+  otherCauseOfKidneyDisease?: string | null;
+
+  diabetes?: boolean | null;
+  hypertension?: boolean | null;
+  proteinuria?: boolean | null;
+  hematuria?: boolean | null;
+}
+
+export interface NephrologyKidneyAssessmentUpdateDTO {
+  id: number;
+
+  ckdStage?: string | null;
+  kidneyCondition?: string | null;
+  causeOfKidneyDisease?: string | null;
+  otherCauseOfKidneyDisease?: string | null;
+
+  diabetes?: boolean | null;
+  hypertension?: boolean | null;
+  proteinuria?: boolean | null;
+  hematuria?: boolean | null;
+}
+
+export interface NephrologyRenalFunction {
+  id: number;
+
+  patientId: number;
+  encounterId: number;
+
+  egfr?: number | null;
+  creatinine?: number | null;
+  bun?: number | null;
+  hemoglobin?: number | null;
+
+  potassium?: number | null;
+  sodium?: number | null;
+  calcium?: number | null;
+  phosphorus?: number | null;
+
+  isActive: boolean;
+
+  createdBy?: string | null;
+  createdDate?: string | null;
+  lastModifiedBy?: string | null;
+  lastModifiedDate?: string | null;
+}
+
+export interface NephrologyRenalFunctionCreateDTO {
+  patientId: number;
+  encounterId: number;
+
+  egfr?: number | null;
+  creatinine?: number | null;
+  bun?: number | null;
+  hemoglobin?: number | null;
+
+  potassium?: number | null;
+  sodium?: number | null;
+  calcium?: number | null;
+  phosphorus?: number | null;
+}
+
+export interface NephrologyRenalFunctionUpdateDTO {
+  id: number;
+
+  egfr?: number | null;
+  creatinine?: number | null;
+  bun?: number | null;
+  hemoglobin?: number | null;
+
+  potassium?: number | null;
+  sodium?: number | null;
+  calcium?: number | null;
+  phosphorus?: number | null;
+}
+
+export interface NephrologyTreatmentPlan {
+  id: number;
+
+  patientId: number;
+  encounterId: number;
+
+  treatmentType?: string | null;
+
+  frequency?: number | null;
+  schedule?: string[] | null;
+  dialysisDuration?: number | null;
+  durationType?: string | null;
+
+  dryWeight?: number | null;
+  targetWeight?: number | null;
+  dialysisAccess?: string | null;
+  accessSite?: string | null;
+  otherAccessSite?: string | null;
+
+  bloodFlowRate?: number | null;
+  dialysateFlow?: number | null;
+  dialysate?: string | null;
+
+  nephrologistId?: number | null;
+  startDate?: string | null;
+  status?: string | null;
+
+  isActive: boolean;
+
+  createdBy?: string | null;
+  createdDate?: string | null;
+  lastModifiedBy?: string | null;
+  lastModifiedDate?: string | null;
+}
+
+export interface NephrologyTreatmentPlanCreateDTO {
+  patientId: number;
+  encounterId: number;
+
+  treatmentType?: string | null;
+
+  frequency?: number | null;
+  schedule?: string[] | null;
+  dialysisDuration?: number | null;
+  durationType?: string | null;
+
+  dryWeight?: number | null;
+  targetWeight?: number | null;
+  dialysisAccess?: string | null;
+  accessSite?: string | null;
+  otherAccessSite?: string | null;
+
+  bloodFlowRate?: number | null;
+  dialysateFlow?: number | null;
+  dialysate?: string | null;
+
+  nephrologistId?: number | null;
+  startDate?: string | null;
+  status?: string | null;
+}
+
+export interface NephrologyTreatmentPlanUpdateDTO {
+  id: number;
+
+  treatmentType?: string | null;
+
+  frequency?: number | null;
+  schedule?: string[] | null;
+  dialysisDuration?: number | null;
+  durationType?: string | null;
+
+  dryWeight?: number | null;
+  targetWeight?: number | null;
+  dialysisAccess?: string | null;
+  accessSite?: string | null;
+  otherAccessSite?: string | null;
+
+  bloodFlowRate?: number | null;
+  dialysateFlow?: number | null;
+  dialysate?: string | null;
+
+  nephrologistId?: number | null;
+  startDate?: string | null;
+  status?: string | null;
+}
+
+export interface DialysisSession {
+  id: number;
+
+  patientId: number;
+  encounterId: number;
+
+  chairStation?: string | null;
+  machine?: string | null;
+  date?: string | null;
+
+  startTime?: string | null;
+  endTime?: string | null;
+  shift?: string | null;
+
+  assignedNurseId?: number | null;
+  nephrologistId?: number | null;
+  treatmentPlanId?: number | null;
+
+  preWeight?: number | null;
+  dryWeight?: number | null;
+  weightGain?: number | null;
+  interdialyticWeightGain?: number | null;
+
+  bloodPressureSystolic?: number | null;
+  bloodPressureDiastolic?: number | null;
+  heartRate?: number | null;
+  temperature?: number | null;
+  respiratoryRate?: number | null;
+  oxygenSaturation?: number | null;
+
+  symptoms?: string | null;
+  edema?: string | null;
+  preAccessCondition?: string | null;
+  generalCondition?: string | null;
+
+  dialysisDuration?: number | null;
+  durationType?: string | null;
+  bloodFlowRate?: number | null;
+  dialysateFlowRate?: number | null;
+  ultrafiltrationGoal?: number | null;
+
+  dialysateComposition?: string | null;
+
+  sodium?: number | null;
+  potassium?: number | null;
+  calcium?: number | null;
+  dialysisTemperature?: number | null;
+
+  heparinDose?: number | null;
+
+  anticoagulation?: string | null;
+  otherAnticoagulation?: string | null;
+
+  targetDryWeight?: number | null;
+
+  accessType?: string | null;
+  accessSite?: string | null;
+  otherAccessSite?: string | null;
+
+  infection?: boolean | null;
+  bleeding?: boolean | null;
+
+  thrill?: string | null;
+  bruit?: string | null;
+  dressing?: string | null;
+  catheterCondition?: string | null;
+
+  postWeight?: number | null;
+  postBloodPressureSystolic?: number | null;
+  postBloodPressureDiastolic?: number | null;
+  postPulse?: number | null;
+  postTemperature?: number | null;
+
+  totalUfRemoved?: number | null;
+  actualTreatmentDuration?: number | null;
+
+  postAccessCondition?: string | null;
+  disposition?: string | null;
+  postComplications?: string | null;
+  patientCondition?: string | null;
+
+  targetUf?: number | null;
+  actualUf?: number | null;
+  ufDifference?: number | null;
+
+  complications?: string[] | null;
+  complicationNotes?: string | null;
+
+  isActive: boolean;
+
+  createdBy?: string | null;
+  createdDate?: string | null;
+  lastModifiedBy?: string | null;
+  lastModifiedDate?: string | null;
+}
+
+export interface DialysisSessionCreateDTO {
+  patientId: number;
+  encounterId: number;
+
+  chairStation?: string | null;
+  machine?: string | null;
+  date?: string | null;
+
+  startTime?: string | null;
+  endTime?: string | null;
+  shift?: string | null;
+
+  assignedNurseId?: number | null;
+  nephrologistId?: number | null;
+  treatmentPlanId?: number | null;
+
+  preWeight?: number | null;
+  dryWeight?: number | null;
+  weightGain?: number | null;
+  interdialyticWeightGain?: number | null;
+
+  bloodPressureSystolic?: number | null;
+  bloodPressureDiastolic?: number | null;
+  heartRate?: number | null;
+  temperature?: number | null;
+  respiratoryRate?: number | null;
+  oxygenSaturation?: number | null;
+
+  symptoms?: string | null;
+  edema?: string | null;
+  preAccessCondition?: string | null;
+  generalCondition?: string | null;
+
+  dialysisDuration?: number | null;
+  durationType?: string | null;
+  bloodFlowRate?: number | null;
+  dialysateFlowRate?: number | null;
+  ultrafiltrationGoal?: number | null;
+
+  dialysateComposition?: string | null;
+
+  sodium?: number | null;
+  potassium?: number | null;
+  calcium?: number | null;
+  dialysisTemperature?: number | null;
+
+  heparinDose?: number | null;
+
+  anticoagulation?: string | null;
+  otherAnticoagulation?: string | null;
+
+  targetDryWeight?: number | null;
+
+  accessType?: string | null;
+  accessSite?: string | null;
+  otherAccessSite?: string | null;
+
+  infection?: boolean | null;
+  bleeding?: boolean | null;
+
+  thrill?: string | null;
+  bruit?: string | null;
+  dressing?: string | null;
+  catheterCondition?: string | null;
+
+  postWeight?: number | null;
+  postBloodPressureSystolic?: number | null;
+  postBloodPressureDiastolic?: number | null;
+  postPulse?: number | null;
+  postTemperature?: number | null;
+
+  totalUfRemoved?: number | null;
+  actualTreatmentDuration?: number | null;
+
+  postAccessCondition?: string | null;
+  disposition?: string | null;
+  postComplications?: string | null;
+  patientCondition?: string | null;
+
+  targetUf?: number | null;
+  actualUf?: number | null;
+  ufDifference?: number | null;
+
+  complications?: string[] | null;
+  complicationNotes?: string | null;
+}
+
+export interface DialysisSessionUpdateDTO {
+  id: number;
+
+  chairStation?: string | null;
+  machine?: string | null;
+  date?: string | null;
+
+  startTime?: string | null;
+  endTime?: string | null;
+  shift?: string | null;
+
+  assignedNurseId?: number | null;
+  nephrologistId?: number | null;
+  treatmentPlanId?: number | null;
+
+  preWeight?: number | null;
+  dryWeight?: number | null;
+  weightGain?: number | null;
+  interdialyticWeightGain?: number | null;
+
+  bloodPressureSystolic?: number | null;
+  bloodPressureDiastolic?: number | null;
+  heartRate?: number | null;
+  temperature?: number | null;
+  respiratoryRate?: number | null;
+  oxygenSaturation?: number | null;
+
+  symptoms?: string | null;
+  edema?: string | null;
+  preAccessCondition?: string | null;
+  generalCondition?: string | null;
+
+  dialysisDuration?: number | null;
+  durationType?: string | null;
+  bloodFlowRate?: number | null;
+  dialysateFlowRate?: number | null;
+  ultrafiltrationGoal?: number | null;
+
+  dialysateComposition?: string | null;
+
+  sodium?: number | null;
+  potassium?: number | null;
+  calcium?: number | null;
+  dialysisTemperature?: number | null;
+
+  heparinDose?: number | null;
+
+  anticoagulation?: string | null;
+  otherAnticoagulation?: string | null;
+
+  targetDryWeight?: number | null;
+
+  accessType?: string | null;
+  accessSite?: string | null;
+  otherAccessSite?: string | null;
+
+  infection?: boolean | null;
+  bleeding?: boolean | null;
+
+  thrill?: string | null;
+  bruit?: string | null;
+  dressing?: string | null;
+  catheterCondition?: string | null;
+
+  postWeight?: number | null;
+  postBloodPressureSystolic?: number | null;
+  postBloodPressureDiastolic?: number | null;
+  postPulse?: number | null;
+  postTemperature?: number | null;
+
+  totalUfRemoved?: number | null;
+  actualTreatmentDuration?: number | null;
+
+  postAccessCondition?: string | null;
+  disposition?: string | null;
+  postComplications?: string | null;
+  patientCondition?: string | null;
+
+  targetUf?: number | null;
+  actualUf?: number | null;
+  ufDifference?: number | null;
+
+  complications?: string[] | null;
+  complicationNotes?: string | null;
+}
+
+export interface DialysisFlowReading {
+  id?: number;
+
+  dialysisSessionId: number;
+
+  time?: string | null;
+
+  bloodPressureSystolic?: number | null;
+  bloodPressureDiastolic?: number | null;
+
+  pulse?: number | null;
+
+  ufRate?: number | null;
+  ufRemoved?: number | null;
+
+  arterialPressure?: number | null;
+  venousPressure?: number | null;
+  transmembranePressure?: number | null;
+}
+
+export interface ClaimEncounterCopyResponse {
+  id: number;
+  encounterId: number;
+  chiefComplaint: string | null;
+  historyOfPresentIllness: string | null;
+  physicalExamination: string | null;
+  assessment: string | null;
+  treatmentPlan: string | null;
+  pulse: number | null;
+  temperature: number | null;
+  respiratoryRate: number | null;
+  oxygenSaturation: number | null;
+  bloodPressureSystolic: number | null;
+  bloodPressureDiastolic: number | null;
+  height: number | null;
+  weight: number | null;
+  investigationNotPerformedReason: string | null;
+}
+
+export interface ClaimEncounterDiagnosis {
+  id: number;
+  claimEncounterCopyId: number;
+  encounterId: number;
+  diagnosisId: number | null;
+  type: string | null;
+  suspected: boolean;
+  major: boolean;
+  createdBy?: string | null;
+  createdDate?: string | null;
+  lastModifiedBy?: string | null;
+  lastModifiedDate?: string | null;
+  // Who wrote the original record (createdBy/createdDate are the copy's own)
+  originalCreatedBy?: string | null;
+  originalCreatedDate?: string | null;
+}
+
+export interface UpdateClaimEncounterDiagnosesRequest {
+  encounterId: number;
+  diagnoses: Array<{
+    id?: number;
+    diagnosisId: number;
+    type: string;
+    suspected: boolean;
+    major: boolean;
+  }>;
+}
+
+export interface ClaimEncounterProgressNote {
+  id: number;
+  claimEncounterCopyId: number;
+  encounterId: number;
+  progressNoteId: number;
+  noteText: string;
+  cancelledBy: string | null;
+  cancelledDate: string | null;
+  cancellationReason: string | null;
+  createdBy: string | null;
+  createdDate: string | null;
+  lastModifiedBy: string | null;
+  lastModifiedDate: string | null;
+  // Who wrote the original record (createdBy/createdDate are the copy's own)
+  originalCreatedBy?: string | null;
+  originalCreatedDate?: string | null;
+}
+
+export interface ClaimEncounterCopySocialHistory {
+  id: number;
+  claimEncounterCopyId: number;
+  socialHistoryId: number;
+
+  isCurrentSmoker?: boolean | null;
+  smokeStartDate?: string | null;
+  cigaretteAmount?: number | null;
+  cigaretteType?: string | null;
+
+  isPreviousSmoker?: boolean | null;
+  smokeQuitDate?: string | null;
+
+  exposureToSecondHandSmoke?: boolean | null;
+
+  alcoholConsumption?: boolean | null;
+  typeOfAlcohol?: string | null;
+  alcoholSinceWhen?: string | null;
+
+  substanceUse?: boolean | null;
+  route?: string | null;
+  frequency?: string | null;
+
+  physicalLimitation?: string | null;
+  diagnosedEatingDisorders?: string | null;
+
+  patientIsFree: boolean;
+  freeText?: string | null;
+
+  status: string;
+  cancelledBy?: string | null;
+  cancelledDate?: string | null;
+  cancellationReason?: string | null;
+  // Who wrote the original record (createdBy/createdDate are the copy's own)
+  originalCreatedBy?: string | null;
+  originalCreatedDate?: string | null;
+}
+
+export interface ClaimEncounterCopySurgicalHistory {
+  id?: number;
+  claimEncounterCopyId: number;
+  surgicalHistoryId?: number | null;
+
+  surgery?: string | null;
+  dateOfSurgery?: string | null;
+  facility?: string | null;
+  anesthesiaType?: string | null;
+  complications?: string | null;
+  adverseReactionsToAnesthesia?: string | null;
+  hasImplantsOrDevices?: boolean | null;
+  implantsOrDevicesDescription?: string | null;
+
+  patientIsFree: boolean;
+  freeText?: string | null;
+
+  status: string;
+  cancelledBy?: string | null;
+  cancelledDate?: string | null;
+  cancellationReason?: string | null;
+
+  createdBy?: string | null;
+  createdDate?: string | null;
+  lastModifiedBy?: string | null;
+  lastModifiedDate?: string | null;
+  // Who wrote the original record (createdBy/createdDate are the copy's own)
+  originalCreatedBy?: string | null;
+  originalCreatedDate?: string | null;
+}
+
+export interface DialysisFlowReadingCreateDTO {
+  dialysisSessionId: number;
+
+  time?: string | null;
+
+  bloodPressureSystolic?: number | null;
+  bloodPressureDiastolic?: number | null;
+
+  pulse?: number | null;
+
+  ufRate?: number | null;
+  ufRemoved?: number | null;
+
+  arterialPressure?: number | null;
+  venousPressure?: number | null;
+  transmembranePressure?: number | null;
+}
+
+export interface DialysisMedication {
+  id?: number;
+
+  dialysisSessionId: number;
+
+  activeIngredientId: number;
+
+  dose?: number | null;
+
+  doseUnit?: string | null;
+}
+
+export interface ClaimEncounterCopyPatientProblem {
+  id?: number;
+  claimEncounterCopyId: number;
+  patientProblemId?: number | null;
+
+  condition?: string | null;
+  dateOfDiagnosis?: string | null;
+  conditionStatus?: string | null;
+  type?: string | null;
+  dateOfResolution?: string | null;
+
+  byPatient?: boolean | null;
+  sourceOfInformation?: string | null;
+
+  patientIsFree: boolean;
+  freeText?: string | null;
+
+  status: string;
+
+  cancelledBy?: string | null;
+  cancelledDate?: string | null;
+  cancellationReason?: string | null;
+
+  createdBy?: string | null;
+  createdDate?: string | null;
+  lastModifiedBy?: string | null;
+  lastModifiedDate?: string | null;
+  // Who wrote the original record (createdBy/createdDate are the copy's own)
+  originalCreatedBy?: string | null;
+  originalCreatedDate?: string | null;
+}
+
+export interface DialysisMedicationCreateDTO {
+  dialysisSessionId: number;
+
+  activeIngredientId: number;
+
+  dose?: number | null;
+
+  doseUnit?: string | null;
+}
+
+export interface DialysisMedicationUpdateDTO {
+  id: number;
+
+  dialysisSessionId: number;
+
+  activeIngredientId: number;
+
+  dose?: number | null;
+
+  doseUnit?: string | null;
+}
+export interface ClaimEncounterCopyFamilyHistory {
+  id: number;
+  claimEncounterCopyId: number;
+  familyHistoryId?: number | null;
+
+  condition?: string | null;
+  relation?: string | null;
+  inheritedDiseases?: boolean | null;
+
+  patientIsFree: boolean;
+  freeText?: string | null;
+
+  status: string;
+
+  cancelledBy?: string | null;
+  cancelledDate?: string | null;
+  cancellationReason?: string | null;
+
+  createdBy?: string | null;
+  createdDate?: string | null;
+  lastModifiedBy?: string | null;
+  lastModifiedDate?: string | null;
+  // Who wrote the original record (createdBy/createdDate are the copy's own)
+  originalCreatedBy?: string | null;
+  originalCreatedDate?: string | null;
+}
+
+export interface ClaimEncounterCopyHospitalization {
+  id: number;
+  claimEncounterCopyId: number;
+  hospitalizationId?: number | null;
+  facility?: string | null;
+  reason?: string | null;
+  admissionType?: string | null;
+  dateOfAdmission?: string | null;
+  lengthOfStayDays?: number | null;
+  outcomes?: string | null;
+  medicalInterventionsPerformed?: string | null;
+  patientIsFree: boolean;
+  freeText?: string | null;
+  status: string;
+  cancelledBy?: string | null;
+  cancelledDate?: string | null;
+  cancellationReason?: string | null;
+  createdBy?: string | null;
+  createdDate?: string | null;
+  lastModifiedBy?: string | null;
+  lastModifiedDate?: string | null;
+  // Who wrote the original record (createdBy/createdDate are the copy's own)
+  originalCreatedBy?: string | null;
+  originalCreatedDate?: string | null;
+}
+
+export interface ClaimEncounterCopyHospitalizationCreateDTO {
+  facility?: string | null;
+  reason?: string | null;
+  admissionType?: string | null;
+  dateOfAdmission?: string | null;
+  lengthOfStayDays?: number | null;
+  outcomes?: string | null;
+  medicalInterventionsPerformed?: string | null;
+  patientIsFree: boolean;
+  freeText?: string | null;
+}
+
+export interface ClaimEncounterCopyHospitalizationUpdateDTO {
+  facility?: string | null;
+  reason?: string | null;
+  admissionType?: string | null;
+  dateOfAdmission?: string | null;
+  lengthOfStayDays?: number | null;
+  outcomes?: string | null;
+  medicalInterventionsPerformed?: string | null;
+  patientIsFree: boolean;
+  freeText?: string | null;
+}
+
+export interface ClaimEncounterCopyCurrentMedication {
+  id: number;
+  claimEncounterCopyId: number;
+  currentMedicationId?: number;
+  activeIngredientId?: number;
+  dosage?: number;
+  unit?: string;
+  frequency?: string;
+  startDate?: string;
+  patientIsFree: boolean;
+  freeText?: string;
+  status: string;
+  cancelledBy?: string;
+  cancelledDate?: string;
+  cancellationReason?: string;
+  createdBy?: string | null;
+  createdDate?: string | null;
+  lastModifiedBy?: string | null;
+  lastModifiedDate?: string | null;
+  // Who wrote the original record (createdBy/createdDate are the copy's own)
+  originalCreatedBy?: string | null;
+  originalCreatedDate?: string | null;
+}
+
+export interface ClaimEncounterCopyCurrentMedicationCreateDTO {
+  activeIngredientId?: number;
+  dosage?: number;
+  unit?: string;
+  frequency?: string;
+  startDate?: string;
+  patientIsFree: boolean;
+  freeText?: string;
+}
+
+export interface ClaimEncounterCopyCurrentMedicationUpdateDTO {
+  activeIngredientId?: number;
+  dosage?: number;
+  unit?: string;
+  frequency?: string;
+  startDate?: string;
+  patientIsFree: boolean;
+  freeText?: string;
+}
+
+export interface ClaimEncounterCopyDiagnosticOrderTestResult {
+  id: number;
+  claimEncounterCopyId: number;
+  diagnosticOrderTestResultId?: number | null;
+  orderTestId?: number | null;
+  /** Set when the test was ordered from Service & Products (no diagnostic order test). */
+  patientServiceProductId?: number | null;
+  profileTestId?: number | null;
+
+  resultValueNumber?: number | null;
+  resultValueText?: string | null;
+
+  marker?: string | null;
+  normalRangeValue?: string | null;
+  resultTypeAtEntry?: string | null;
+
+  status: string;
+
+  cancelledBy?: string | null;
+  cancelledDate?: string | null;
+  cancellationReason?: string | null;
+
+  createdBy?: string | null;
+  createdDate?: string | null;
+  lastModifiedBy?: string | null;
+  lastModifiedDate?: string | null;
+  // Who wrote the original record (createdBy/createdDate are the copy's own)
+  originalCreatedBy?: string | null;
+  originalCreatedDate?: string | null;
+}
+
+export interface ClaimEncounterCopyDiagnosticOrderTestResultCreateDTO {
+  orderTestId?: number | null;
+  patientServiceProductId?: number | null;
+  profileTestId?: number | null;
+  resultValueNumber?: number | null;
+  resultValueText?: string | null;
+  resultTypeAtEntry?: string | null;
+}
+
+export interface ClaimEncounterCopyDiagnosticOrderTestResultUpdateDTO {
+  resultValueNumber?: number | null;
+  resultValueText?: string | null;
+}
+
+export interface ClaimEncounterCopyDiagnosticOrderTestReport {
+  id: number;
+  claimEncounterCopyId: number;
+  diagnosticOrderTestReportId?: number | null;
+  orderTestId?: number | null;
+  /** Set when the test was ordered from Service & Products (no diagnostic order test). */
+  patientServiceProductId?: number | null;
+
+  report?: string | null;
+  radiologistInformation?: string | null;
+  criticalFindings?: string | null;
+  radiologistComments?: string | null;
+  severity?: string | null;
+
+  status: string;
+
+  cancelledBy?: string | null;
+  cancelledDate?: string | null;
+  cancellationReason?: string | null;
+
+  createdBy?: string | null;
+  createdDate?: string | null;
+  lastModifiedBy?: string | null;
+  lastModifiedDate?: string | null;
+  // Who wrote the original record (createdBy/createdDate are the copy's own)
+  originalCreatedBy?: string | null;
+  originalCreatedDate?: string | null;
+}
+
+export interface ClaimEncounterCopyDiagnosticOrderTestReportCreateDTO {
+  orderTestId?: number | null;
+  patientServiceProductId?: number | null;
+  report?: string | null;
+  radiologistInformation?: string | null;
+  criticalFindings?: string | null;
+  radiologistComments?: string | null;
+  severity?: string | null;
+}
+
+export interface ClaimEncounterCopyDiagnosticOrderTestReportUpdateDTO {
+  report?: string | null;
+  radiologistInformation?: string | null;
+  criticalFindings?: string | null;
+  radiologistComments?: string | null;
+  severity?: string | null;
+}
+
+export interface ClinicalSummaryVoiceResponse {
+  summary: string;
+  transcript: string;
+}
+
+/* =========================
+ *  Dental Chart (Phase C)
+ * ========================= */
+
+export type ToothSurface =
+  | 'MESIAL'
+  | 'DISTAL'
+  | 'BUCCAL'
+  | 'LINGUAL'
+  | 'OCCLUSAL'
+  | 'INCISAL'
+  | 'FACIAL'
+  | 'WHOLE_TOOTH';
+
+export type DentalActionType = 'CONDITION' | 'TREATMENT';
+
+export type DentalChartType = string;
+export type DentalChartStatus = string;
+
+export type PlannedTreatmentType = 'DRAFT' | 'CURRENT';
+
+export type PlannedTreatmentStatus = 'PENDING' | 'IN_PROGRESS' | 'COMPLETED';
+
+export type TreatmentScope =
+  | 'SPECIFIC_TOOTH'
+  | 'UPPER_ARCH'
+  | 'LOWER_ARCH'
+  | 'FULL_MOUTH';
+
+export type ToothActionOrServiceSource =
+  | 'DENTAL_CHART_CDT_TREATMENT'
+  | 'DENTAL_CHART_MANUAL_SERVICE'
+  | string;
+
+export interface ToothActionDTO {
+  id: number;
+  toothId: number;
+  dentalActionId: number;
+  note?: string | null;
+  surface?: ToothSurface | null;
+  existing?: boolean | null;
+  /** Patient-scoped Session Number (API property visitNumber) for Existing chart treatments. */
+  visitNumber?: number | null;
+  imageName?: string | null;
+  // Plain string, not the strict ToothNumber union: holds either a permanent
+  // ("Tooth5") or primary/child ("ToothC") tooth identifier.
+  toothNumber?: string | null;
+  anesthesiaUsed?: string | null;
+  dose?: string | null;
+  cancelled?: boolean | null;
+  cancelledBy?: string | null;
+  cancelledDate?: string | null;
+  cancellationReason?: string | null;
+  /** Set when this existing finding was carried forward from an earlier chart (id of the original action). */
+  carriedFromActionId?: number | null;
+  /** Who/when the ORIGINAL finding was recorded (not the carry-forward). */
+  originalRecordedBy?: string | null;
+  originalRecordedAt?: string | null;
+}
+
+export interface ToothActionLogDTO {
+  id: number;
+  toothId: number;
+  dentalActionId: number;
+  logType: string;
+  logTime?: string | null;
+  logOwner?: string | null;
+}
+
+export interface ToothCdtDTO {
+  id: number;
+  toothId: number;
+  cdtCodeId: number;
+  source?: ToothActionOrServiceSource | null;
+  toothActionId?: number | null;
+  surface?: ToothSurface | null;
+  cancelled?: boolean | null;
+  cancelledBy?: string | null;
+  cancelledDate?: string | null;
+  cancellationReason?: string | null;
+}
+
+export interface ToothServiceDTO {
+  id: number;
+  toothId: number;
+  serviceId: number;
+  source?: ToothActionOrServiceSource | null;
+  toothActionId?: number | null;
+  price?: number | null;
+  cancelled?: boolean | null;
+  cancelledBy?: string | null;
+  cancelledDate?: string | null;
+  cancellationReason?: string | null;
+}
+
+export interface DentalChartToothDTO {
+  id: number;
+  chartId: number;
+  // Plain string: "Tooth5" (permanent) or "ToothC" (primary/child).
+  toothNumber: string;
+  missing?: boolean | null;
+  actions: ToothActionDTO[];
+  history: ToothActionLogDTO[];
+  services: ToothServiceDTO[];
+  cdts: ToothCdtDTO[];
+  /** ACTIVE, REMOVED or REPLACED; only ACTIVE teeth form the chart inventory. */
+  inventoryStatus?: 'ACTIVE' | 'REMOVED' | 'REPLACED' | string | null;
+  /** Open (pending or in-progress) planned treatments on this tooth. */
+  pendingTreatments?: number | null;
+  /** Why this tooth cannot be removed or replaced (it has recorded work); null when it can. */
+  inventoryProtection?: string | null;
+}
+
+export interface DentalChartToothSummaryDTO {
+  id: number;
+  chartId: number;
+  toothNumber: string;
+  missing?: boolean | null;
+}
+
+export interface DentalChartSummaryDTO {
+  id: number;
+  patientId: number;
+  encounterId: number;
+  chartDate?: string | null;
+  chartType?: DentalChartType | null;
+  status?: DentalChartStatus | null;
+}
+
+export interface DentalChartResponseDTO {
+  id: number;
+  patientId: number;
+  encounterId: number;
+  chartDate?: string | null;
+  chartType?: DentalChartType | null;
+  status?: DentalChartStatus | null;
+  treatmentPlan?: string | null;
+  /** Snapshot from Setup at chart creation; display labels use this. */
+  numberingSystem?: 'UNIVERSAL' | 'FDI' | 'PALMER' | string | null;
+  /** Snapshot of the age rule that seeded this chart. */
+  ageRuleId?: number | null;
+  numberingMethodId?: number | null;
+  numberingLabels?: Record<string, string> | null;
+  /** Optimistic-lock version; send it back with an inventory save. */
+  version?: number | null;
+  teeth: DentalChartToothDTO[];
+  /** Removed/replaced teeth, kept with their history. */
+  inactiveTeeth?: DentalChartToothDTO[];
+  chartActions: ToothActionDTO[];
+  historyCharts: DentalChartSummaryDTO[];
+}
+
+export interface ChartInventoryChangeDTO {
+  action: 'ADD' | 'REMOVE' | 'REPLACE';
+  toothNumber: string;
+  replacementToothNumber?: string | null;
+}
+
+export interface ChartInventoryUpdateDTO {
+  expectedVersion: number;
+  encounterId: number;
+  reason: string;
+  changes: ChartInventoryChangeDTO[];
+}
+
+export interface ChartInventoryWarningDTO {
+  toothNumber: string;
+  pendingTreatments: number;
+}
+
+export interface ChartInventoryResultDTO {
+  chart: DentalChartResponseDTO;
+  warnings: ChartInventoryWarningDTO[];
+}
+
+export interface ChartInventoryAuditDTO {
+  id: number;
+  batchId: string;
+  action: string;
+  toothNumber: string;
+  relatedToothNumber?: string | null;
+  statusBefore?: string | null;
+  statusAfter: string;
+  reason: string;
+  encounterId: number;
+  reopenSessionId?: number | null;
+  changedBy?: string | null;
+  changedAt?: string | null;
+}
+
+export interface ChartUpdateDTO {
+  chartDate?: string | null;
+  chartType?: DentalChartType | null;
+  status?: DentalChartStatus | null;
+  treatmentPlan?: string | null;
+}
+
+export interface ToothActionSaveDTO {
+  id?: number | null;
+  toothId: number;
+  dentalActionId: number;
+  note?: string | null;
+  surface?: ToothSurface | null;
+  cdtCodeId?: number | null;
+  existing?: boolean | null;
+  anesthesiaUsed?: string | null;
+  dose?: string | null;
+}
+
+export interface ToothActionCancelDTO {
+  cancellationReason: string;
+}
+
+export interface ToothServiceSaveDTO {
+  toothId: number;
+  serviceId: number;
+}
+
+export interface ToothServiceCancelDTO {
+  cancellationReason: string;
+}
+
+export interface ProgressNoteDTO {
+  id: number;
+  chartId: number;
+  note: string;
+  createdBy?: string | null;
+  createdDate?: string | null;
+}
+
+export interface ProgressNoteSaveDTO {
+  id?: number | null;
+  note: string;
+}
+
+export interface PlannedTreatmentDTO {
+  /** Persisted plan id; null for chart-only Existing documentation rows. */
+  id?: number | null;
+  patientId: number;
+  encounterId: number;
+  type: PlannedTreatmentType;
+  /** Session Number (label); stored/API property remains visitNumber. */
+  visitNumber?: number | null;
+  cdtCodeId?: number | null;
+  toothId?: number | null;
+  treatmentScope?: TreatmentScope | null;
+  coveredToothIds?: number[] | null;
+  note?: string | null;
+  surface?: ToothSurface | null;
+  insurance?: number | null;
+  serviceId?: number | null;
+  procedureId?: number | null;
+  price?: number | null;
+  quantity?: number | null;
+  discount?: number | null;
+  /** FIXED (default/legacy) or PERCENT; `discount` holds the entered value. */
+  discountType?: 'FIXED' | 'PERCENT' | null;
+  status?: PlannedTreatmentStatus | null;
+  patientServiceAndProductId?: number | null;
+  source?: ToothActionOrServiceSource | null;
+  toothActionId?: number | null;
+  cancelled?: boolean | null;
+  cancelledBy?: string | null;
+  cancellationReason?: string | null;
+  tooth?: DentalChartToothSummaryDTO | null;
+  /** True when row is a chart Existing treatment projected for documentation (not billable). */
+  existing?: boolean | null;
+  dentalActionDescription?: string | null;
+  /** Clinical snapshot (persisted in clinical_details JSON, not four columns). */
+  anesthesiaUsed?: string | null;
+  dose?: number | null;
+  unit?: string | null;
+  fillingMaterial?: string | null;
+  /** Authenticated login recorded at completion. Absent on older rows. */
+  completedBy?: string | null;
+  completedAt?: string | null;
+  treatmentPlanId?: number | null;
+  treatmentSessionId?: number | null;
+  executionEncounterId?: number | null;
+  /** Outcome of the chart visual effect, only present in the completion response. */
+  chartEffect?: string | null;
+}
+
+export interface PlannedTreatmentSaveDTO {
+  patientId: number;
+  encounterId: number;
+  type: PlannedTreatmentType;
+  visitNumber?: number | null;
+  cdtCodeId?: number | null;
+  toothId?: number | null;
+  treatmentScope?: TreatmentScope | null;
+  coveredToothIds?: number[] | null;
+  note?: string | null;
+  surface?: ToothSurface | null;
+  insurance?: number | null;
+  serviceId?: number | null;
+  procedureId?: number | null;
+  price?: number | null;
+  quantity?: number | null;
+  discount?: number | null;
+  anesthesiaUsed?: string | null;
+  dose?: number | null;
+  unit?: string | null;
+  fillingMaterial?: string | null;
+  treatmentPlanId?: number | null;
+  treatmentSessionId?: number | null;
+  revisionReason?: string | null;
+}
+
+export interface PlannedTreatmentBatchSaveDTO {
+  patientId: number;
+  encounterId: number;
+  type: PlannedTreatmentType;
+  visitNumber?: number | null;
+  cdtCodeId: number;
+  toothIds: number[];
+  note?: string | null;
+  surface?: ToothSurface | null;
+  insurance?: number | null;
+  serviceId?: number | null;
+  procedureId?: number | null;
+  price?: number | null;
+  quantity?: number | null;
+  discount?: number | null;
+  discountType?: 'FIXED' | 'PERCENT' | null;
+  anesthesiaUsed?: string | null;
+  dose?: number | null;
+  unit?: string | null;
+  fillingMaterial?: string | null;
+  treatmentPlanId?: number | null;
+  treatmentSessionId?: number | null;
+  revisionReason?: string | null;
+}
+
+export type DentalTreatmentPlanStatus =
+  | 'DRAFT'
+  | 'PROPOSED'
+  | 'ACCEPTED'
+  | 'IN_PROGRESS'
+  | 'ON_HOLD'
+  | 'COMPLETED'
+  | 'CANCELLED';
+
+export interface DentalTreatmentPlanSummaryDTO {
+  id: number;
+  planNumber: string;
+  patientId: number;
+  originEncounterId: number;
+  originEncounterNumber?: string | null;
+  title: string;
+  notes?: string | null;
+  practitionerId?: number | null;
+  status: DentalTreatmentPlanStatus;
+  resumeStatus?: DentalTreatmentPlanStatus | null;
+  holdReason?: string | null;
+  cancellationReason?: string | null;
+  createdDate?: string | null;
+  completedAt?: string | null;
+  completedBy?: string | null;
+  completedTreatments: number;
+  activeTreatments: number;
+}
+
+export interface DentalTreatmentPlanSaveDTO {
+  patientId: number;
+  originEncounterId: number;
+  title: string;
+  notes?: string | null;
+  practitionerId?: number | null;
+}
+
+export interface DentalTreatmentSessionDTO {
+  id: number;
+  treatmentPlanId: number;
+  sessionNumber: number;
+}
+
+export interface DentalTreatmentPlanStatusLogDTO {
+  id: number;
+  treatmentPlanId: number;
+  previousStatus?: DentalTreatmentPlanStatus | null;
+  newStatus: DentalTreatmentPlanStatus;
+  reason?: string | null;
+  changedBy: string;
+  changedAt: string;
+}
+
+export type PlannedTreatmentHistoryAction =
+  | 'CREATED'
+  | 'IN_PROGRESS'
+  | 'COMPLETED'
+  | 'CANCELLED'
+  | 'RETURNED_TO_IN_PROGRESS';
+
+export interface DentalPlannedTreatmentStatusLogDTO {
+  id: number;
+  plannedTreatmentId: number;
+  treatmentPlanId: number;
+  toothId?: number | null;
+  toothLabel?: string | null;
+  action: PlannedTreatmentHistoryAction;
+  previousStatus?: string | null;
+  newStatus?: string | null;
+  reason?: string | null;
+  changedBy: string;
+  changedAt: string;
+}
+
+export interface PlannedTreatmentCancelDTO {
+  cancellationReason: string;
+}
+
+export interface DentalTreatmentPlanResponseDTO {
+  draftTreatments: PlannedTreatmentDTO[];
+  currentTreatments: PlannedTreatmentDTO[];
+}
+
+export interface PatientActivityChecklistItem {
+  label: string;
+  done: boolean;
+}
+
+export interface PatientActivity {
+  id: number;
+  patientId: number;
+  encounterId?: number | null;
+  appointmentId?: number | null;
+  facilityId?: number | null;
+  category: string;
+  activityType: string;
+  status: string;
+  source: string;
+  sourceType?: string | null;
+  sourceId?: number | null;
+  priority: string;
+  note: string;
+  dueAt?: string | null;
+  completedAt?: string | null;
+  completedBy?: string | null;
+  outcome?: string | null;
+  outcomeNote?: string | null;
+  cancellationReason?: string | null;
+  cancelledAt?: string | null;
+  cancelledBy?: string | null;
+  assignedRoles?: string[];
+  assignedTo?: string | null;
+  checklist?: PatientActivityChecklistItem[];
+  planCode?: string | null;
+  planRunId?: string | null;
+  createdBy?: string | null;
+  createdDate?: string | null;
+  lastModifiedBy?: string | null;
+  lastModifiedDate?: string | null;
+}
+
+export interface PatientActivityCreateDTO {
+  patientId: number;
+  encounterId?: number | null;
+  appointmentId?: number | null;
+  activityType: string;
+  status?: string | null;
+  priority?: string | null;
+  note?: string | null;
+  dueAt?: string | null;
+  assignedRoles?: string[] | null;
+  assignedTo?: string | null;
+  outcome?: string | null;
+}
+
+export interface PatientActivityUpdateDTO {
+  encounterId?: number | null;
+  appointmentId?: number | null;
+  activityType: string;
+  priority?: string | null;
+  note?: string | null;
+  dueAt?: string | null;
+  assignedRoles?: string[] | null;
+  assignedTo?: string | null;
+}
+
+export interface PatientActivityCompleteDTO {
+  outcome?: string | null;
+  outcomeNote?: string | null;
+}
+
+export interface PatientActivityCancelDTO {
+  cancellationReason: string;
+}
+
+export interface PatientActivityAssignDTO {
+  assignedRoles?: string[] | null;
+  assignedTo?: string | null;
+}
+
+export interface PatientActivityLog {
+  id: number;
+  activityId: number;
+  action:
+    | 'CREATED'
+    | 'UPDATED'
+    | 'ASSIGNED'
+    | 'DUE_CHANGED'
+    | 'PRIORITY_CHANGED'
+    | 'CHECKLIST_CHECKED'
+    | 'CHECKLIST_UNCHECKED'
+    | 'COMMENTED'
+    | 'COMPLETED'
+    | 'CANCELLED';
+  oldValue?: string | null;
+  newValue?: string | null;
+  createdBy?: string | null;
+  createdDate?: string | null;
+}
+
+export interface PatientActivityComment {
+  id: number;
+  activityId: number;
+  body: string;
+  createdBy?: string | null;
+  createdDate?: string | null;
+}
+
+export interface ActivityPlanItem {
+  templateCode: string;
+  dueOffset?: number | null;
+  dueUnit?: 'HOURS' | 'DAYS' | null;
+  note?: string | null;
+}
+
+export interface ActivityPlan {
+  id?: number;
+  code: string;
+  name: string;
+  description?: string | null;
+  items: ActivityPlanItem[];
+  viewOrder?: number;
+  isActive?: boolean;
+}
+
+export interface PatientActivityApplyPlanItemDTO {
+  activityType: string;
+  dueAt: string;
+  priority?: string | null;
+  assignedRoles?: string[] | null;
+  assignedTo?: string | null;
+  note?: string | null;
+}
+
+export interface PatientActivityApplyPlanDTO {
+  patientId: number;
+  planCode: string;
+  encounterId?: number | null;
+  appointmentId?: number | null;
+  items: PatientActivityApplyPlanItemDTO[];
+}
+
+export interface ActivityCategory {
+  id?: number;
+  code: string;
+  name: string;
+  icon?: string | null;
+  color?: string | null;
+  viewOrder?: number;
+  isActive?: boolean;
+}
+
+export interface ActivityTemplate {
+  id?: number;
+  code: string;
+  name: string;
+  description?: string | null;
+  categoryCode: string;
+  kind: 'TASK' | 'ACTIVITY';
+  defaultPriority?: string;
+  dueOffset?: number | null;
+  dueUnit?: 'HOURS' | 'DAYS' | null;
+  assigneeRoles?: string[];
+  creatorRoles?: string[];
+  outcomeOptions?: string[];
+  checklist?: string[];
+  requireOutcome?: boolean;
+  isSystem?: boolean;
+  viewOrder?: number;
+  isActive?: boolean;
+}
+
+export interface MobileAppConfigResponseVM {
+  id?: number;
+  configKey: string;
+  configType: string;
+  configValue: string | null;
+  configValues?: string[] | null;
+  description?: string | null;
+  createdBy?: string | null;
+  createdDate?: string | null;
+  lastModifiedBy?: string | null;
+  lastModifiedDate?: string | null;
+}
+
+export interface MobileAppConfigCreateDTO {
+  configKey: string;
+  configType: string;
+  configValues: string[];
+  description?: string | null;
+}
+
+export interface MobileAppConfigUpdateDTO {
+  id: number;
+  configType: string;
+  configValues: string[];
+  description?: string | null;
+}
+
+export interface PortalAppUpdateNotificationVM {
+  portalPatientCount: number;
+  notifiedCount: number;
+}
+
+// ------------------- External Results (Scan Document) -------------------
+
+export type ExternalDocumentType = 'LAB' | 'RADIOLOGY';
+
+/** invalid = not this patient, irrelevant = too old, processed = extracted */
+export type ExternalDocumentStatus = 'processed' | 'invalid' | 'irrelevant';
+
+/** Same values as our TestResultMarker enum */
+export type ExternalLabMarker =
+  | 'NORMAL_MARKER'
+  | 'UPPER_LIMIT'
+  | 'LOWER_LIMIT'
+  | 'CRITICAL_UPPER'
+  | 'CRITICAL_LOWER'
+  | 'ABNORMAL_MARKER'
+  | 'UNKNOWN';
+
+export interface ExternalLabResultEntry {
+  testName: string;
+  resultDate?: string | null;
+  resultValue?: string | null;
+  unit?: string | null;
+  normalRangeValue?: string | null;
+  marker?: ExternalLabMarker | null;
+  physicianName?: string | null;
+}
+
+export interface ExternalLabResultData {
+  documentType: 'lab_result';
+  results: ExternalLabResultEntry[];
+}
+
+export interface ExternalRadiologyReportEntry {
+  reportDate?: string | null;
+  testName?: string | null;
+  /** Simple HTML, same as our radiology report editor */
+  report?: string | null;
+  severity?: string | null;
+  radiologistInformation?: string | null;
+  criticalFindings?: string | null;
+  radiologistComments?: string | null;
+  physicianName?: string | null;
+}
+
+export interface ExternalRadiologyReportData {
+  documentType: 'radiology_report' | 'imaging_report';
+  reports: ExternalRadiologyReportEntry[];
+}
+
+export interface ExternalDocumentMismatch {
+  field: 'full_name' | 'sex' | 'date_of_birth' | 'patient_id';
+  patient_record_value?: string | null;
+  document_value?: string | null;
+}
+
+/** Keys stay snake_case: this object is passed through from the AI service as it is */
+export interface ExternalDocumentMetadata {
+  stage?: 'file_extraction' | 'patient_validation' | 'relevance_check' | 'completed';
+  mismatch_details?: ExternalDocumentMismatch[];
+  document_date?: string | null;
+  relevance_window_days?: number | null;
+}
+
+export interface ProcessExternalDocumentResponse {
+  status: ExternalDocumentStatus;
+  reason?: string | null;
+  detectedLanguage?: string | null;
+  translated?: boolean;
+  documentType?: string | null;
+  structuredData?: ExternalLabResultData | ExternalRadiologyReportData | null;
+  rawExtractedText?: string;
+  requestId?: string | null;
+  processingMetadata?: ExternalDocumentMetadata | null;
+}
+
+export interface ProcessExternalDocumentRequest {
+  file: File;
+  documentType: ExternalDocumentType;
+  patientId: number;
+  translate?: boolean;
+  targetLanguage?: string;
+}
+
+/** What the AI extracted from the uploaded file, saved with every row */
+export interface ExternalResultExtractionInfo {
+  patientId: number;
+  encounterId?: number | null;
+  rawExtractedText?: string | null;
+  detectedLanguage?: string | null;
+  translated?: boolean;
+}
+
+export interface SaveExternalLabResultsRequest extends ExternalResultExtractionInfo {
+  results: ExternalLabResultEntry[];
+}
+
+export interface SaveExternalRadiologyReportsRequest extends ExternalResultExtractionInfo {
+  reports: ExternalRadiologyReportEntry[];
+}
+
+export interface ExternalLabResult extends ExternalLabResultEntry, ExternalResultExtractionInfo {
+  id: number;
+  attachmentId?: number | null;
+  translated: boolean;
+  createdBy?: string;
+  createdDate?: string;
+}
+
+export interface ExternalRadiologyReport extends ExternalRadiologyReportEntry, ExternalResultExtractionInfo {
+  id: number;
+  attachmentId?: number | null;
+  translated: boolean;
+  createdBy?: string;
+  createdDate?: string;
 }

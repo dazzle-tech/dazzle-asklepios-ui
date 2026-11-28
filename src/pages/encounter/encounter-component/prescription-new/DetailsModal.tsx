@@ -2,11 +2,12 @@ import AdvancedModal from '@/components/AdvancedModal';
 import MyButton from '@/components/MyButton/MyButton';
 import MyInput from '@/components/MyInput';
 import MyLabel from '@/components/MyLabel';
-import MyModal from '@/components/MyModal/MyModal';
 import MyTagInput from '@/components/MyTagInput/MyTagInput';
 import SectionContainer from '@/components/SectionsoContainer';
 import Translate from '@/components/Translate';
 import { useAppDispatch } from '@/hooks';
+import UncoveredInsuranceWarning from '@/components/UncoveredInsuranceWarning';
+import { useInsurancePriceListCoverage } from '@/hooks/useInsurancePriceListCoverage';
 import { useGetCustomeInstructionsQuery } from '@/services/encounterService';
 import { useEnumOptions } from '@/services/enumsApi';
 import {
@@ -19,9 +20,9 @@ import {
   useGetActiveIngredientsByIdsMutation
 } from '@/services/setup/activeIngredients/activeIngredientsService';
 import {
-  useGetBrandMedicationByIdQuery,
-  useGetBrandMedicationsByActiveIdsMutation
-} from '@/services/setup/brandmedication/BrandMedicationService';
+  useGetPharmaceuticalByIdQuery,
+  useGetPharmaceuticalsByActiveIngredientQuery
+} from '@/services/setup/activeIngredients/pharmaceuticalService';
 import './styles.less';
 import { conjureValueBasedOnKeyFromList, extractErrorMessage } from '@/utils';
 import InfoCardList from '@/components/InfoCardList';
@@ -38,6 +39,8 @@ import DiagnosticsOrder from '../diagnostics-order-new';
 import Substitues from '../drug-order/SubstitutesNew';
 import ActiveIngrediantList from './ActiveIngredient';
 import Instructions from './Instructions';
+import { calculateQuantity } from './prescriptionQuantity';
+import { useGetAllPrescriptionInstructionsQuery } from '@/services/setup/prescription-instruction/prescriptionInstructionService';
 import PatientDiagnosisTable from '../../medical-notes-and-assessments/patient-diagnosis/PatientDiagnosisTable';
 import { useCheckCurrentMedicationExistsQuery } from '@/services/patients/currentMedicationService';
 
@@ -58,12 +61,14 @@ const DetailsModal = ({
   existingMedications = []
 }) => {
   const dispatch = useAppDispatch();
+  const { uncoveredItems, checkItem, clearUncoveredItems } =
+    useInsurancePriceListCoverage(encounter?.id);
 
   const [openOrderModel, setOpenOrderModel] = useState(false);
 
   const [selectedGeneric, setSelectedGeneric] = useState<any>(null);
   const [selectedActiveIngredient, setSelectedActiveIngredient] = useState<any>(null);
-
+  const [otherMedicationName, setOtherMedicationName] = useState('');
   const [tags, setTags] = React.useState<any[]>([]);
   const [tagsLoaded, setTagsLoaded] = useState(false);
   const [searchKeyword, setSearchKeyword] = useState('');
@@ -97,17 +102,28 @@ const DetailsModal = ({
   const [openSubstitutesModel, setOpenSubstitutesModel] = useState(false);
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [instr, setInstruc] = useState(null);
-  const [editDuration, setEditDuration] = useState(false);
   const [attachmentsModalOpen, setAttachmentsModalOpen] = useState(false);
   const [capturedSourceId, setCapturedSourceId] = useState<number>(0);
 
   const instructionTypeOptions = useEnumOptions('PrescriptionInstructionsType');
+
+  // A medication already on a submitted prescription keeps its identity: to change it, cancel it and add a new one.
+  const isIdentityLocked =
+    prescriptionMedication?.id != null &&
+    String(prescriptionMedication?.status ?? '').toUpperCase() === 'SUBMITTED';
   const { data: DurationTypeLovQueryResponse } = useGetLovValuesByCodeQuery('MED_DURATION');
   const { data: administrationInstructionsLovQueryResponse } =
     useGetLovValuesByCodeQuery('PRESC_INSTRUCTIONS');
   const { data: refillunitQueryResponse } = useGetLovValuesByCodeQuery('REFILL_INTERVAL');
   const { data: indicationLovQueryResponse } = useGetLovValuesByCodeQuery('MED_INDICATION_USE');
   const { data: unitLov } = useGetLovValuesByCodeQuery('VALUE_UNIT');
+  // Same queries as the Instructions tab (shared cache), used to fill the quantity.
+  const { data: frequencyLovQueryResponse } = useGetLovValuesByCodeQuery('MED_FREQUENCY');
+  const { data: predefinedInstructionsResponse } = useGetAllPrescriptionInstructionsQuery({
+    page: 0,
+    size: 1000,
+    sort: 'id,asc'
+  });
 
   const shouldSkipActiveIngredientSearch =
     !open || !activeIngredientKeyword || activeIngredientKeyword.trim().length < 2;
@@ -124,20 +140,24 @@ const DetailsModal = ({
 
   const activeIngredientData = activeIngredientListResponse?.data ?? [];
 
-  const [getBrandsByActive, { data: brandMedicationByActiveResponse, isLoading }] =
-    useGetBrandMedicationsByActiveIdsMutation();
-
-  const allBrandsForSelectedActive = brandMedicationByActiveResponse ?? [];
-
-  const genericMedicationData = allBrandsForSelectedActive.filter((item: any) =>
-    item?.name?.toLowerCase().includes((searchKeyword || '').toLowerCase())
+  // The doctor prescribes a pharmaceutical (e.g. "LORNOXICAM - 8 MG VIAL") of the selected active ingredient.
+  // Brand (medicationsId) is no longer selected here; it is kept untouched on older records.
+  const { data: pharmaceuticalsForSelectedActive = [] } = useGetPharmaceuticalsByActiveIngredientQuery(
+    selectedActiveIngredient?.id,
+    { skip: !open || !selectedActiveIngredient?.id }
   );
 
-  const medIdForBrand =
-    prescriptionMedication?.medicationsId ?? prescriptionMedication?.genericMedicationsId;
+  const genericMedicationData = pharmaceuticalsForSelectedActive
+    .filter((item: any) => item?.isActive)
+    .map((item: any) => ({ ...item, name: item.pharmaceuticalName }))
+    .filter((item: any) =>
+      item?.name?.toLowerCase().includes((searchKeyword || '').toLowerCase())
+    );
 
-  const { data: Brand } = useGetBrandMedicationByIdQuery(medIdForBrand, {
-    skip: !medIdForBrand
+  const medIdForPharmaceutical = prescriptionMedication?.pharmaceuticalId;
+
+  const { data: savedPharmaceutical } = useGetPharmaceuticalByIdQuery(medIdForPharmaceutical, {
+    skip: !medIdForPharmaceutical
   });
 
   const { data: exists } = useCheckCurrentMedicationExistsQuery(
@@ -211,8 +231,7 @@ const DetailsModal = ({
     setShowMedicationDropdown(false);
     setPrescriptionMedications(prev => ({
       ...prev,
-      medicationsId: null,
-      genericMedicationsId: null
+      pharmaceuticalId: null
     }));
   };
 
@@ -220,7 +239,7 @@ const DetailsModal = ({
     if (!open) {
       loadedMedicationIdRef.current = null;
       setTagsLoaded(false);
-      userClearedBrandRef.current = false; 
+      userClearedBrandRef.current = false;
       resetMedicationSelectionState();
       return;
     }
@@ -244,11 +263,13 @@ const DetailsModal = ({
     const loadKey = String(prescriptionMedication.id);
     if (editAiLoadedRef.current === loadKey) return;
 
-    const aiId = prescriptionMedication.activeIngredientId;
-    if (!aiId) {
-      editAiLoadedRef.current = loadKey;
-      return;
-    }
+const aiId = prescriptionMedication.activeIngredientId;
+const otherName = prescriptionMedication.otherMedicationName;
+
+if (!aiId) {
+  editAiLoadedRef.current = loadKey;
+  return;
+}
 
     let cancelled = false;
 
@@ -262,11 +283,12 @@ const DetailsModal = ({
         if (ai && String(ai.id) === String(aiId)) {
           setSelectedActiveIngredient(ai);
           setActiveIngredientKeyword(ai.name ?? '');
-          try {
-            await getBrandsByActive([ai.id]).unwrap();
-          } catch (e) {
-            console.error('Error fetching brands for edit:', e);
-          }
+
+          if (String(ai.name ?? '').trim().toLowerCase() === 'other') {
+              setOtherMedicationName(String(otherName ?? '').trim());
+            } else {
+              setOtherMedicationName('');
+            }
         }
 
         editAiLoadedRef.current = loadKey;
@@ -282,13 +304,12 @@ const DetailsModal = ({
     open,
     prescriptionMedication?.id,
     prescriptionMedication?.activeIngredientId,
-    getActiveIngredientsByIds,
-    getBrandsByActive
+    getActiveIngredientsByIds
   ]);
 
   useEffect(() => {
-    if (!open || !prescriptionMedication?.id || !Brand || !medIdForBrand) return;
-    if (String(Brand.id) !== String(medIdForBrand)) return;
+    if (!open || !prescriptionMedication?.id || !savedPharmaceutical || !medIdForPharmaceutical) return;
+    if (String(savedPharmaceutical.id) !== String(medIdForPharmaceutical)) return;
 
     const loadKey = String(prescriptionMedication.id);
     if (
@@ -300,10 +321,34 @@ const DetailsModal = ({
 
     if (userClearedBrandRef.current) return;
 
-    setSelectedGeneric(Brand);
-    setSearchKeyword(Brand.name ?? '');
+    setSelectedGeneric({ ...savedPharmaceutical, name: savedPharmaceutical.pharmaceuticalName });
+    setSearchKeyword(savedPharmaceutical.pharmaceuticalName ?? '');
     editBrandLoadedRef.current = loadKey;
-  }, [open, prescriptionMedication?.id, Brand, medIdForBrand]);
+  }, [
+    open,
+    prescriptionMedication?.id,
+    savedPharmaceutical,
+    medIdForPharmaceutical
+  ]);
+
+  useEffect(() => {
+    // Coverage is checked against brand pricing, so it only applies to older records that still have a brand.
+    const brandId = prescriptionMedication?.medicationsId;
+    if (!open || !brandId) {
+      clearUncoveredItems();
+      return;
+    }
+
+    void checkItem({
+      billingItemType: 'MEDICATION',
+      brandMedicationId: Number(brandId)
+    });
+  }, [
+    open,
+    prescriptionMedication?.medicationsId,
+    checkItem,
+    clearUncoveredItems
+  ]);
 
   useEffect(() => {
     const hasMedication = prescriptionMedication?.id != null;
@@ -482,16 +527,6 @@ const DetailsModal = ({
     })();
   }, [open, selectedGeneric, selectedActiveIngredient, fetchPreRequestedTests]);
 
-  const isChronicMedication = !!prescriptionMedication?.chronicMedication;
-  useEffect(() => {
-    setEditDuration(isChronicMedication);
-    setPrescriptionMedications(prev => ({
-      ...prev,
-      duration: null,
-      durationTypeLkey: null
-    }));
-  }, [isChronicMedication]);
-
   useEffect(() => {
     if (indicationsIcd.indicationIcd) {
       setindicationsDescription(prevadminInstructions => {
@@ -559,9 +594,21 @@ const DetailsModal = ({
       dispatch(notify({ msg: 'Please select active ingredient', sev: 'warning' }));
       return;
     }
+    const isOtherActiveIngredient =
+      String(selectedActiveIngredient?.name ?? '').trim().toLowerCase() === 'other';
+
+    if (isOtherActiveIngredient && !otherMedicationName.trim()) {
+      dispatch(
+        notify({
+          msg: 'Please enter Other Medication Name',
+          sev: 'warning',
+        })
+      );
+      return;
+    }
     if (selectedActiveIngredient?.isLookAlikeSoundAlike && !selectedGeneric) {
       dispatch(
-        notify({ msg: 'This active ingredient is LASA, please select brand', sev: 'warning' })
+        notify({ msg: 'This active ingredient is LASA, please select medication', sev: 'warning' })
       );
       return;
     }
@@ -610,8 +657,7 @@ const DetailsModal = ({
       administrationInstructionValue = adminInstructions.administrationInstructions.join(',');
     }
 
-    const selectedMedicationId = selectedGeneric?.id ?? null;
-    console.log("selectedMedicationId: ", selectedMedicationId);
+    const selectedPharmaceuticalId = selectedGeneric?.id ?? null;
 
     const isChronic = Boolean(prescriptionMedication?.chronicMedication);
     const durationRaw = prescriptionMedication?.duration;
@@ -681,10 +727,13 @@ const DetailsModal = ({
       return;
     }
 
-    const createPayload: any = {
-      prescriptionHeaderId: preKey,
-      activeIngredientId: selectedActiveIngredient?.id ?? null,
-      medicationsId: selectedMedicationId,
+const createPayload: any = {
+  prescriptionHeaderId: preKey,
+  activeIngredientId: selectedActiveIngredient?.id ?? null,
+  pharmaceuticalId: selectedPharmaceuticalId,
+  otherMedicationName: isOtherActiveIngredient
+    ? otherMedicationName.trim()
+    : null,
       instructionsType: String(selectedOption ?? prescriptionMedication?.instructionsType ?? ''),
       instructions:
         selectedOption === OPTION_MANUAL
@@ -712,6 +761,10 @@ const DetailsModal = ({
       duration: prescriptionMedication?.duration ?? null,
       durationType:
         prescriptionMedication?.durationType ?? prescriptionMedication?.durationTypeLkey ?? null,
+      quantity:
+        prescriptionMedication?.quantity === '' || prescriptionMedication?.quantity == null
+          ? null
+          : Number(prescriptionMedication.quantity),
       maximumDose: prescriptionMedication?.maximumDose ?? null,
       allowedSubstitute:
         prescriptionMedication?.allowedSubstitute ??
@@ -741,7 +794,8 @@ const DetailsModal = ({
           id: Number(medicationId),
           body: {
             activeIngredientId: createPayload.activeIngredientId,
-            medicationsId: createPayload.medicationsId,
+            pharmaceuticalId: createPayload.pharmaceuticalId,
+            otherMedicationName: createPayload.otherMedicationName,
             instructionsType: createPayload.instructionsType,
             instructions: createPayload.instructions,
             dose: createPayload.dose,
@@ -751,6 +805,7 @@ const DetailsModal = ({
             chronicMedication: createPayload.chronicMedication,
             duration: createPayload.duration,
             durationType: createPayload.durationType,
+            quantity: createPayload.quantity,
             maximumDose: createPayload.maximumDose,
             allowedSubstitute: createPayload.allowedSubstitute,
             indicationManually: createPayload.indicationManually,
@@ -825,8 +880,7 @@ const DetailsModal = ({
       setPrescriptionMedications(prev => ({
         ...prev,
         activeIngredientId: null,
-        medicationsId: null,
-        genericMedicationsId: null
+        pharmaceuticalId: null
       }));
       setSelectedGeneric(null);
       setSearchKeyword('');
@@ -843,6 +897,14 @@ const DetailsModal = ({
     setSelectedGeneric(null);
     setSearchKeyword('');
     setShowMedicationDropdown(false);
+
+    const isOther =
+      String(activeIngredient?.name ?? '').trim().toLowerCase() === 'other';
+
+    if (!isOther) {
+      setOtherMedicationName('');
+    }
+
     userClearedBrandRef.current = true;
     blockAutoBrandLoad();
     setInst(null);
@@ -850,23 +912,14 @@ const DetailsModal = ({
     setPrescriptionMedications(prev => ({
       ...prev,
       activeIngredientId: activeIngredient?.id ?? null,
-      medicationsId: null,
-      genericMedicationsId: null
+      pharmaceuticalId: null,
     }));
-
-    if (activeIngredient?.id) {
-      try {
-        await getBrandsByActive([activeIngredient.id]).unwrap();
-      } catch (e) {
-        console.error('Error fetching brands:', e);
-      }
-    }
 
     if (activeIngredient?.highAlert) {
       dispatch(
         notify({
           msg: 'This active ingredient is high alert',
-          sev: 'warning'
+          sev: 'warning',
         })
       );
     }
@@ -883,8 +936,7 @@ const DetailsModal = ({
     editBrandLoadedRef.current = getMedicationLoadKey();
     setPrescriptionMedications(prev => ({
       ...prev,
-      medicationsId: Generic?.id ?? null,
-      genericMedicationsId: Generic?.id ?? null
+      pharmaceuticalId: Generic?.id ?? null
     }));
   };
 
@@ -907,6 +959,7 @@ const DetailsModal = ({
     setSelectedGeneric(null);
     setSelectedActiveIngredient(null);
     setSelectedOption(null);
+    setOtherMedicationName('');
     setInstruc(null);
     setAdminInstructions({ administrationInstructions: [] });
     setCustomeinst({ dose: null, unit: null, frequency: null, roa: null });
@@ -923,7 +976,7 @@ const DetailsModal = ({
     loadedMedicationIdRef.current = null;
     editAiLoadedRef.current = null;
     editBrandLoadedRef.current = null;
-    userClearedBrandRef.current = false; 
+    userClearedBrandRef.current = false;
   };
 
   const preRequestedTests = Object.values(testsByAiId ?? {})
@@ -947,6 +1000,70 @@ const DetailsModal = ({
     )
   );
 
+  // ---------- Quantity: dose x times per day x days (see prescriptionQuantity.ts) ----------
+  const lovValueCode = (list: any[] | undefined, key: any): string | null =>
+    key == null ? null : (list ?? []).find((v: any) => String(v?.key) === String(key))?.valueCode ?? null;
+
+  const instructionOption = selectedOption ?? prescriptionMedication?.instructionsType;
+  const durationTypeKey = prescriptionMedication?.durationType ?? prescriptionMedication?.durationTypeLkey ?? null;
+
+  const autoQuantity = useMemo(() => {
+    let dose: any = null;
+    let frequencyCode: string | null = null;
+    if (instructionOption === 'CUSTOM_INSTRUCTIONS') {
+      dose = customeinst?.dose;
+      frequencyCode = lovValueCode(frequencyLovQueryResponse?.object, customeinst?.frequency);
+    } else if (instructionOption === 'PRE_DEFINED_INSTRUCTIONS') {
+      // Predefined instructions keep the MedFrequency enum name (e.g. ONCE_DAILY).
+      const instruction = (predefinedInstructionsResponse?.data ?? []).find(
+        (item: any) => String(item?.id) === String(inst)
+      );
+      dose = instruction?.dose;
+      frequencyCode = instruction?.frequency ?? null;
+    }
+    const quantity =
+      instructionOption === 'CUSTOM_INSTRUCTIONS' || instructionOption === 'PRE_DEFINED_INSTRUCTIONS'
+        ? calculateQuantity(
+            dose,
+            frequencyCode,
+            prescriptionMedication?.duration,
+            lovValueCode(DurationTypeLovQueryResponse?.object, durationTypeKey)
+          )
+        : null;
+    // A chronic medication often has no duration: it starts at 1 and the doctor enters the quantity.
+    return quantity === null && prescriptionMedication?.chronicMedication ? 1 : quantity;
+  }, [
+    prescriptionMedication?.chronicMedication,
+    instructionOption,
+    customeinst?.dose,
+    customeinst?.frequency,
+    inst,
+    prescriptionMedication?.duration,
+    durationTypeKey,
+    frequencyLovQueryResponse,
+    predefinedInstructionsResponse,
+    DurationTypeLovQueryResponse
+  ]);
+
+  // The calculated quantity fills the field while it is empty or still holds the previous calculated value
+  // (a calculated value that can no longer be calculated is cleared); a quantity the doctor typed is kept.
+  const lastAutoQuantityRef = React.useRef<number | null>(null);
+  useEffect(() => {
+    lastAutoQuantityRef.current = null;
+  }, [prescriptionMedication?.id, open]);
+  useEffect(() => {
+    const current = prescriptionMedication?.quantity;
+    const isEmpty = current === null || current === undefined || String(current).trim() === '';
+    const isPreviousAuto =
+      !isEmpty && lastAutoQuantityRef.current !== null && Number(current) === lastAutoQuantityRef.current;
+    lastAutoQuantityRef.current = autoQuantity;
+    if (isPreviousAuto && autoQuantity === null) {
+      setPrescriptionMedications((prev: any) => ({ ...prev, quantity: null }));
+    } else if ((isEmpty || isPreviousAuto) && autoQuantity !== null && Number(current) !== autoQuantity) {
+      setPrescriptionMedications((prev: any) => ({ ...prev, quantity: autoQuantity }));
+    }
+  }, [autoQuantity]);
+
   const safeRecord = useMemo(() => {
     if (!prescriptionMedication) return {};
     const result: any = { ...prescriptionMedication };
@@ -959,7 +1076,7 @@ const DetailsModal = ({
   const direction = localStorage.getItem('direction') || 'LTR';
   const isRTL = direction === 'RTL';
   const dir = isRTL ? 'rtl' : 'ltr';
-  
+
   return (
     <div dir={dir}>
       <AdvancedModal
@@ -983,8 +1100,8 @@ const DetailsModal = ({
         leftContent={
           <div dir={dir}>
             <ActiveIngrediantList
-              selectedGeneric={selectedGeneric}
-              selectedActiveIngredient={selectedActiveIngredient}
+              selectedGeneric={prescriptionMedication?.medicationsId ?? null}
+              activeIngredientId={selectedActiveIngredient?.id ?? null}
             />
             {!!preRequestedTestNames.length && (
               <div style={{ marginTop: 12 }}>
@@ -1004,6 +1121,7 @@ const DetailsModal = ({
             <MyButton
               appearance="ghost"
               onClick={() => setOpenOrderModel(true)}
+              disabled={edit}
               prefixIcon={() => <CheckIcon />}
             >
               Order Related Tests
@@ -1019,6 +1137,7 @@ const DetailsModal = ({
         }
         rightContent={
           <div className="prescription-container" dir={dir}>
+            <UncoveredInsuranceWarning items={uncoveredItems} />
             <div className="prescription-top-row">
               <SectionContainer
                 title={<Text className="font-style">Prescription Details</Text>}
@@ -1037,6 +1156,7 @@ const DetailsModal = ({
                                 placeholder={'Active Ingredient Name'}
                                 value={activeIngredientKeyword}
                                 onChange={handleSearchActiveIngredient}
+                                disabled={isIdentityLocked}
                                 onFocus={() =>
                                   setShowActiveIngredientDropdown(!!activeIngredientKeyword)
                                 }
@@ -1069,6 +1189,19 @@ const DetailsModal = ({
                             )}
                           </div>
 
+                            {String(selectedActiveIngredient?.name ?? '').trim().toLowerCase() === 'other' && (
+                              <div
+                                className="prescription-search-wrapper"
+                                style={{ flex: 1 }}
+                              >
+                                <Input
+                                  placeholder="Other Medication Name"
+                                  value={otherMedicationName}
+                                  onChange={value => setOtherMedicationName(value)}
+                                  disabled={isIdentityLocked}
+                                />
+                              </div>
+                            )}
                           <div
                             className="prescription-search-wrapper"
                             ref={searchWrapperRef}
@@ -1080,6 +1213,7 @@ const DetailsModal = ({
                                   placeholder={'Medication Name'}
                                   value={searchKeyword}
                                   onChange={handleSearch}
+                                  disabled={isIdentityLocked}
                                   onFocus={() => {
                                     if (!selectedActiveIngredient) {
                                       dispatch(
@@ -1116,7 +1250,7 @@ const DetailsModal = ({
                                     </Dropdown.Item>
                                   ))
                                 ) : (
-                                  <Dropdown.Item disabled>No brands found</Dropdown.Item>
+                                  <Dropdown.Item disabled>No medications found</Dropdown.Item>
                                 )}
                               </Dropdown.Menu>
                             )}
@@ -1148,7 +1282,7 @@ const DetailsModal = ({
                                 <Radio key={index} value={instruction.value}>
                                   <Translate>{instruction.label}</Translate>
                                 </Radio>
-                            ))}
+                              ))}
                           </RadioGroup>
                         </div>
                       </div>
@@ -1168,19 +1302,20 @@ const DetailsModal = ({
                       <div className="prescription-full-block">
                         <div className="prescription-inputs-inline">
                           <MyInput
-                            disabled={preKey != null ? editDuration : true}
-                            required={!editDuration}
-                            width={'100%'}
+                            disabled={preKey == null}
+                            required={!prescriptionMedication?.chronicMedication}
+                            width="11vw"
                             fieldType="number"
                             fieldLabel="Duration"
                             fieldName={'duration'}
+                            allowDecimal
                             record={safeRecord}
                             setRecord={setPrescriptionMedications}
                           />
                           <MyInput
-                            disabled={preKey != null ? editDuration : true}
-                            required={!editDuration}
-                            width={'100%'}
+                            disabled={preKey == null}
+                            required={!prescriptionMedication?.chronicMedication}
+                            width={160}
                             fieldType="select"
                             fieldLabel="Duration Type"
                             selectData={DurationTypeLovQueryResponse?.object ?? []}
@@ -1191,6 +1326,17 @@ const DetailsModal = ({
                             record={safeRecord}
                             setRecord={setPrescriptionMedications}
                             searchable={false}
+                          />
+                          {/* Filled from dose x frequency x duration; the doctor can change it. */}
+                          <MyInput
+                            disabled={preKey == null}
+                            width="8vw"
+                            fieldType="number"
+                            fieldLabel="Quantity"
+                            fieldName="quantity"
+                            allowDecimal
+                            record={safeRecord}
+                            setRecord={setPrescriptionMedications}
                           />
                           <div style={{ marginBottom: '1.5vw' }}>
                             <MyInput
@@ -1210,10 +1356,11 @@ const DetailsModal = ({
                         <div className="prescription-inputs-inline">
                           <MyInput
                             disabled={preKey != null ? false : true}
-                            width={120}
+                            width="11vw"
                             fieldType="number"
                             fieldLabel="Maximum Dose"
                             fieldName="maximumDose"
+                            allowDecimal
                             record={safeRecord}
                             setRecord={setPrescriptionMedications}
                           />
@@ -1401,17 +1548,15 @@ const DetailsModal = ({
         setSelectedGeneric={setSelectedGeneric}
       />
 
-      <MyModal
-        open={openOrderModel}
-        setOpen={setOpenOrderModel}
-        size="full"
-        title="Add Order"
-        content={
-          <div dir={dir}>
-            <DiagnosticsOrder edit={edit} patient={patient} encounter={encounter} />
-          </div>
-        }
-      />
+      {openOrderModel && (
+        <DiagnosticsOrder
+          directTestsSelection
+          edit={edit}
+          patient={patient}
+          encounter={encounter}
+          onClose={() => setOpenOrderModel(false)}
+        />
+      )}
     </div>
   );
 };

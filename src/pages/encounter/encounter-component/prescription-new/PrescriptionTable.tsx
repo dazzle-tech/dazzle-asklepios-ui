@@ -4,17 +4,18 @@ import { MdAttachFile, MdModeEdit } from 'react-icons/md';
 
 import MyTable from '@/components/MyTable';
 import Translate from '@/components/Translate';
-import { formatEnumString } from '@/utils';
+import { formatDateWithoutSeconds, formatEnumString } from '@/utils';
 import { newPatientPrescriptionMedication } from '@/types/model-types-constructor-new';
 
 import UserDateCell from '@/components/UserDateCell';
+import ActiveIngredientLink from '@/components/ActiveIngredientLink';
 
 type Props = {
   edit: boolean;
   currentPrescription: any;
   medications: any[];
   loading: boolean;
-  tableFilters: React.ReactNode;
+  tableFilters?: React.ReactNode;
   showCanceled: boolean;
   setShowCanceled: React.Dispatch<React.SetStateAction<boolean>>;
   patientPrescriptionMedicationObject: any;
@@ -26,6 +27,7 @@ type Props = {
   setSelectedMedicationForAttachments: React.Dispatch<React.SetStateAction<any>>;
   setAttachmentsModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
   genericMedicationListResponse: any;
+  getMedicationDisplayName: (row: any) => string;
   predefinedInstructionsListResponse: any;
   customeInstructions: any;
   unitLovQueryResponse: any;
@@ -51,6 +53,7 @@ const PrescriptionTable = ({
   setSelectedMedicationForAttachments,
   setAttachmentsModalOpen,
   genericMedicationListResponse,
+  getMedicationDisplayName,
   predefinedInstructionsListResponse,
   customeInstructions,
   unitLovQueryResponse,
@@ -82,26 +85,42 @@ const PrescriptionTable = ({
       flexGrow: 1,
       render: (rowData: any) => {
         const ingredient = activeIngredientsMap.get(rowData.activeIngredientId);
-        return ingredient?.name ? String(ingredient.name) : '-';
+        return <ActiveIngredientLink activeIngredientId={rowData.activeIngredientId} label={ingredient?.name} />;
       }
     },
     {
       key: 'medicationName',
       dataKey: 'medicationsId',
-      title: <Translate> Medication Name</Translate>,
+      title: <Translate>Medication Name</Translate>,
       flexGrow: 2,
-      render: (rowData: any) => {
-        const medId = rowData.medicationsId ?? rowData.genericMedicationsId;
-        return genericMedicationListResponse?.data?.find(
-          (item: any) => String(item.id) === String(medId)
-        )?.name;
-      }
+      render: (rowData: any) => (
+        <span>
+          {getMedicationDisplayName(rowData) || '-'}
+          {rowData?.dispensed && (
+            <span
+              style={{
+                marginInlineStart: 8,
+                padding: '1px 8px',
+                borderRadius: 10,
+                fontSize: 11,
+                fontWeight: 600,
+                color: '#fff',
+                backgroundColor: 'var(--primary-green, #2e7d32)'
+              }}
+            >
+              <Translate>Dispensed</Translate>
+            </span>
+          )}
+        </span>
+      )
     },
     {
       key: 'instructions',
       title: 'Instructions',
       flexGrow: 3,
       render: (rowData: any) => {
+              console.log('rowData : ', rowData);
+
         const type = String(rowData.instructionsType ?? rowData.instructionsTypeLkey ?? '');
 
         if (type === 'PRE_DEFINED_INSTRUCTIONS' || type === '3010591042600262') {
@@ -172,6 +191,14 @@ const PrescriptionTable = ({
         rowData.instructionsType ? formatEnumString(rowData.instructionsType) : ''
     },
     {
+      key: 'quantity',
+      dataKey: 'quantity',
+      title: 'Quantity',
+      flexGrow: 1,
+      render: (rowData: any) =>
+        rowData?.quantity == null || rowData?.quantity === '' ? '' : Number(rowData.quantity)
+    },
+    {
       key: 'validUtil',
       dataKey: 'validUtil',
       title: 'Valid Util',
@@ -192,39 +219,74 @@ const PrescriptionTable = ({
       render: (rowData: any) => (rowData?.status ? formatEnumString(rowData.status) : '')
     },
     {
+      key: 'cancelled',
+      title: <Translate>Cancelled By / At</Translate>,
+      flexGrow: 2,
+      expandable: true,
+      render: (rowData: any) =>
+        rowData.cancelledBy || rowData.cancelledDate ? (
+          <>
+            <UserDateCell login={rowData.cancelledBy} />
+            <br />
+            <span className="date-table-style">
+              {rowData.cancelledDate
+                ? formatDateWithoutSeconds(rowData.cancelledDate)
+                : ''}
+            </span>
+          </>
+        ) : (
+          <span>-</span>
+        )
+    },
+    {
+      key: 'cancellationReason',
+      title: 'CANCELLATION REASON',
+      dataKey: 'cancellationReason',
+      expandable: true
+    },
+    {
       key: 'actions',
       title: 'Actions',
       flexGrow: 1.5,
       render: (rowData: any) => {
-        const isSubmitted = String(currentPrescription?.status ?? '').toUpperCase() === 'SUBMITTED';
-
+        // A submitted prescription can still be edited (then resent to the pharmacy);
+        // a cancelled line, or one the pharmacy already dispensed, cannot.
+        const isCancelled = String(rowData.status ?? '').toUpperCase() === 'CANCELLED';
+        const isDispensed = Boolean(rowData?.dispensed);
+        const isLocked = edit || isCancelled || isDispensed;
         return (
           <div className="flex-c8">
-            {!edit && (
-              <MdModeEdit
-                title={isSubmitted ? 'Prescription is submitted' : 'Edit'}
-                size={20}
-                className="font-aws"
-                style={{
-                  opacity: isSubmitted ? 0.5 : 1,
-                  cursor: isSubmitted ? 'not-allowed' : 'pointer'
-                }}
-                onClick={e => {
-                  e.stopPropagation();
+            <MdModeEdit
+              title={
+                edit
+                  ? 'View Only'
+                  : isDispensed
+                    ? 'Dispensed by the pharmacy'
+                    : isCancelled
+                      ? 'Medication is cancelled'
+                      : 'Edit'
+              }
+              size={20}
+              className={!edit ? 'font-aws' : 'font-aws view-only-action-edit-delete-encounter'}
+              style={{
+                opacity: isLocked ? 0.5 : 1,
+                cursor: isLocked ? 'not-allowed' : 'pointer'
+              }}
+              onClick={e => {
+                e.stopPropagation();
 
-                  if (isSubmitted) return;
+                if (isLocked) return;
 
-                  setPatientPrescriptionMedicationObject({
-                    ...rowData,
-                    key: rowData.key ?? rowData.id,
-                    id: rowData.id ?? rowData.key
-                  });
+                setPatientPrescriptionMedicationObject({
+                  ...rowData,
+                  key: rowData.key ?? rowData.id,
+                  id: rowData.id ?? rowData.key
+                });
 
-                  setOpenDetailsModal(true);
-                  setOpenToAdd(false);
-                }}
-              />
-            )}
+                setOpenDetailsModal(true);
+                setOpenToAdd(false);
+              }}
+            />
           </div>
         );
       }
@@ -270,7 +332,7 @@ const PrescriptionTable = ({
   const tableButtons = (
     <div className="bt-div">
       <div className="bt-right">
-        <Checkbox checked={showCanceled} onChange={() => setShowCanceled(v => !v)}>
+        <Checkbox checked={showCanceled} onChange={() => setShowCanceled(v => !v)} className="show-cancelled">
           Show cancelled
         </Checkbox>
       </div>

@@ -13,10 +13,24 @@ import {
   useUpdateAddressMutation
 } from '@/services/patients/AddressService';
 
-import { useGetActiveCountriesQuery } from '@/services/setup/country/countryService';
-import { useGetActiveDistrictsQuery } from '@/services/setup/country/countryDistrictService';
-import { useGetActiveCommunitiesQuery } from '@/services/setup/country/districtCommunityService';
-import { useGetActiveAreasQuery } from '@/services/setup/country/communityAreaService';
+import {
+  useGetActiveCountriesQuery,
+  useGetCountryNamesQuery
+} from '@/services/setup/country/countryService';
+import {
+  useGetActiveDistrictsQuery,
+  useGetDistrictsByNameSearchQuery
+} from '@/services/setup/country/countryDistrictService';
+
+import {
+  useGetActiveCommunitiesQuery,
+  useGetCommunitiesByNameSearchQuery
+} from '@/services/setup/country/districtCommunityService';
+
+import {
+  useGetActiveAreasQuery,
+  useGetAreasByNameSearchQuery
+} from '@/services/setup/country/communityAreaService';
 import { useEnumOptions } from '@/services/enumsApi';
 
 import { useAppDispatch } from '@/hooks';
@@ -35,7 +49,29 @@ import { extractPaginationFromLink } from '@/utils/paginationHelper';
 
 import { FaBroom } from 'react-icons/fa6';
 import { FaSave } from 'react-icons/fa';
-import clsx from 'clsx';
+
+const PAGE_SIZE = 5;
+
+const getCchiAddressStorageKey = (
+  patientId?: number | string | null,
+  documentId?: number | string | null
+) => {
+  if (patientId) return `cchi-address-patient-${patientId}`;
+  if (documentId) return `cchi-address-document-${documentId}`;
+  return '';
+};
+
+const mergeUniqueById = <T extends { id?: number | null }>(oldItems: T[], newItems: T[]) => {
+  const map = new Map<number, T>();
+
+  [...oldItems, ...newItems].forEach(item => {
+    if (item?.id != null) {
+      map.set(item.id, item);
+    }
+  });
+
+  return Array.from(map.values());
+};
 
 const toHumanAddressError = (
   err: any,
@@ -99,9 +135,7 @@ const toHumanAddressError = (
   }
 
   const rawKey = data?.errorKey ?? data?.properties?.message ?? '';
-  const errorKey = String(rawKey)
-    .replace(/^error\./, '')
-    .trim();
+  const errorKey = String(rawKey).replace(/^error\./, '').trim();
 
   if (errorKey === 'payload.required') return 'Address payload is required.' + traceId;
   if (errorKey === 'notfound') return (detail || 'Address not found.') + traceId;
@@ -143,33 +177,42 @@ const toHumanAddressError = (
   return detail || title || message || 'Unexpected server error occurred.' + traceId;
 };
 
-/* ========================================================= */
-/* ======================= Component ======================== */
-/* ========================================================= */
-
 interface AddressTabProps {
   localPatient: any;
+  cchiAddress?: Address | null;
+  setCchiAddress?: (address: Address | null) => void;
 }
 
 type ExtendedAddress = Address & {
+  patientId?: number | null;
   countryId?: number | null;
   districtId?: number | null;
   communityId?: number | null;
   areaId?: number | null;
 };
 
-const PAGE_SIZE = 5;
-
-const AddressTab: React.FC<AddressTabProps> = ({ localPatient }) => {
+const AddressTab: React.FC<AddressTabProps> = ({
+  localPatient,
+  cchiAddress,
+  setCchiAddress
+}) => {
   const dispatch = useAppDispatch();
-  const patientId = localPatient?.id;
+
+  const patientId = localPatient?.id ?? null;
+  const patientDocumentId = localPatient?.documentId ?? null;
+
+  const cchiStorageKey = useMemo(
+    () => getCchiAddressStorageKey(patientId, patientDocumentId),
+    [patientId, patientDocumentId]
+  );
 
   const [refreshToken, setRefreshToken] = useState(0);
-
   const [blockServerHydration, setBlockServerHydration] = useState(false);
+  const [hasHydratedFromCchi, setHasHydratedFromCchi] = useState(false);
 
   const [address, setAddress] = useState<ExtendedAddress>({
     ...newAddress,
+    patientId,
     locationJson: {
       country: null,
       district: null,
@@ -197,22 +240,150 @@ const AddressTab: React.FC<AddressTabProps> = ({ localPatient }) => {
   const [communitySearch, setCommunitySearch] = useState('');
   const [areaSearch, setAreaSearch] = useState('');
 
-  const [openChangeLog, setOpenChangeLog] = useState(false);
+  const [selectedCountry, setSelectedCountry] =
+    useState<SimpleCountry | null>(null);
+
 
   const countryEnum = useEnumOptions('CountryName');
 
-  const countryEnumKey = JSON.stringify(countryEnum);
+  const countryEnumKey = useMemo(
+    () =>
+      countryEnum
+        .map(option => `${option.value}:${option.label}`)
+        .join('|'),
+    [countryEnum]
+  );
 
-  const countryLabelMap = useMemo(() => {
-    return Object.fromEntries(
-      countryEnum.map(o => [o.value, o.label])
+  const countryLabelMap = useMemo(
+    () =>
+      Object.fromEntries(
+        countryEnum.map(option => [option.value, option.label])
+      ),
+    [countryEnumKey]
+  );
+
+  const handleCountrySearch = (value: string) => {
+    setCountryPage(0);
+    setCountrySearch(value);
+    setCountryCache([]);
+  };
+
+  const handleDistrictSearch = (value: string) => {
+    setDistrictPage(0);
+    setDistrictSearch(value);
+    setDistrictCache([]);
+  };
+
+  const handleCommunitySearch = (value: string) => {
+    setCommunityPage(0);
+    setCommunitySearch(value);
+    setCommunityCache([]);
+  };
+
+  const handleAreaSearch = (value: string) => {
+    setAreaPage(0);
+    setAreaSearch(value);
+    setAreaCache([]);
+  };
+
+  const [openChangeLog, setOpenChangeLog] = useState(false);
+
+
+
+
+
+
+  const getCountryDisplayName = (country?: any) => {
+    if (!country) return '';
+
+    return (
+      countryLabelMap[country.code] ||
+      countryLabelMap[country.name] ||
+      String(country.name || country.code || '').replaceAll('_', ' ')
     );
-  }, [countryEnumKey]);
+  };
 
+  const hydrateAddressIntoState = (sourceAddress: Address) => {
+    const country = sourceAddress.locationJson?.country ?? null;
+    const district = sourceAddress.locationJson?.district ?? null;
+    const community = sourceAddress.locationJson?.community ?? null;
+    const area = sourceAddress.locationJson?.area ?? null;
+
+    const mappedAddress: ExtendedAddress = {
+      ...newAddress,
+      ...sourceAddress,
+      id: sourceAddress.id ?? undefined,
+      patientId,
+      locationJson: {
+        country,
+        district,
+        community,
+        area
+      },
+      countryId: country?.id ?? null,
+      districtId: district?.id ?? null,
+      communityId: community?.id ?? null,
+      areaId: area?.id ?? null
+    };
+
+    if (country) {
+      const mappedCountry = {
+        id: country.id,
+        name: country.name,
+        code: country.code,
+        displayName: getCountryDisplayName(country)
+      } as SimpleCountry;
+
+      setCountryCache(prev =>
+        mergeUniqueById(prev, [mappedCountry])
+      );
+
+      setSelectedCountry(mappedCountry);
+    }
+
+    if (district) {
+      setDistrictCache(prev =>
+        mergeUniqueById(prev, [
+          {
+            id: district.id,
+            name: district.name,
+            code: district.code
+          } as any
+        ])
+      );
+    }
+
+    if (community) {
+      setCommunityCache(prev =>
+        mergeUniqueById(prev, [
+          {
+            id: community.id,
+            name: community.name
+          } as any
+        ])
+      );
+    }
+
+    if (area) {
+      setAreaCache(prev =>
+        mergeUniqueById(prev, [
+          {
+            id: area.id,
+            name: area.name
+          } as any
+        ])
+      );
+    }
+
+    setAddress(mappedAddress);
+    setBlockServerHydration(true);
+    setHasHydratedFromCchi(true);
+  };
 
   const resetLocationState = () => {
     setAddress({
       ...newAddress,
+      id: undefined,
       patientId,
       locationJson: {
         country: null,
@@ -226,7 +397,8 @@ const AddressTab: React.FC<AddressTabProps> = ({ localPatient }) => {
       areaId: null
     });
 
-    setBlockServerHydration(false);
+    setBlockServerHydration(true);
+    setHasHydratedFromCchi(false);
 
     setCountrySearch('');
     setDistrictSearch('');
@@ -243,110 +415,383 @@ const AddressTab: React.FC<AddressTabProps> = ({ localPatient }) => {
     setCommunityCache([]);
     setAreaCache([]);
 
+    setSelectedCountry(null);
+
     setRefreshToken(prev => prev + 1);
   };
 
-  useEffect(() => {
-    if (patientId === undefined) return;
-
+  const clearAddressManually = () => {
     resetLocationState();
-  }, [patientId]);
+
+    if (cchiStorageKey) {
+      sessionStorage.removeItem(cchiStorageKey);
+    }
+
+    setCchiAddress?.(null);
+  };
+
+  useEffect(() => {
+    if (!cchiStorageKey) return;
+    if (cchiAddress) return;
+
+    const saved = sessionStorage.getItem(cchiStorageKey);
+
+    if (!saved) return;
+
+    try {
+      const parsed = JSON.parse(saved) as Address;
+      hydrateAddressIntoState(parsed);
+    } catch {
+      sessionStorage.removeItem(cchiStorageKey);
+    }
+  }, [cchiStorageKey, cchiAddress]);
 
   const { data: addressesResult, isFetching } = useGetPatientAddressesQuery(
     { patientId },
     { skip: !patientId }
   );
 
-  const { data: countriesResponse } = useGetActiveCountriesQuery({
-    page: countryPage,
-    size: PAGE_SIZE,
-    search: countrySearch || undefined,
-    sort: 'id,asc',
-    refreshToken
-  });
 
-  const { data: districtsResponse } = useGetActiveDistrictsQuery(
+
+
+  const isCountrySearching = countrySearch.trim().length > 0;
+
+  const isDistrictSearching = districtSearch.trim().length > 0;
+  const isCommunitySearching = communitySearch.trim().length > 0;
+  const isAreaSearching = areaSearch.trim().length > 0;
+
+  const {
+    data: countriesResponse,
+    isFetching: isFetchingCountries
+  } = useGetActiveCountriesQuery(
+    {
+      page: countryPage,
+      size: PAGE_SIZE,
+      sort: 'id,asc'
+    },
+    {
+      skip: isCountrySearching
+    }
+  );
+
+  const {
+    data: searchedCountriesResponse,
+    isFetching: isFetchingSearchedCountries
+  } = useGetCountryNamesQuery(
+    {
+      name: countrySearch.trim(),
+      page: countryPage,
+      size: PAGE_SIZE,
+      sort: 'id,asc'
+    },
+    {
+      skip: !isCountrySearching
+    }
+  );
+
+
+
+
+  const {
+    data: districtsResponse,
+    isFetching: isFetchingDistricts
+  } = useGetActiveDistrictsQuery(
     {
       page: districtPage,
       size: PAGE_SIZE,
-      search: districtSearch || undefined,
       sort: 'id,asc',
       countryId: address.locationJson?.country?.id,
-      refreshToken
+      timestamp: refreshToken
     },
-    { skip: !address.locationJson?.country?.id }
+    {
+      skip:
+        !address.locationJson?.country?.id ||
+        isDistrictSearching
+    }
   );
 
-  const { data: communitiesResponse } = useGetActiveCommunitiesQuery(
+  const {
+    data: searchedDistrictsResponse,
+    isFetching: isFetchingSearchedDistricts
+  } = useGetDistrictsByNameSearchQuery(
+    {
+      countryId: address.locationJson?.country?.id!,
+      name: districtSearch.trim(),
+      page: districtPage,
+      size: PAGE_SIZE,
+      sort: 'id,asc'
+    },
+    {
+      skip:
+        !address.locationJson?.country?.id ||
+        !isDistrictSearching
+    }
+  );
+
+  const {
+    data: communitiesResponse,
+    isFetching: isFetchingCommunities
+  } = useGetActiveCommunitiesQuery(
     {
       page: communityPage,
       size: PAGE_SIZE,
-      search: communitySearch || undefined,
       sort: 'id,asc',
       districtId: address.locationJson?.district?.id,
-      refreshToken
+      timestamp: refreshToken
     },
-    { skip: !address.locationJson?.district?.id }
+    {
+      skip:
+        !address.locationJson?.district?.id ||
+        isCommunitySearching
+    }
   );
 
-  const { data: areasResponse } = useGetActiveAreasQuery(
+  const {
+    data: searchedCommunitiesResponse,
+    isFetching: isFetchingSearchedCommunities
+  } = useGetCommunitiesByNameSearchQuery(
+    {
+      districtId: address.locationJson?.district?.id!,
+      name: communitySearch.trim(),
+      page: communityPage,
+      size: PAGE_SIZE,
+      sort: 'id,asc'
+    },
+    {
+      skip:
+        !address.locationJson?.district?.id ||
+        !isCommunitySearching
+    }
+  );
+
+  const {
+    data: areasResponse,
+    isFetching: isFetchingAreas
+  } = useGetActiveAreasQuery(
     {
       page: areaPage,
       size: PAGE_SIZE,
-      search: areaSearch || undefined,
       sort: 'id,asc',
       communityId: address.locationJson?.community?.id,
-      refreshToken
+      timestamp: refreshToken
     },
-    { skip: !address.locationJson?.community?.id }
+    {
+      skip:
+        !address.locationJson?.community?.id ||
+        isAreaSearching
+    }
+  );
+
+  const {
+    data: searchedAreasResponse,
+    isFetching: isFetchingSearchedAreas
+  } = useGetAreasByNameSearchQuery(
+    {
+      districtId: address.locationJson?.district?.id!,
+      name: areaSearch.trim(),
+      page: areaPage,
+      size: PAGE_SIZE,
+      sort: 'id,asc'
+    },
+    {
+      skip:
+        !address.locationJson?.district?.id ||
+        !isAreaSearching
+    }
   );
 
   useEffect(() => {
-    if (!countriesResponse?.data) return;
+    if (!cchiAddress || !cchiStorageKey) return;
 
-    const mapped = countriesResponse.data.map((c: any) => ({
-      ...c,
-      displayName: countryLabelMap[c.code] || countryLabelMap[c.name] || c.name || c.code
+    sessionStorage.setItem(
+      cchiStorageKey,
+      JSON.stringify(cchiAddress)
+    );
+
+    hydrateAddressIntoState(cchiAddress);
+  }, [cchiAddress, cchiStorageKey]);
+
+
+
+  useEffect(() => {
+    const response = isCountrySearching
+      ? searchedCountriesResponse
+      : countriesResponse;
+
+    if (!response?.data) return;
+
+    const mapped = response.data.map((country: any) => ({
+      ...country,
+      displayName: getCountryDisplayName(country)
     }));
 
-    setCountryCache(prev => (countryPage === 0 ? mapped : [...prev, ...mapped]));
-  }, [countriesResponse, countryPage, countryLabelMap]);
+    setCountryCache(prev => {
+      if (countryPage === 0) {
+        return mapped;
+      }
+
+      return mergeUniqueById(prev, mapped);
+    });
+  }, [
+    countriesResponse,
+    searchedCountriesResponse,
+    isCountrySearching,
+    countryPage,
+    countryLabelMap
+  ]);
+
 
   useEffect(() => {
-    if (!districtsResponse?.data) return;
-    setDistrictCache(prev =>
-      districtPage === 0 ? districtsResponse.data : [...prev, ...districtsResponse.data]
-    );
-  }, [districtsResponse, districtPage]);
+    const response = isDistrictSearching
+      ? searchedDistrictsResponse
+      : districtsResponse;
+
+    if (!response?.data) return;
+
+    setDistrictCache(prev => {
+      if (districtPage === 0) {
+        return response.data;
+      }
+
+      return mergeUniqueById(prev, response.data);
+    });
+  }, [
+    districtsResponse,
+    searchedDistrictsResponse,
+    isDistrictSearching,
+    districtPage
+  ]);
+
 
   useEffect(() => {
-    if (!communitiesResponse?.data) return;
-    setCommunityCache(prev =>
-      communityPage === 0 ? communitiesResponse.data : [...prev, ...communitiesResponse.data]
-    );
-  }, [communitiesResponse, communityPage]);
+    const response = isCommunitySearching
+      ? searchedCommunitiesResponse
+      : communitiesResponse;
+
+    if (!response?.data) return;
+
+    setCommunityCache(prev => {
+      if (communityPage === 0) {
+        return response.data;
+      }
+
+      return mergeUniqueById(prev, response.data);
+    });
+  }, [
+    communitiesResponse,
+    searchedCommunitiesResponse,
+    isCommunitySearching,
+    communityPage
+  ]);
 
   useEffect(() => {
-    if (!areasResponse?.data) return;
-    setAreaCache(prev => (areaPage === 0 ? areasResponse.data : [...prev, ...areasResponse.data]));
-  }, [areasResponse, areaPage]);
+    const response = isAreaSearching
+      ? searchedAreasResponse
+      : areasResponse;
 
-  // IMPORTANT FIX: don't hydrate from server if last save failed
+    if (!response?.data) return;
+
+    setAreaCache(prev => {
+      if (areaPage === 0) {
+        return response.data;
+      }
+
+      return mergeUniqueById(prev, response.data);
+    });
+  }, [
+    areasResponse,
+    searchedAreasResponse,
+    isAreaSearching,
+    areaPage
+  ]);
+
   useEffect(() => {
     if (!patientId || isFetching) return;
+
+    if (hasHydratedFromCchi && !address?.id) {
+      return;
+    }
+
     if (blockServerHydration) return;
 
     const existing = addressesResult?.data?.[0];
     if (!existing) return;
 
-    setAddress({
+    const existingAddress: ExtendedAddress = {
       ...(existing as ExtendedAddress),
+      patientId,
       countryId: existing.locationJson?.country?.id ?? null,
       districtId: existing.locationJson?.district?.id ?? null,
       communityId: existing.locationJson?.community?.id ?? null,
       areaId: existing.locationJson?.area?.id ?? null
-    });
-  }, [addressesResult, isFetching, patientId, blockServerHydration]);
+    };
+
+    setAddress(existingAddress);
+
+    if (existing.locationJson?.country) {
+      const country = existing.locationJson.country;
+
+      const mappedCountry = {
+        id: country.id,
+        name: country.name,
+        code: country.code,
+        displayName: getCountryDisplayName(country)
+      } as SimpleCountry;
+
+      setCountryCache(prev =>
+        mergeUniqueById(prev, [mappedCountry])
+      );
+
+      setSelectedCountry(mappedCountry);
+    }
+
+    if (existing.locationJson?.district) {
+      const district = existing.locationJson.district;
+
+      setDistrictCache(prev =>
+        mergeUniqueById(prev, [
+          {
+            id: district.id,
+            name: district.name,
+            code: district.code
+          } as any
+        ])
+      );
+    }
+
+    if (existing.locationJson?.community) {
+      const community = existing.locationJson.community;
+
+      setCommunityCache(prev =>
+        mergeUniqueById(prev, [
+          {
+            id: community.id,
+            name: community.name
+          } as any
+        ])
+      );
+    }
+
+    if (existing.locationJson?.area) {
+      const area = existing.locationJson.area;
+
+      setAreaCache(prev =>
+        mergeUniqueById(prev, [
+          {
+            id: area.id,
+            name: area.name
+          } as any
+        ])
+      );
+    }
+  }, [
+    addressesResult,
+    isFetching,
+    patientId,
+    blockServerHydration,
+    hasHydratedFromCchi,
+    address?.id
+  ]);
 
   const [createAddress] = useCreateAddressMutation();
   const [updateAddress] = useUpdateAddressMutation();
@@ -359,7 +804,7 @@ const AddressTab: React.FC<AddressTabProps> = ({ localPatient }) => {
     if (!isLocationValid) {
       dispatch(
         notify({
-          msg: 'Country, District, Community and Area are required',
+          msg: 'Country, District and Community are required',
           sev: 'error'
         })
       );
@@ -378,6 +823,12 @@ const AddressTab: React.FC<AddressTabProps> = ({ localPatient }) => {
         : await createAddress({ patientId, body: payload }).unwrap();
 
       setBlockServerHydration(false);
+      setHasHydratedFromCchi(false);
+
+      if (cchiStorageKey) {
+        sessionStorage.removeItem(cchiStorageKey);
+      }
+
       setRefreshToken(prev => prev + 1);
 
       dispatch(notify({ msg: 'Address Saved Successfully', sev: 'success' }));
@@ -400,13 +851,47 @@ const AddressTab: React.FC<AddressTabProps> = ({ localPatient }) => {
     }
   };
 
+
+  const ensureSelectedItem = <T extends { id?: number | null }>(
+    cache: T[],
+    selected?: T | null
+  ): T[] => {
+    if (!selected?.id) return cache;
+
+    const exists = cache.some(
+      item => String(item.id) === String(selected.id)
+    );
+
+    return exists ? cache : [selected, ...cache];
+  };
+
+  const countrySelectData = ensureSelectedItem(
+    countryCache,
+    selectedCountry
+  );
+
+  const districtSelectData = ensureSelectedItem(
+    districtCache,
+    address.locationJson?.district as SimpleDistrict | null
+  );
+
+  const communitySelectData = ensureSelectedItem(
+    communityCache,
+    address.locationJson?.community as SimpleCommunity | null
+  );
+
+  const areaSelectData = ensureSelectedItem(
+    areaCache,
+    address.locationJson?.area as SimpleArea | null
+  );
+
   return (
     <>
       <SectionContainer
         title={<Translate>Address</Translate>}
         action={
           <div className="flex-row-22">
-            <MyButton color="var(--primary-gray)" onClick={resetLocationState} width="90px">
+            <MyButton color="var(--primary-gray)" onClick={clearAddressManually} width="90px">
               <FaBroom /> Clear
             </MyButton>
 
@@ -429,233 +914,343 @@ const AddressTab: React.FC<AddressTabProps> = ({ localPatient }) => {
             >
               <Translate>Address Change Log</Translate>
             </MyButton>
-            <div className={clsx('', { 'disabled-panel': localPatient?.patientStatus === 'MERGED' })}>
 
-              <Form layout="inline" fluid>
-                <MyInput
-                  column
-                  required
-                  fieldLabel="Country"
-                  fieldType="selectPagination"
-                  fieldName="countryId"
-                  selectData={countryCache}
-                  selectDataLabel="displayName"
-                  selectDataValue="id"
-                  record={address}
-                  setRecord={setAddress}
-                  searchKeyWard={countrySearch}
-                  setSearchKeyWard={setCountrySearch}
-                  hasMore={!!countriesResponse?.links?.next}
-                  onFetchMore={() => {
-                    if (countriesResponse?.links?.next) {
-                      const { page } = extractPaginationFromLink(countriesResponse.links.next);
-                      setCountryPage(page);
+            <Form layout="inline" fluid>
+              <MyInput
+                column
+                required
+                fieldLabel="Country"
+                fieldType="selectPagination"
+                fieldName="countryId"
+
+                selectData={countrySelectData}
+                selectDataLabel="displayName"
+                selectDataValue="id"
+
+                record={address}
+                setRecord={setAddress}
+
+                searchKeyWard={countrySearch}
+                setSearchKeyWard={handleCountrySearch}
+
+                loading={
+                  isFetchingCountries ||
+                  isFetchingSearchedCountries
+                }
+
+                hasMore={
+                  isCountrySearching
+                    ? !!searchedCountriesResponse?.links?.next
+                    : !!countriesResponse?.links?.next
+                }
+
+                onFetchMore={() => {
+                  if (isCountrySearching) {
+                    if (!searchedCountriesResponse?.links?.next) {
+                      return;
                     }
-                  }}
-                  onSelectItem={(item: SimpleCountry | null) => {
-                    if (!item) return resetLocationState();
 
-                    setAddress(prev => ({
-                      ...prev,
-                      countryId: item.id,
-                      districtId: null,
-                      communityId: null,
-                      areaId: null,
-                      locationJson: {
-                        country: { id: item.id, name: item.name, code: item.code },
-                        district: null,
-                        community: null,
-                        area: null
-                      }
-                    }));
+                    const { page } = extractPaginationFromLink(
+                      searchedCountriesResponse.links.next
+                    );
 
-                    setDistrictCache([]);
-                    setCommunityCache([]);
-                    setAreaCache([]);
+                    setCountryPage(page);
+                    return;
+                  }
 
-                    setDistrictPage(0);
-                    setCommunityPage(0);
-                    setAreaPage(0);
+                  if (!countriesResponse?.links?.next) {
+                    return;
+                  }
 
-                    setDistrictSearch('');
-                    setCommunitySearch('');
-                    setAreaSearch('');
+                  const { page } = extractPaginationFromLink(
+                    countriesResponse.links.next
+                  );
 
-                    setRefreshToken(prev => prev + 1);
-                  }}
-                  disabled={!localPatient?.id}
-                />
+                  setCountryPage(page);
+                }}
 
-                <MyInput
-                  column
-                  required
-                  fieldLabel="District"
-                  fieldType="selectPagination"
-                  fieldName="districtId"
-                  selectData={districtCache}
-                  selectDataLabel="name"
-                  selectDataValue="id"
-                  record={{
-                    ...address,
-                    districtId: address.countryId ? address.districtId : null
-                  }}
-                  setRecord={setAddress}
-                  searchKeyWard={districtSearch}
-                  setSearchKeyWard={setDistrictSearch}
-                  hasMore={!!districtsResponse?.links?.next}
-                  disabled={!address.countryId}
-                  onFetchMore={() => {
-                    if (districtsResponse?.links?.next) {
-                      const { page } = extractPaginationFromLink(districtsResponse.links.next);
-                      setDistrictPage(page);
+                onSelectItem={(item: SimpleCountry | null) => {
+                  if (!item) {
+                    return clearAddressManually();
+                  }
+
+                  setSelectedCountry(item);
+
+                  setAddress(prev => ({
+                    ...prev,
+                    countryId: item.id,
+                    districtId: null,
+                    communityId: null,
+                    areaId: null,
+                    locationJson: {
+                      country: {
+                        id: item.id,
+                        name: item.name,
+                        code: item.code
+                      },
+                      district: null,
+                      community: null,
+                      area: null
                     }
-                  }}
-                  onSelectItem={(item: SimpleDistrict | null) => {
-                    if (!item) return;
+                  }));
 
-                    setAddress(prev => ({
-                      ...prev,
-                      districtId: item.id,
-                      communityId: null,
-                      areaId: null,
-                      locationJson: {
-                        ...prev.locationJson,
-                        district: { id: item.id, name: item.name, code: item.code },
-                        community: null,
-                        area: null
-                      }
-                    }));
+                  setDistrictCache([]);
+                  setCommunityCache([]);
+                  setAreaCache([]);
 
-                    setCommunityCache([]);
-                    setAreaCache([]);
-                    setCommunityPage(0);
-                    setAreaPage(0);
-                    setCommunitySearch('');
-                    setAreaSearch('');
-                    setRefreshToken(prev => prev + 1);
-                  }}
-                />
+                  setDistrictPage(0);
+                  setCommunityPage(0);
+                  setAreaPage(0);
 
-                <MyInput
-                  column
-                  required
-                  fieldLabel="Community"
-                  fieldType="selectPagination"
-                  fieldName="communityId"
-                  selectData={communityCache}
-                  selectDataLabel="name"
-                  selectDataValue="id"
-                  record={{
-                    ...address,
-                    communityId: address.districtId ? address.communityId : null
-                  }}
-                  setRecord={setAddress}
-                  searchKeyWard={communitySearch}
-                  setSearchKeyWard={setCommunitySearch}
-                  hasMore={!!communitiesResponse?.links?.next}
-                  disabled={!address.districtId}
-                  onFetchMore={() => {
-                    if (communitiesResponse?.links?.next) {
-                      const { page } = extractPaginationFromLink(communitiesResponse.links.next);
-                      setCommunityPage(page);
+                  setDistrictSearch('');
+                  setCommunitySearch('');
+                  setAreaSearch('');
+
+                  setRefreshToken(prev => prev + 1);
+                }}
+
+                disabled={!patientId}
+              />
+
+              <MyInput
+                column
+                required
+                fieldLabel="District"
+                fieldType="selectPagination"
+                fieldName="districtId"
+                selectData={districtSelectData}
+                selectDataLabel="name"
+                selectDataValue="id"
+                record={{
+                  ...address,
+                  districtId: address.countryId ? address.districtId : null
+                }}
+                setRecord={setAddress}
+                searchKeyWard={districtSearch}
+                setSearchKeyWard={handleDistrictSearch}
+
+                loading={
+                  isFetchingDistricts ||
+                  isFetchingSearchedDistricts
+                }
+
+                hasMore={
+                  isDistrictSearching
+                    ? !!searchedDistrictsResponse?.links?.next
+                    : !!districtsResponse?.links?.next
+                }
+                disabled={!address.countryId}
+                onFetchMore={() => {
+                  const response = isDistrictSearching
+                    ? searchedDistrictsResponse
+                    : districtsResponse;
+
+                  if (!response?.links?.next) {
+                    return;
+                  }
+
+                  const { page } = extractPaginationFromLink(
+                    response.links.next
+                  );
+
+                  setDistrictPage(page);
+                }}
+                onSelectItem={(item: SimpleDistrict | null) => {
+                  if (!item) return;
+
+                  setAddress(prev => ({
+                    ...prev,
+                    districtId: item.id,
+                    communityId: null,
+                    areaId: null,
+                    locationJson: {
+                      ...prev.locationJson,
+                      district: {
+                        id: item.id,
+                        name: item.name,
+                        code: item.code
+                      },
+                      community: null,
+                      area: null
                     }
-                  }}
-                  onSelectItem={(item: SimpleCommunity | null) => {
-                    if (!item) return;
+                  }));
 
-                    setAddress(prev => ({
-                      ...prev,
-                      communityId: item.id,
-                      areaId: null,
-                      locationJson: {
-                        ...prev.locationJson,
-                        community: { id: item.id, name: item.name },
-                        area: null
-                      }
-                    }));
+                  setCommunityCache([]);
+                  setAreaCache([]);
 
-                    setAreaCache([]);
-                    setAreaPage(0);
-                    setAreaSearch('');
+                  setCommunityPage(0);
+                  setAreaPage(0);
 
-                    setRefreshToken(prev => prev + 1);
-                  }}
-                />
+                  setCommunitySearch('');
+                  setAreaSearch('');
 
-                <MyInput
-                  column
-                  fieldLabel="Area"
-                  fieldType="selectPagination"
-                  fieldName="areaId"
-                  selectData={areaCache}
-                  selectDataLabel="name"
-                  selectDataValue="id"
-                  record={{
-                    ...address,
-                    areaId: address.communityId ? address.areaId : null
-                  }}
-                  setRecord={setAddress}
-                  searchKeyWard={areaSearch}
-                  setSearchKeyWard={setAreaSearch}
-                  hasMore={!!areasResponse?.links?.next}
-                  disabled={!address.communityId}
-                  onFetchMore={() => {
-                    if (areasResponse?.links?.next) {
-                      const { page } = extractPaginationFromLink(areasResponse.links.next);
-                      setAreaPage(page);
+                  setRefreshToken(prev => prev + 1);
+                }}
+              />
+
+              <MyInput
+                column
+                required
+                fieldLabel="Community"
+                fieldType="selectPagination"
+                fieldName="communityId"
+                selectData={communitySelectData}
+                selectDataLabel="name"
+                selectDataValue="id"
+                record={{
+                  ...address,
+                  communityId: address.districtId ? address.communityId : null
+                }}
+                setRecord={setAddress}
+                searchKeyWard={communitySearch}
+                setSearchKeyWard={handleCommunitySearch}
+
+                loading={
+                  isFetchingCommunities ||
+                  isFetchingSearchedCommunities
+                }
+
+                hasMore={
+                  isCommunitySearching
+                    ? !!searchedCommunitiesResponse?.links?.next
+                    : !!communitiesResponse?.links?.next
+                }
+                disabled={!address.districtId}
+                onFetchMore={() => {
+                  const response = isCommunitySearching
+                    ? searchedCommunitiesResponse
+                    : communitiesResponse;
+
+                  if (!response?.links?.next) {
+                    return;
+                  }
+
+                  const { page } = extractPaginationFromLink(
+                    response.links.next
+                  );
+
+                  setCommunityPage(page);
+                }}
+                onSelectItem={(item: SimpleCommunity | null) => {
+                  if (!item) return;
+
+                  setAddress(prev => ({
+                    ...prev,
+                    communityId: item.id,
+                    areaId: null,
+                    locationJson: {
+                      ...prev.locationJson,
+                      community: {
+                        id: item.id,
+                        name: item.name
+                      },
+                      area: null
                     }
-                  }}
-                  onSelectItem={(item: SimpleArea | null) => {
-                    if (!item) return;
+                  }));
 
-                    setAddress(prev => ({
-                      ...prev,
-                      areaId: item.id,
-                      locationJson: {
-                        ...prev.locationJson,
-                        area: { id: item.id, name: item.name }
+                  setAreaCache([]);
+                  setAreaPage(0);
+                  setAreaSearch('');
+
+                  setRefreshToken(prev => prev + 1);
+                }}
+              />
+
+              <MyInput
+                column
+                fieldLabel="Area"
+                fieldType="selectPagination"
+                fieldName="areaId"
+                selectData={areaSelectData}
+                selectDataLabel="name"
+                selectDataValue="id"
+                record={{
+                  ...address,
+                  areaId: address.communityId ? address.areaId : null
+                }}
+                setRecord={setAddress}
+                searchKeyWard={areaSearch}
+                setSearchKeyWard={handleAreaSearch}
+
+                loading={
+                  isFetchingAreas ||
+                  isFetchingSearchedAreas
+                }
+
+                hasMore={
+                  isAreaSearching
+                    ? !!searchedAreasResponse?.links?.next
+                    : !!areasResponse?.links?.next
+                }
+                disabled={!address.communityId}
+                onFetchMore={() => {
+                  const response = isAreaSearching
+                    ? searchedAreasResponse
+                    : areasResponse;
+
+                  if (!response?.links?.next) {
+                    return;
+                  }
+
+                  const { page } = extractPaginationFromLink(
+                    response.links.next
+                  );
+
+                  setAreaPage(page);
+                }}
+                onSelectItem={(item: SimpleArea | null) => {
+                  if (!item) return;
+
+                  setAddress(prev => ({
+                    ...prev,
+                    areaId: item.id,
+                    locationJson: {
+                      ...prev.locationJson,
+                      area: {
+                        id: item.id,
+                        name: item.name
                       }
-                    }));
-                  }}
-                />
+                    }
+                  }));
+                }}
+              />
 
-                <MyInput
-                  column
-                  fieldLabel="Street Name"
-                  fieldName="streetName"
-                  record={address}
-                  setRecord={setAddress}
-                  disabled={!localPatient?.id}
-                />
+              <MyInput
+                column
+                fieldLabel="Street Name"
+                fieldName="streetName"
+                record={address}
+                setRecord={setAddress}
+                disabled={!patientId}
+              />
 
-                <MyInput
-                  column
-                  fieldLabel="House/Apartment Number"
-                  fieldName="houseApartmentNumber"
-                  record={address}
-                  setRecord={setAddress}
-                  disabled={!localPatient?.id}
-                />
+              <MyInput
+                column
+                fieldLabel="House/Apartment Number"
+                fieldName="houseApartmentNumber"
+                record={address}
+                setRecord={setAddress}
+                disabled={!patientId}
+              />
 
-                <MyInput
-                  column
-                  fieldLabel="Postal/ZIP code"
-                  fieldName="postalZipCode"
-                  record={address}
-                  setRecord={setAddress}
-                  disabled={!localPatient?.id}
-                />
+              <MyInput
+                column
+                fieldLabel="Postal/ZIP code"
+                fieldName="postalZipCode"
+                record={address}
+                setRecord={setAddress}
+                disabled={!patientId}
+              />
 
-                <MyInput
-                  column
-                  fieldLabel="Additional Address Line"
-                  fieldName="additionalAddressLine"
-                  record={address}
-                  setRecord={setAddress}
-                  disabled={!localPatient?.id}
-                />
-              </Form>
-            </div>
+              <MyInput
+                column
+                fieldLabel="Additional Address Line"
+                fieldName="additionalAddressLine"
+                record={address}
+                setRecord={setAddress}
+                disabled={!patientId}
+              />
+            </Form>
           </div>
         }
       />

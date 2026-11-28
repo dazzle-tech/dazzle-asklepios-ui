@@ -28,15 +28,15 @@ type PagedResult<T> = {
 
 type FacilityPatientsParams = PagedParams & {
   patientName?: string;
+  mrn?: string;
+  primaryMobileNumber?: string;
+  documentNumber?: string;
+  dateOfBirth?: string;
   registrationDateFrom?: string;
   registrationDateTo?: string;
   insuranceId?: number;
 };
 
-type UpdatePatientConditionsRequest = {
-  id: number;
-  patientConditions: string;
-};
 const mapPaged = (response: any[], meta): PagedResult<any> => {
   const headers = meta?.response?.headers;
   return {
@@ -54,7 +54,10 @@ type PatientBasicInformationResponseVM = {
   dateOfBirth: string;
   sexAtBirth: string;
 };
-
+type UpdatePatientConditionsRequest = {
+  id: number;
+  patientConditions: string;
+};
 export const newPatientService = createApi({
   reducerPath: 'patientsApi',
   baseQuery: BaseQuery,
@@ -88,6 +91,10 @@ export const newPatientService = createApi({
         size,
         sort = 'id,asc',
         patientName,
+        mrn,
+        primaryMobileNumber,
+        documentNumber,
+        dateOfBirth,
         registrationDateFrom,
         registrationDateTo,
         insuranceId
@@ -98,6 +105,10 @@ export const newPatientService = createApi({
           size,
           sort,
           patientName,
+          mrn,
+          primaryMobileNumber,
+          documentNumber,
+          dateOfBirth,
           registrationDateFrom,
           registrationDateTo,
           insuranceId
@@ -371,7 +382,21 @@ export const newPatientService = createApi({
         responseHandler: (response) => response.blob()
       })
     }),
-     updatePatientConditions: builder.mutation<
+    getPatientVaccinationReportPdf: builder.query<
+      Blob,
+      { patientId: number; timezone?: string; lang?: string }
+    >({
+      query: ({ patientId, timezone, lang = 'en' }) => ({
+        url: `/api/analytics/${patientId}/vaccination-report/pdf`,
+        method: 'GET',
+        params: {
+          ...(timezone ? { timezone } : {}),
+          lang
+        },
+        responseHandler: (response) => response.blob()
+      })
+    }),
+    updatePatientConditions: builder.mutation<
   any,
   UpdatePatientConditionsRequest
 >({
@@ -427,6 +452,7 @@ export const {
   useGetFacilityPatientsQuery,
   useLazyGetFacilityPatientsQuery,
   useLazyGetPatientInformationPdfQuery,
+  useLazyGetPatientVaccinationReportPdfQuery,
   useUpdatePatientConditionsMutation
 
 } = newPatientService;

@@ -13,6 +13,10 @@ import {
   useGetLatestBodyMeasurementsByPatientIdQuery
 } from '@/services/medicalsheetsEncounter/observations/bodyMeasurementsService';
 import {
+  useGetLatestRandomBloodSugarByEncounterIdQuery,
+  useLazyGetLatestRandomBloodSugarByEncounterIdQuery
+} from '@/services/medicalsheetsEncounter/observations/randomBloodSugarService';
+import {
   useLazyExistsPatientDiagnosisByEncounterIdQuery,
   useLazyGetPrimaryPatientDiagnosisByEncounterIdQuery
 } from '@/services/medicalsheetsEncounter/clinicalVisit/patientDiagnosisService';
@@ -34,6 +38,10 @@ import { RootState } from '@/store';
 import { ApAttachment } from '@/types/model-types';
 import { newPatient } from '@/types/model-types-constructor-new';
 import { calculateAgeFormat, formatEnumString } from '@/utils';
+import dayjs from 'dayjs';
+import {
+  useGetEncounterCoverageQuery
+} from '@/services/encounters/patientEncounterService';
 import {
   faFileWaveform,
   faHandDots,
@@ -83,6 +91,7 @@ const {
     { skip: !patient?.id }
 );
 
+
   const [patientImage, setPatientImage] = useState<ApAttachment>(undefined);
   const [primaryDiagnosis, setPrimaryDiagnosis] = useState<any>(null);
   const [primaryDiagnosisError, setPrimaryDiagnosisError] = useState<any>(null);
@@ -95,6 +104,15 @@ const {
     (state: RootState) => state.refetchPatientSide.refetchPatientSide
   );
   const refetchEncounter = useSelector((state: any) => state?.refetch?.refetchEncounter);
+
+  const { data: encounterCoverage } = useGetEncounterCoverageQuery(
+  {
+    encounterId: encounter?.id
+  },
+  {
+    skip: !encounter?.id
+  }
+);
 
   const toNumber = (v: any) => {
     const n = Number(v);
@@ -147,6 +165,12 @@ const {
     );
 
   const [triggerGetLatestVitalSigns] = useLazyGetLatestVitalSignsByEncounterIdQuery();
+  const { data: latestRandomBloodSugar, refetch: refetchLatestRandomBloodSugar } =
+    useGetLatestRandomBloodSugarByEncounterIdQuery(
+      { encounterId: encounter?.id },
+      { skip: !encounter?.id }
+    );
+  const [triggerGetLatestRandomBloodSugar] = useLazyGetLatestRandomBloodSugarByEncounterIdQuery();
   const {
     data: latestBodyMeasurements,
     refetch: refetchLatestBodyMeasurements
@@ -325,6 +349,7 @@ const patientConditionItems =
 
       if (encounter?.id) {
         triggerGetLatestVitalSigns({ encounterId: encounter?.id });
+        triggerGetLatestRandomBloodSugar({ encounterId: encounter?.id });
         triggerGetLatestPatientObservationsComplaints({ encounterId: encounter?.id });
         loadPrimaryDiagnosis(Number(encounter.id));
       }
@@ -333,6 +358,7 @@ const patientConditionItems =
     refetchList,
     triggerGetPrimaryDocument,
     triggerGetLatestVitalSigns,
+    triggerGetLatestRandomBloodSugar,
     triggerGetLatestPatientObservationsComplaints,
     patient?.id,
     encounter?.id
@@ -346,6 +372,7 @@ const patientConditionItems =
 
       if (encounter?.id) {
         refetchLatestVitalSigns();
+        refetchLatestRandomBloodSugar();
         refetchLatestPatientObservationsComplaints();
         loadPrimaryDiagnosis(Number(encounter.id));
       }
@@ -359,6 +386,7 @@ const patientConditionItems =
     refetchPatientSide,
     refetchPrimaryDocument,
     refetchLatestVitalSigns,
+    refetchLatestRandomBloodSugar,
     refetchLatestPatientObservationsComplaints,
     patient?.id,
     encounter?.id,
@@ -375,6 +403,7 @@ const patientConditionItems =
           refetchAllergies(),
           patient?.id ? refetchPrimaryDocument() : Promise.resolve(),
           encounter?.id ? refetchLatestVitalSigns() : Promise.resolve(),
+          encounter?.id ? refetchLatestRandomBloodSugar() : Promise.resolve(),
           patient?.id ? refetchLatestBodyMeasurements() : Promise.resolve(),
           encounter?.id ? loadPrimaryDiagnosis(Number(encounter.id)) : Promise.resolve(),
           encounter?.id ? refetchLatestPatientObservationsComplaints() : Promise.resolve()
@@ -393,6 +422,7 @@ const patientConditionItems =
     refetchAllergies,
     refetchPrimaryDocument,
     refetchLatestVitalSigns,
+    refetchLatestRandomBloodSugar,
     refetchLatestPatientObservationsComplaints,
     patient?.id,
     encounter?.id,
@@ -403,21 +433,29 @@ const patientConditionItems =
     if (patient?.key) profileImageFileInputRef.current?.click();
   };
 
-  const getAllergenName = (allergenId: number, medicationClassId: number) => {
-    if (allergenId && allergensListResponse?.data) {
-      const allergen = allergensListResponse.data.find((item: any) => item.id === allergenId);
-      return <p>{allergen?.name ?? '-'}</p>;
-    }
+const getAllergenName = (allergy: any) => {
+  if (allergy?.allergenType === 'OTHER') {
+    return <p>{allergy?.allergenName || 'Unknown'}</p>;
+  }
 
-    if (medicationClassId && medicationClassesListResponse) {
-      const medicationClass = medicationClassesListResponse.find(
-        (item: any) => item.id === medicationClassId
-      );
-      return <p>{medicationClass?.name ?? '-'}</p>;
-    }
+  if (allergy?.allergenId && allergensListResponse?.data) {
+    const allergen = allergensListResponse.data.find(
+      (item: any) => item.id === allergy.allergenId
+    );
 
-    return <p>-</p>;
-  };
+    return <p>{allergen?.name ?? 'Unknown'}</p>;
+  }
+
+  if (allergy?.medicationClassId && medicationClassesListResponse) {
+    const medicationClass = medicationClassesListResponse.find(
+      (item: any) => item.id === allergy.medicationClassId
+    );
+
+    return <p>{medicationClass?.name ?? 'Unknown'}</p>;
+  }
+
+  return <p>Unknown</p>;
+};
 
   const activeAllergies =
     allergiesListResponse?.data?.filter(allergy => allergy.status === 'ACTIVE') || [];
@@ -469,6 +507,7 @@ const patientConditionItems =
   const oxygenSaturation = toNumber(latestVitalSigns?.oxygenSaturation);
   const bloodPressureSystolic = toNumber(latestVitalSigns?.bloodPressureSystolic);
   const bloodPressureDiastolic = toNumber(latestVitalSigns?.bloodPressureDiastolic);
+  const randomBloodGlucose = toNumber(latestRandomBloodSugar?.randomBloodGlucose);
 
   const weight = toNumber(latestBodyMeasurements?.weight);
   const height = toNumber(latestBodyMeasurements?.height);
@@ -501,6 +540,17 @@ const patientConditionItems =
 
   const documentNumberText = textOr(primaryDocument?.number, textOr(patient?.documentNo, ''));
   const primaryDiagnosisNotFound = primaryDiagnosisError?.status === 404;
+
+const coverageTypeRaw = String(
+  encounterCoverage?.coverageType ?? ''
+).toUpperCase();
+
+const coverageTypeLabel =
+  coverageTypeRaw === 'INSURANCE'
+    ? 'Insured'
+    : coverageTypeRaw === 'SELF_PAY'
+      ? 'Self Pay'
+      : '-';
 
   // Direction handling for RTL/LTR
   const direction = localStorage.getItem('direction') || 'LTR';
@@ -557,7 +607,7 @@ const patientConditionItems =
             <span className="info-label">
               DOB:{' '}
               {textOr(
-                patient?.dateOfBirth ? new Date(patient.dateOfBirth).toLocaleDateString() : '-'
+                patient?.dateOfBirth ? dayjs(patient.dateOfBirth).format('DD-MM-YYYY') : '-'
               )}
             </span>
           </div>
@@ -643,6 +693,19 @@ const patientConditionItems =
                 <Translate>Blood Group</Translate>
               </Text>
               <Text className="info-value">{textOr(bloodGroupLabel, '')}</Text>
+            </div>
+            <div className="info-column">
+              <Text className="info-label">
+                <Translate>Phone Number</Translate>
+              </Text>
+              <Text className="info-value">
+                <span dir="ltr">
+                  {textOr(
+                    freshPatient?.primaryMobileNumber,
+                    '-'
+                  )}
+                </span>
+              </Text>
             </div>
           </div>
 
@@ -787,7 +850,14 @@ const patientConditionItems =
                 </Text>
               </div>
 
-              <div className="info-column" />
+              <div className="info-column">
+                <Text className="info-label">
+                  <Translate>Random Blood Sugar</Translate>
+                </Text>
+                <Text className="info-value">
+                  {randomBloodGlucose != null ? `${fmt(randomBloodGlucose, 2, '')} mg/dL` : ''}
+                </Text>
+              </div>
             </div>
           </div>
 
@@ -855,6 +925,26 @@ const patientConditionItems =
               )}
             </span>
           </Text>
+          <div className="info-section">
+            <div className="info-column coverage-full">
+              <Text className="info-label">
+                <Translate>Coverage Type</Translate>
+              </Text>
+
+              <Text className="info-value">
+                <span className="coverage-alert">
+                  <MyBadgeStatus
+                    contant={
+                      <span style={{ fontSize: '13px', fontWeight: 600 }}>
+                        <Translate>{coverageTypeLabel}</Translate>
+                      </span>
+                    }
+                    color="#45b887"
+                  />
+                </span>
+              </Text>
+            </div>
+          </div>
 
           {encounter?.encounterType !== 'INPATIENT' && (
             <div className="details-sections">
@@ -978,14 +1068,22 @@ const patientConditionItems =
               <span>
                 <MyBadgeStatus
                   key={`allergy-${allergy.id || index}`}
-                  backgroundColor={getAllergySeverityColors(allergy.severity || '').bg}
-                  color={getAllergySeverityColors(allergy.severity || '').text}
+                  backgroundColor={
+                    !allergy.severity || allergy.severity.toUpperCase() === 'UNKNOWN'
+                      ? 'var(--light-green)'
+                      : getAllergySeverityColors(allergy.severity).bg
+                  }
+                  color={
+                    !allergy.severity || allergy.severity.toUpperCase() === 'UNKNOWN'
+                      ? 'var(--primary-green)'
+                      : getAllergySeverityColors(allergy.severity).text
+                  }
                   contant={
                     <div className="diagnosis-badge-content">
                       <FontAwesomeIcon icon={faHandDots} className="diagnosis-badge-icon" />
-                      <Translate>
-                        {getAllergenName(allergy?.allergenId, allergy?.medicationClassId)}
-                      </Translate>
+                        <Translate>
+                          {getAllergenName(allergy)}
+                        </Translate>
                     </div>
                   }
                 />

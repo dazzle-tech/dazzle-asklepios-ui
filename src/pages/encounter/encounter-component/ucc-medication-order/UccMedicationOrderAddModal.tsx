@@ -1,16 +1,23 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import MyModal from '@/components/MyModal/MyModal';
 import MyInput from '@/components/MyInput';
 import Translate from '@/components/Translate';
 import { useGetActiveIngredientsQuery } from '@/services/setup/activeIngredients/activeIngredientsService';
 import { useAppDispatch } from '@/hooks';
 import { notify } from '@/utils/uiReducerActions';
-import { Form, RadioGroup, Radio, Row, Col } from 'rsuite';
+import { Form, RadioGroup, Radio } from 'rsuite';
 import { useGetLovValuesByCodeQuery } from '@/services/setupService';
 import './styles.less';
-import { newActiveIngredient, newPatientUccMedicationOrder } from '@/types/model-types-constructor-new';
+import {
+  newActiveIngredient,
+  newPatientUccMedicationOrder
+} from '@/types/model-types-constructor-new';
 import { useGetMedicationCategoryClassByClassIdQuery } from '@/services/setup/medication-categories/MedicationCategoriesClassService';
 import { useEnumOptions } from '@/services/enumsApi';
+
+// Medical convention: STAT is written in capitals (stable object so the enum options are not rebuilt every render)
+const FREQUENCY_OPTIONS_PARAMS = { labelOverrides: { STAT: 'STAT' } };
+
 const UccMedicationOrderAddModal = ({
   open,
   setOpen,
@@ -22,20 +29,22 @@ const UccMedicationOrderAddModal = ({
   const dispatch = useAppDispatch();
 
   // ================= state =================
-  const emptyRecord = {
-    ...newPatientUccMedicationOrder,
-    instructionText: '',
-    dose: '',
-    unit: null,
-    frequency: null,
-    roa: null,
-  };
+const emptyRecord = {
+  ...newPatientUccMedicationOrder,
+  instructionText: '',
+  dose: '',
+  unit: null,
+  frequency: null,
+  roa: null
+};
 
   const [record, setRecord] = useState<any>({ ...emptyRecord });
+
   const [selectedActiveIngredient, setSelectedActiveIngredient] = useState({
     ...newActiveIngredient,
-    drugClassName: '',
-  })
+    drugClassName: ''
+  });
+
   const [selectedOption, setSelectedOption] = useState<
     'MANUAL_INSTRUCTIONS' | 'CUSTOM_INSTRUCTIONS'
   >('MANUAL_INSTRUCTIONS');
@@ -47,16 +56,17 @@ const UccMedicationOrderAddModal = ({
   });
 
   const { data: unitLov } = useGetLovValuesByCodeQuery('UOM');
-  const { data: frequencyLov } = useGetLovValuesByCodeQuery('MED_FREQUENCY');
-  const roaOptions = useEnumOptions("RouteOfAdministration");
 
+console.log('unitLov', unitLov);
 
+  const roaOptions = useEnumOptions('RouteOfAdministration');
+  const frequencyOptions = useEnumOptions('MedFrequency', FREQUENCY_OPTIONS_PARAMS);
   const { data: classData } = useGetMedicationCategoryClassByClassIdQuery(
     selectedActiveIngredient?.drugClassId,
     { skip: !selectedActiveIngredient?.drugClassId }
   );
 
-
+  // ================= effects =================
   useEffect(() => {
     if (!selectedActiveIngredient?.drugClassId) {
       setSelectedActiveIngredient(prev => ({
@@ -76,7 +86,10 @@ const UccMedicationOrderAddModal = ({
 
   useEffect(() => {
     if (!record.activeIngredientId) {
-      setSelectedActiveIngredient({ ...newActiveIngredient, drugClassName: '' });
+      setSelectedActiveIngredient({
+        ...newActiveIngredient,
+        drugClassName: ''
+      });
       return;
     }
 
@@ -85,43 +98,53 @@ const UccMedicationOrderAddModal = ({
     );
 
     if (!selected) {
-      setSelectedActiveIngredient({ ...newActiveIngredient, drugClassName: '' });
+      setSelectedActiveIngredient({
+        ...newActiveIngredient,
+        drugClassName: ''
+      });
       return;
     }
 
     setSelectedActiveIngredient({
       ...selected,
-      drugClassName: '' // 🔥 reset مؤقت لحد ما API يرجع
+      drugClassName: ''
     });
   }, [record.activeIngredientId, activeIngredientsAll?.data]);
 
+  // ================= save =================
   const handleSave = () => {
     if (!record.activeIngredientId) {
-      dispatch(notify({ msg: 'Please select active ingredient', sev: 'warning' }));
+      dispatch(
+        notify({
+          msg: 'Please select active ingredient',
+          sev: 'warning'
+        })
+      );
       return;
     }
 
     if (!patient?.id || !encounter?.id) {
-      dispatch(notify({ msg: 'Missing patient or encounter', sev: 'warning' }));
+      dispatch(
+        notify({
+          msg: 'Missing patient or encounter',
+          sev: 'warning'
+        })
+      );
       return;
     }
 
     let finalInstruction = record.instructionText;
 
-    if (selectedOption === 'CUSTOM_INSTRUCTIONS') {
-      finalInstruction = [
-        record.dose,
-        record.unit,
-        record.frequency,
-        record.roa
-      ]
-        .filter(Boolean)
-        .join(', ');
-    }
-
-    if (!finalInstruction) {
-      dispatch(notify({ msg: 'Please enter instructions', sev: 'warning' }));
-      return;
+    if (selectedOption === 'MANUAL_INSTRUCTIONS') {
+      if (!record.instructionText?.trim()) {
+        dispatch(
+          notify({
+            msg: 'Please enter instructions',
+            sev: 'warning'
+          })
+        );
+        return;
+      }
     }
 
     if (selectedOption === 'CUSTOM_INSTRUCTIONS') {
@@ -129,8 +152,8 @@ const UccMedicationOrderAddModal = ({
 
       if (!record?.dose) missing.push('Dose');
       if (!record?.unit) missing.push('Unit');
-      if (!record?.frequency) missing.push('Frequency');
       if (!record?.roa) missing.push('ROA');
+      if (!record?.frequency) missing.push('Frequency');
 
       if (missing.length > 0) {
         dispatch(
@@ -142,15 +165,27 @@ const UccMedicationOrderAddModal = ({
         return;
       }
 
+      if (Number(record.dose) <= 0) {
+        dispatch(
+          notify({
+            msg: 'Dose must be greater than 0',
+            sev: 'warning'
+          })
+        );
+        return;
+      }
+
       finalInstruction = [
         record.dose,
         record.unit,
-        record.frequency,
+        frequencyOptions?.find(o => o.value === record.frequency)?.label ?? record.frequency,
         record.roa
       ]
         .filter(Boolean)
         .join(', ');
     }
+
+    const isCustom = selectedOption === 'CUSTOM_INSTRUCTIONS';
 
     const payload = {
       patientId: patient.id,
@@ -158,21 +193,25 @@ const UccMedicationOrderAddModal = ({
       activeIngredientId: record.activeIngredientId,
       instructionType: selectedOption,
       instructionText: finalInstruction,
-      dose: record?.dose || null,
-      doseUnit: record?.unit || null,
-      frequency: record?.frequency || null,
-      route: record?.roa || null,
+
+      dose: isCustom && record?.dose ? Number(record.dose) : null,
+      doseUnit: isCustom ? record?.unit || null : null,
+      route: isCustom ? record?.roa || null : null,
+      frequency: isCustom ? record?.frequency || null : null
     };
 
     try {
-      if (editRow?.id) {
-        onAdd({ ...payload, id: editRow.id, isEdit: true });
+      if (editRow?.orderGroupId) {
+        onAdd({
+          ...payload,
+          orderGroupId: editRow.orderGroupId,
+          isEdit: true
+        });
       } else {
         onAdd(payload);
       }
 
       setRecord({ ...emptyRecord });
-
       setSelectedOption('MANUAL_INSTRUCTIONS');
       setOpen(false);
     } catch (e) {
@@ -185,39 +224,45 @@ const UccMedicationOrderAddModal = ({
     }
   };
 
-  const dir = (localStorage.getItem('direction') || 'LTR') === 'RTL' ? 'rtl' : 'ltr';
+  const dir =
+    (localStorage.getItem('direction') || 'LTR') === 'RTL' ? 'rtl' : 'ltr';
 
+  // ================= edit =================
+  useEffect(() => {
+    if (!editRow) return;
 
-useEffect(() => {
-  if (!editRow) return;
+    setRecord({
+      ...emptyRecord,
+      activeIngredientId: editRow.activeIngredientId ?? null,
+      instructionText: editRow.instructionText ?? '',
+      dose: editRow.dose ?? '',
+      unit: editRow.doseUnit ?? null,
+      frequency: editRow.frequency ?? null,
+      roa: editRow.route ?? null
+    });
 
-  setRecord({
-    ...emptyRecord,
-    activeIngredientId: editRow.activeIngredientId ?? null,
-    instructionText: editRow.instructionText ?? '',
-    dose: editRow.dose ?? '',
-    unit: editRow.doseUnit ?? null,
-    frequency: editRow.frequency ?? null,
-    roa: editRow.route ?? null,
-  });
+    setSelectedOption(
+      editRow.instructionType || 'MANUAL_INSTRUCTIONS'
+    );
+  }, [editRow, open]);
 
-  setSelectedOption(editRow.instructionType || 'MANUAL_INSTRUCTIONS');
-}, [editRow, open]);
+  useEffect(() => {
+    if (!open) {
+      setRecord({ ...emptyRecord });
+      setSelectedOption('MANUAL_INSTRUCTIONS');
+    }
+  }, [open]);
 
-useEffect(() => {
-  if (!open) {
-    setRecord({ ...emptyRecord });
-    setSelectedOption('MANUAL_INSTRUCTIONS');
-  }
-}, [open]);
-
+  // ================= render =================
   return (
     <MyModal
       open={open}
       setOpen={setOpen}
       title={
         <Translate>
-          {editRow ? 'Edit UCC medication order' : 'Add UCC medication order'}
+          {editRow
+            ? 'Edit UCC medication order'
+            : 'Add UCC medication order'}
         </Translate>
       }
       actionButtonLabel="Save"
@@ -225,7 +270,13 @@ useEffect(() => {
       position="right"
       size="33vw"
       content={
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 16
+          }}
+        >
           <Form fluid dir={dir}>
 
             {/* Active Ingredient */}
@@ -262,9 +313,10 @@ useEffect(() => {
                 setRecord={setSelectedActiveIngredient}
                 disabled
               />
+
             </div>
 
-            {/* Radio */}
+            {/* Instruction Type */}
             <RadioGroup
               value={selectedOption}
               inline
@@ -290,68 +342,67 @@ useEffect(() => {
 
             {/* Custom */}
             {selectedOption === 'CUSTOM_INSTRUCTIONS' && (
-              <div className="custom-instruction-container">
+              <>
+                <div className="ucc-custom-instruction-grid">
+                  <MyInput
+                    width="100%"
+                    fieldType="number"
+                    fieldName="dose"
+                    fieldLabel="Dose"
+                    record={record}
+                    setRecord={setRecord}
+                    required
+                  />
 
-                    <MyInput
-                      width="12vw"
-                      fieldType="number"
-                      fieldName="dose"
-                      fieldLabel="Dose"
-                      record={record}
-                      setRecord={setRecord}
-                      required
-                    />
+                  <MyInput
+                    width="100%"
+                    fieldType="select"
+                    fieldLabel="Unit"
+                    selectData={unitLov?.object || []}
+                    selectDataLabel="lovDisplayVale"
+                    disableByField="isValid"
+                    selectDataValue="key"
+                    fieldName="unit"
+                    record={record}
+                    setRecord={setRecord}
+                    required
+                  />
 
-                    <MyInput
-                      width="12vw"
-                      fieldType="select"
-                      fieldLabel="Unit"
-                      selectData={unitLov?.object || []}
-                       selectDataLabel="lovDisplayVale"
- disableByField='isValid'
+                  <MyInput
+                    width="100%"
+                    fieldType="select"
+                    fieldLabel="ROA"
+                    selectData={roaOptions}
+                    selectDataLabel="label"
+                    selectDataValue="value"
+                    fieldName="roa"
+                    record={record}
+                    setRecord={setRecord}
+                    required
+                  />
+                </div>
 
-                      selectDataValue="key"
-                      fieldName="unit"
-                      record={record}
-                      setRecord={setRecord}
-                      required
-                    />
-
-                    <MyInput
-                      width="12vw"
-                      fieldType="select"
-                      fieldLabel="Frequency"
-                      selectData={frequencyLov?.object || []}
-                       selectDataLabel="lovDisplayVale"
- disableByField='isValid'
-
-                      selectDataValue="key"
-                      fieldName="frequency"
-                      record={record}
-                      setRecord={setRecord}
-                      required
-                    />
-
-                    <MyInput
-                      width="12vw"
-                      fieldType="select"
-                      fieldLabel="ROA"
-                      selectData={roaOptions}
-                      selectDataLabel="label"
-                      selectDataValue="value"
-                      fieldName="roa"
-                      record={record}
-                      setRecord={setRecord}
-                      required
-                    />
-              </div>
+                {/* MedFrequency (STAT included) */}
+                <MyInput
+                  width="100%"
+                  fieldType="select"
+                  fieldLabel="Frequency"
+                  selectData={frequencyOptions}
+                  selectDataLabel="label"
+                  selectDataValue="value"
+                  fieldName="frequency"
+                  record={record}
+                  setRecord={setRecord}
+                  required
+                />
+              </>
             )}
+
           </Form>
         </div>
       }
     />
   );
 };
-
 
 export default UccMedicationOrderAddModal;

@@ -46,7 +46,6 @@ const MyButton: React.FC<MyButtonProps> = ({
       className={`bt ${size} ${mode}`}
       type={type}
       appearance={appearance}
-      disabled={props.disabled}
       style={{
         color:
           appearance === 'ghost' || appearance === 'link' || appearance === 'subtle'
@@ -64,6 +63,7 @@ const MyButton: React.FC<MyButtonProps> = ({
       {...props}
       onClick={onClick}
       loading={loading}
+      disabled={props.disabled || loading}
     >
       {Prefix && <Prefix style={{ marginRight: '8px', color: 'inherit' }} />}
       {children && <Translate>{children}</Translate>}

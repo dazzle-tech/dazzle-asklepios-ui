@@ -7,6 +7,7 @@ const SIZE_WIDTH_MAP = {
   sm: 600,
   md: 800,
   lg: 970,
+  sl: 500,
 };
 const GAP = 20;
 
@@ -31,6 +32,7 @@ const ChildModal = ({
   childContent,
   mainSize = "xs",
   childSize = "xs",
+  childBodyHeight = "73vh",
 
   // Sub-child
   showSubChild = false,
@@ -125,6 +127,7 @@ useEffect(() => {
         steps={childStep}
         title={childTitle}
         size={childSize}
+        bodyheight={childBodyHeight}
         content={childContent}
         hideActionBtn={hideActionChildBtn}
         customClassName="child-right-modal"

@@ -3,6 +3,7 @@ import MyTable from '@/components/MyTable';
 import MyButton from '@/components/MyButton/MyButton';
 import PlusIcon from '@rsuite/icons/Plus';
 import { useLocation } from 'react-router-dom';
+import { useIsAmendmentOpen } from '@/pages/encounter/useIsAmendmentOpen';
 import DeletionConfirmationModal from '@/components/DeletionConfirmationModal';
 import { useAppDispatch } from '@/hooks';
 import { MdModeEdit, MdDelete } from 'react-icons/md';
@@ -12,43 +13,88 @@ import {
   useDeletePatientServiceOrProductMutation,
   useGetPatientServicesAndProductsByEncounterQuery,
 } from '@/services/encounters/patientServicesAndProductsService';
-import { formatEnumString } from '@/utils';
+import { useGetEncounterBillingSummaryQuery } from '@/services/billing/billingTransactionService';
+import { isBillingChargeFinalized } from '@/pages/billing-module/accounting/utils/billingAccountingUtils';
+import { formatDateWithoutSeconds, formatEnumString } from '@/utils';
 import { newPatientServiceAndProduct } from '@/types/model-types-constructor-new';
 
 import { useLazyGetServicesBulkByIdsQuery } from '@/services/setup/serviceService';
 import { useLazyGetProcedureByIdQuery } from '@/services/setup/procedure/procedureService';
 import { useLazyGetBrandMedicationsByIdsQuery } from '@/services/setup/brandmedication/BrandMedicationService';
 import { useLazyGetDiagnosticTestsByIdsQuery } from '@/services/setup/diagnosticTest/diagnosticTestService';
+import { useLazyGetVaccineBrandsByIdsQuery } from '@/services/vaccine/vaccineBrandsService';
 import AddEditPatientServiceAndProduct from './AddEditPatientServiceAndProduct';
 import { setDivContent, setPageCode } from '@/reducers/divSlice';
+import {
+  useAddProcedureEquipmentMutation,
+  useDeleteProcedureEquipmentMutation,
+  useGetProcedureEquipmentQuery
+} from '@/services/patients/patientProcedureService';
 
-const ServiceAndProductsTab = ({ edit: propEdit }) => {
+const LOCKED_PAYMENT_STATUSES = new Set([
+  'RESERVED',
+  'PARTIALLY_RESERVED',
+  'PAID',
+  'PARTIALLY_PAID',
+  'DEBIT',
+  'PARTIALLY_DEBIT',
+  'EXEMPTED',
+  'CANCELLED'
+]);
+
+type ServiceAndProductsTabProps = {
+  edit?: boolean;
+  /** Given outside the encounter page, where the route state has no encounter. */
+  encounter?: any;
+  patient?: any;
+  /** Shows and adds only the items that come from this procedure. */
+  procedureId?: number;
+};
+
+const ServiceAndProductsTab = ({
+  edit: propEdit,
+  encounter: encounterProp,
+  patient,
+  procedureId
+}: ServiceAndProductsTabProps) => {
   const location = useLocation();
-  const encounter = location.state?.encounter;
+  const encounter = encounterProp ?? location.state?.encounter;
   const dispatch = useAppDispatch();
+  const [addProcedureItem] = useAddProcedureEquipmentMutation();
+  const [deleteProcedureItem] = useDeleteProcedureEquipmentMutation();
 
-  const [paginationParams, setPaginationParams] = useState({
-    page: 0,
-    size: 15,
-    sort: 'id,asc',
-    timestamp: Date.now()
-  });
+  const [paginationParams, setPaginationParams] = useState({ page: 0, size: 15, sort: 'id,asc', });
 
   const [deletePatientServiceProduct] = useDeletePatientServiceOrProductMutation();
 
-  const { data: patientServiceProductListResponse, refetch, isLoading } =
-    useGetPatientServicesAndProductsByEncounterQuery(
-      {
-        encounterId: encounter?.id,
-        ...paginationParams
-      },
-      {
-        skip: !encounter?.id,
-      }
-    );
+  const encounterItems = useGetPatientServicesAndProductsByEncounterQuery(
+    {
+      encounterId: encounter?.id,
+      ...paginationParams
+    },
+    {
+      skip: !encounter?.id || Boolean(procedureId),
+    }
+  );
+  const procedureItems = useGetProcedureEquipmentQuery(procedureId as number, {
+    skip: !procedureId
+  });
+  const patientServiceProductListResponse = procedureId
+    ? { data: procedureItems.data ?? [], totalCount: procedureItems.data?.length ?? 0 }
+    : encounterItems.data;
+  const { refetch, isLoading } = procedureId ? procedureItems : encounterItems;
+
+  const { data: billingSummary } = useGetEncounterBillingSummaryQuery(
+    { encounterId: encounter?.id as number },
+    { skip: !encounter?.id }
+  );
+
+  const billingFinalized = isBillingChargeFinalized(billingSummary ?? null);
 
   const state = location.state || {};
   const edit = propEdit ?? state.edit;
+  const isAmendmentOpen = useIsAmendmentOpen();
+  const isReadOnly = Boolean(edit || billingFinalized || isAmendmentOpen);
 
   const [openModal, setOpenModal] = useState(false);
   const [popupOpen, setPopupOpen] = useState<boolean>(false);
@@ -56,10 +102,48 @@ const ServiceAndProductsTab = ({ edit: propEdit }) => {
     useState<PatientServiceAndProduct>({ ...newPatientServiceAndProduct });
   const [sortColumn, setSortColumn] = useState('id');
   const [sortType, setSortType] = useState<'asc' | 'desc'>('asc');
-  const [lookupsLoading, setLookupsLoading] = useState(false);
 
-  const rows = patientServiceProductListResponse?.data ?? [];
+  const rows = useMemo(
+    () =>
+      (patientServiceProductListResponse?.data ?? []).filter(
+        row => row?.paymentStatus !== 'CANCELLED'
+      ),
+    [patientServiceProductListResponse?.data]
+  );
   const totalCount = patientServiceProductListResponse?.totalCount ?? 0;
+
+  const billingItemsByPspId = useMemo(() => {
+    const map = new Map<number, any>();
+    (billingSummary?.items ?? []).forEach((item: any) => {
+      const pspId = Number(item?.patientServiceProductId);
+      if (Number.isFinite(pspId) && pspId > 0) {
+        map.set(pspId, item);
+      }
+    });
+    return map;
+  }, [billingSummary?.items]);
+
+  const canMutateRow = (rowData: PatientServiceAndProduct) => {
+    if (isReadOnly) return false;
+    if (rowData?.serviceSource !== ServiceSource.SERVICE_AND_PRODUCT) return false;
+    if (rowData?.isBilled) return false;
+
+    const paymentStatus = String(rowData?.paymentStatus ?? '').toUpperCase();
+    if (LOCKED_PAYMENT_STATUSES.has(paymentStatus)) return false;
+
+    const billingItem = billingItemsByPspId.get(Number(rowData?.id));
+    if (billingItem) {
+      const reservedAmount = Number(billingItem.reservedAmount ?? 0);
+      const allocatedAmount = Number(billingItem.allocatedAmount ?? 0);
+      const lineStatus = String(billingItem.status ?? '').toUpperCase();
+
+      // Reserved / allocated / closed charge lines must stay view-only to protect billing math.
+      if (reservedAmount > 0 || allocatedAmount > 0) return false;
+      if (lineStatus === 'CLOSED' || lineStatus === 'CANCELLED') return false;
+    }
+
+    return true;
+  };
 
   const serviceIds = useMemo(
     () =>
@@ -113,28 +197,65 @@ const ServiceAndProductsTab = ({ edit: propEdit }) => {
     [rows]
   );
 
+  const vaccineBrandIds = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          rows
+            .filter(row => row.billingItemType === 'VACCINE' && row.vaccineBrandId != null)
+            .map(row => row.vaccineBrandId)
+        )
+      ),
+    [rows]
+  );
+
   const [fetchServicesBulk] = useLazyGetServicesBulkByIdsQuery();
   const [fetchDiagnosticTestsBulk] = useLazyGetDiagnosticTestsByIdsQuery();
   const [fetchBrandMedicationsBulk] = useLazyGetBrandMedicationsByIdsQuery();
   const [fetchProcedureById] = useLazyGetProcedureByIdQuery();
+  const [fetchVaccineBrandsBulk] = useLazyGetVaccineBrandsByIdsQuery();
 
   const [servicesMap, setServicesMap] = useState<Record<number | string, any>>({});
   const [medicationsMap, setMedicationsMap] = useState<Record<number | string, any>>({});
   const [diagnosticTestsMap, setDiagnosticTestsMap] = useState<Record<number | string, any>>({});
   const [proceduresMap, setProceduresMap] = useState<Record<number | string, any>>({});
+  const [vaccineBrandsMap, setVaccineBrandsMap] = useState<Record<number | string, any>>({});
+
+  const lookupKey = useMemo(
+    () =>
+      JSON.stringify({
+        serviceIds,
+        medicationIds,
+        diagnosticTestIds,
+        procedureIds,
+        vaccineBrandIds
+      }),
+    [serviceIds, medicationIds, diagnosticTestIds, procedureIds, vaccineBrandIds]
+  );
 
   useEffect(() => {
+    let cancelled = false;
+
     const loadLookups = async () => {
       if (!rows.length) {
         setServicesMap({});
         setMedicationsMap({});
         setDiagnosticTestsMap({});
         setProceduresMap({});
-        setLookupsLoading(false);
+        setVaccineBrandsMap({});
         return;
       }
 
-      setLookupsLoading(true);
+      const hasLookupTargets =
+        serviceIds.length > 0 ||
+        medicationIds.length > 0 ||
+        diagnosticTestIds.length > 0 ||
+        procedureIds.length > 0 ||
+        vaccineBrandIds.length > 0;
+
+      if (!hasLookupTargets) {
+        return;
+      }
 
       try {
         const servicesPromise = serviceIds.length
@@ -158,13 +279,22 @@ const ServiceAndProductsTab = ({ edit: propEdit }) => {
           )
           : Promise.resolve([]);
 
-        const [servicesData, medicationsData, diagnosticTestsData, proceduresData] =
+        const vaccineBrandsPromise = vaccineBrandIds.length
+          ? fetchVaccineBrandsBulk({ ids: vaccineBrandIds }, true).unwrap()
+          : Promise.resolve([]);
+
+        const [servicesData, medicationsData, diagnosticTestsData, proceduresData, vaccineBrandsData] =
           await Promise.all([
             servicesPromise,
             medicationsPromise,
             diagnosticTestsPromise,
             proceduresPromise,
+            vaccineBrandsPromise,
           ]);
+
+        if (cancelled) {
+          return;
+        }
 
         const medicationsList = Array.isArray(medicationsData)
           ? medicationsData
@@ -185,28 +315,29 @@ const ServiceAndProductsTab = ({ edit: propEdit }) => {
         setProceduresMap(
           Object.fromEntries((proceduresData ?? []).map((item: any) => [item.id, item]))
         );
+
+        setVaccineBrandsMap(
+          Object.fromEntries((vaccineBrandsData ?? []).map((item: any) => [item.id, item]))
+        );
       } catch (error) {
+        if (cancelled) {
+          return;
+        }
+
         setServicesMap({});
         setMedicationsMap({});
         setDiagnosticTestsMap({});
         setProceduresMap({});
-      } finally {
-        setLookupsLoading(false);
+        setVaccineBrandsMap({});
       }
     };
 
-    loadLookups();
-  }, [
-    rows,
-    serviceIds,
-    medicationIds,
-    diagnosticTestIds,
-    procedureIds,
-    fetchServicesBulk,
-    fetchBrandMedicationsBulk,
-    fetchDiagnosticTestsBulk,
-    fetchProcedureById,
-  ]);
+    void loadLookups();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [lookupKey, rows.length]);
 
   const isSelected = (rowData: PatientServiceAndProduct) => {
     if (rowData && patientServiceAndProduct && rowData.id === patientServiceAndProduct.id) {
@@ -219,16 +350,24 @@ const ServiceAndProductsTab = ({ edit: propEdit }) => {
     if (patientServiceAndProduct?.id === undefined) return;
 
     try {
-      await deletePatientServiceProduct({
-        id: patientServiceAndProduct?.id,
-      }).unwrap();
+      if (procedureId) {
+        await deleteProcedureItem({
+          id: procedureId,
+          equipmentId: patientServiceAndProduct.id as number
+        }).unwrap();
+      } else {
+        await deletePatientServiceProduct({
+          id: patientServiceAndProduct?.id,
+          encounterId: encounter?.id
+        }).unwrap();
+      }
 
       dispatch(
         notify({ msg: 'Deleted Successfully', sev: 'success' })
       );
 
       setPatientServiceAndProduct({ ...newPatientServiceAndProduct });
-      refetch();
+      await refetch();
       setOpenModal(false);
     } catch (error) {
       dispatch(
@@ -237,22 +376,11 @@ const ServiceAndProductsTab = ({ edit: propEdit }) => {
     }
   };
 
-  const handlePageChange = (event, newPage) => {
-    setPaginationParams({ ...paginationParams, page: newPage });
-  };
+  const handlePageChange = (_event: unknown, newPage: number) => { setPaginationParams(prev => ({ ...prev, page: newPage, })); };
 
-  const handleSortChange = (newSortColumn: string, newSortType: 'asc' | 'desc') => {
-    setSortColumn(newSortColumn);
-    setSortType(newSortType);
+  const handleRowsPerPageChange = (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => { const newSize = Number(event.target.value); setPaginationParams(prev => ({ ...prev, size: newSize, page: 0, })); };
 
-    const sortValue = `${newSortColumn},${newSortType}`;
-    setPaginationParams({
-      ...paginationParams,
-      sort: sortValue,
-      page: 0,
-      timestamp: Date.now()
-    });
-  };
+  const handleSortChange = (newSortColumn: string, newSortType: 'asc' | 'desc') => { setSortColumn(newSortColumn); setSortType(newSortType); setPaginationParams(prev => ({ ...prev, page: 0, sort: `${newSortColumn},${newSortType}`, })); };
 
   const getDisplayName = (rowData: PatientServiceAndProduct) => {
     switch (rowData.billingItemType) {
@@ -269,6 +397,9 @@ const ServiceAndProductsTab = ({ edit: propEdit }) => {
 
       case 'PROCEDURE':
         return proceduresMap[rowData.procedureId!]?.name ?? '-';
+
+      case 'VACCINE':
+        return vaccineBrandsMap[rowData.vaccineBrandId!]?.name ?? '-';
 
       default:
         return '-';
@@ -298,44 +429,31 @@ const ServiceAndProductsTab = ({ edit: propEdit }) => {
         <span>{getDisplayName(rowData)}</span>
       ),
     },
-    {
-      key: 'unitPrice',
-      title: 'Price',
-      render: (rowData: PatientServiceAndProduct) => (
-        <span>{rowData.unitPrice != null ? Number(rowData.unitPrice).toFixed(2) : '-'}</span>
-      ),
-    },
-
-    {
-      key: 'currency',
-      title: 'Currency',
-      render: (rowData: PatientServiceAndProduct) => (
-        <span>{rowData.currency ?? '-'}</span>
-      ),
-    },
     { key: 'quantity', title: 'Quantity' },
     {
       key: 'actions',
       title: '',
       render: (rowData: PatientServiceAndProduct) => (
         <div className="container-of-icons">
-          {(!edit && !rowData?.isBilled && (rowData.serviceSource === ServiceSource.SERVICE_AND_PRODUCT)) && <MdModeEdit
+          {canMutateRow(rowData) && <MdModeEdit
             title="Edit"
             size={24}
             fill="var(--primary-gray)"
             className="icons-style"
-            onClick={() => {
+            onClick={(event) => {
+              event.stopPropagation();
               setPatientServiceAndProduct(rowData);
               setPopupOpen(true);
             }}
           />}
 
-          {(!edit && !rowData?.isBilled && (rowData.serviceSource === ServiceSource.SERVICE_AND_PRODUCT)) && <MdDelete
+          {canMutateRow(rowData) && <MdDelete
             title="Delete"
             size={24}
             fill="var(--primary-pink)"
             className="icons-style"
-            onClick={() => {
+            onClick={(event) => {
+              event.stopPropagation();
               setPatientServiceAndProduct(rowData);
               setOpenModal(true);
             }}
@@ -343,9 +461,40 @@ const ServiceAndProductsTab = ({ edit: propEdit }) => {
         </div>
       ),
     },
+     {
+            key: 'createdBy',
+            title: 'Created By\\At',
+            dataKey: 'createdBy',
+            width: 160,
+            render: row => (
+              <>
+                {row.createdBy}
+                <br />
+                <span className="date-table-style">
+                            {row?.createdDate
+                              ? formatDateWithoutSeconds(row.createdDate)
+                              : '-'}
+                          </span>
+              </>
+            ),
+            expandable: true
+          },
   ];
 
   useEffect(() => {
+    if (!billingFinalized) return;
+    setPopupOpen(false);
+    setOpenModal(false);
+  }, [billingFinalized]);
+
+  // Edits go through the shared endpoint, which does not refresh the procedure's list
+  useEffect(() => {
+    if (procedureId && !popupOpen) refetch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [popupOpen]);
+
+  useEffect(() => {
+    if (procedureId) return;
     dispatch(setPageCode('serviceandproducts'));
     dispatch(setDivContent('Service and Products'));
 
@@ -361,7 +510,7 @@ const ServiceAndProductsTab = ({ edit: propEdit }) => {
         <div className="bt-right">
           <MyButton
             prefixIcon={() => <PlusIcon />}
-            disabled={edit}
+            disabled={isReadOnly}
             onClick={() => {
               setPopupOpen(true);
               setPatientServiceAndProduct({ ...newPatientServiceAndProduct });
@@ -372,37 +521,38 @@ const ServiceAndProductsTab = ({ edit: propEdit }) => {
         </div>
       </div>
 
-      <MyTable
-        data={lookupsLoading ? [] : rows}
+      {billingFinalized && (
+        <div className="billing-accounting__checkout-complete" style={{ marginBottom: 12 }}>
+          Billing checkout is finalized for this encounter. Service & product lines are view-only.
+        </div>
+      )}
+
+      <MyTable data={rows}
         columns={columns}
-        rowClassName={isSelected}
-        onRowClick={(rowData) => {
-          setPatientServiceAndProduct(rowData);
-        }}
+        rowClassName={isReadOnly ? undefined : isSelected}
+        onRowClick={isReadOnly ? undefined : rowData => { setPatientServiceAndProduct(rowData); }}
         totalCount={totalCount}
-        loading={isLoading || lookupsLoading}
+        loading={isLoading}
         page={paginationParams.page}
         rowsPerPage={paginationParams.size}
         onPageChange={handlePageChange}
-        onRowsPerPageChange={e => {
-          const newSize = Number(e.target.value);
-          setPaginationParams({
-            ...paginationParams,
-            size: newSize,
-            page: 0,
-            timestamp: Date.now()
-          });
-        }}
+        onRowsPerPageChange={handleRowsPerPageChange}
         sortColumn={sortColumn}
         sortType={sortType}
-        onSortChange={handleSortChange}
-      />
+        onSortChange={handleSortChange} />
 
       <AddEditPatientServiceAndProduct
-        open={popupOpen}
+        open={popupOpen && !isReadOnly}
         setOpen={setPopupOpen}
         patientServiceAndProduct={patientServiceAndProduct}
         setPatientServiceAndProduct={setPatientServiceAndProduct}
+        patient={patient}
+        encounter={encounter}
+        createItem={
+          procedureId
+            ? dto => addProcedureItem({ id: procedureId, body: dto }).unwrap()
+            : undefined
+        }
       />
 
       <DeletionConfirmationModal

@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Form, Panel } from 'rsuite';
+import { Form, Panel, Tooltip, Whisper } from 'rsuite';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faVialCircleCheck } from '@fortawesome/free-solid-svg-icons';
-
+import {
+  faVialCircleCheck,
+  faBan
+} from '@fortawesome/free-solid-svg-icons';
 import MyInput from '@/components/MyInput';
 import MyModal from '@/components/MyModal/MyModal';
 import MyTable from '@/components/MyTable';
@@ -14,7 +16,8 @@ import { formatDateWithoutSeconds } from '@/utils';
 import { DiagnosticOrderTestStatus } from '@/types/model-types-new';
 import {
   useCreateCollectedSampleMutation,
-  useGetCollectedSamplesByOrderTestIdQuery
+  useGetCollectedSamplesByOrderTestIdQuery,
+  useRejectCollectedSampleMutation
 } from '@/services/setup/diagnosticTest/diagnosticOrderTestCollectedSampleService';
 
 import { useGetLaboratoryByTestIdQuery } from '@/services/setup/diagnosticTest/laboratoryService';
@@ -91,107 +94,175 @@ const SampleModal = ({ open, setOpen, orderTest, onSuccess }: SampleModalProps) 
   });
 
   const [createCollectedSample] = useCreateCollectedSampleMutation();
+  const [rejectCollectedSample] = useRejectCollectedSampleMutation();
 
   const { data: samplesPage, refetch: refetchSamples } = useGetCollectedSamplesByOrderTestIdQuery(
     { orderTestId: orderTest?.id, page: 0, size: 20 },
     { skip: !orderTest?.id }
   );
 
-  const handleSaveSample = async () => {
-    const status = orderTest?.processingStatus;
+  const handleRejectSample = async (rowData: any) => {
+    if (!rowData?.id) return;
 
-    // 🚫 Status validation
-    switch (status) {
-      case DiagnosticOrderTestStatus.RESULT_READY:
-        dispatch(notify({ msg: 'Cannot collect sample. The result is already marked as Ready.', sev: 'warning' }));
-        return;
-
-      case DiagnosticOrderTestStatus.RESULT_APPROVED:
-        dispatch(notify({ msg: 'Cannot collect sample. The result has already been Approved.', sev: 'warning' }));
-        return;
-
-      case DiagnosticOrderTestStatus.ACCEPTED:
-        dispatch(notify({ msg: 'Cannot collect sample. This test is already Accepted.', sev: 'warning' }));
-        return;
-
-      case DiagnosticOrderTestStatus.REJECTED:
-        dispatch(notify({ msg: 'Cannot collect sample. This test has been Rejected.', sev: 'warning' }));
-        return;
-
-      default:
-        break;
-    }
-
-    if (
-      selectedExpiryDate?.dateTime &&
-      selectedSampleDate?.dateTime &&
-      selectedExpiryDate.dateTime < selectedSampleDate.dateTime
-    ) {
-      dispatch(
-        notify({
-          msg: 'Expiry Date cannot be before Sample Collected',
-          sev: 'warning'
-        })
-      );
+    if (rowData?.rejected === true) {
       return;
     }
-
-    if (!sample.quantity || sample.quantity <= 0) {
-      dispatch(notify({ msg: 'Actual Sample Quantity is required', sev: 'warning' }));
-      return;
-    }
-
-    if (!sample.unitLkey) {
-      dispatch(notify({ msg: 'Unit is required', sev: 'warning' }));
-      return;
-    }
-
-    if (!selectedSampleDate?.dateTime) {
-      dispatch(notify({ msg: 'Sample Collected is required', sev: 'warning' }));
-      return;
-    }
-
-    if (!selectedExpiryDate?.dateTime) {
-      dispatch(notify({ msg: 'Expiry Date is required', sev: 'warning' }));
-      return;
-    }
-
-    if (!sample.sourceOfSample) {
-      dispatch(notify({ msg: 'Source of Sample is required', sev: 'warning' }));
-      return;
-    }
-
 
     try {
-      const unitText = valueUnitLov?.object?.find(
-        u => String(u.key) === String(sample.unitLkey)
-      )?.lovDisplayVale;
+      await rejectCollectedSample(rowData.id).unwrap();
 
-      await createCollectedSample({
-        orderId: orderTest.orderId,
-        orderTestId: orderTest.id,
-        quantity: sample.quantity,
-        unit: unitText,
-        collectedAt: selectedSampleDate.dateTime.toISOString(),
-        expiryDate: selectedExpiryDate.dateTime.toISOString(),
-        sourceOfSample: sample.sourceOfSample
-      }).unwrap();
-
-      dispatch(notify({ msg: 'Sample collected successfully', sev: 'success' }));
+      dispatch(
+        notify({
+          msg: 'Sample rejected successfully',
+          sev: 'success',
+        })
+      );
 
       await refetchSamples();
-      onSuccess?.();
-      setOpen(false);
 
+      onSuccess?.();
     } catch (e: any) {
       dispatch(
         notify({
-          msg: getApiErrorMessage(e, 'Unable to collect sample.'),
-          sev: 'warning'
+          msg: getApiErrorMessage(e, 'Unable to reject sample.'),
+          sev: 'warning',
         })
       );
     }
   };
+
+ const handleSaveSample = async () => {
+  const status = orderTest?.processingStatus;
+
+  switch (status) {
+    case DiagnosticOrderTestStatus.RESULT_READY:
+      dispatch(
+        notify({
+          msg: 'Cannot collect sample. The result is already marked as Ready.',
+          sev: 'warning'
+        })
+      );
+      return;
+
+    case DiagnosticOrderTestStatus.RESULT_APPROVED:
+      dispatch(
+        notify({
+          msg: 'Cannot collect sample. The result has already been Approved.',
+          sev: 'warning'
+        })
+      );
+      return;
+
+    case DiagnosticOrderTestStatus.ACCEPTED:
+      dispatch(
+        notify({
+          msg: 'Cannot collect sample. This test is already Accepted.',
+          sev: 'warning'
+        })
+      );
+      return;
+
+    case DiagnosticOrderTestStatus.REJECTED:
+      dispatch(
+        notify({
+          msg: 'Cannot collect sample. This test has been Rejected.',
+          sev: 'warning'
+        })
+      );
+      return;
+
+    default:
+      break;
+  }
+
+  if (
+    selectedExpiryDate?.dateTime &&
+    selectedSampleDate?.dateTime &&
+    selectedExpiryDate.dateTime < selectedSampleDate.dateTime
+  ) {
+    dispatch(
+      notify({
+        msg: 'Expiry Date cannot be before Sample Collected',
+        sev: 'warning'
+      })
+    );
+    return;
+  }
+
+  if (!selectedSampleDate?.dateTime) {
+    dispatch(
+      notify({
+        msg: 'Sample Collected is required',
+        sev: 'warning'
+      })
+    );
+    return;
+  }
+
+  if (!selectedExpiryDate?.dateTime) {
+    dispatch(
+      notify({
+        msg: 'Expiry Date is required',
+        sev: 'warning'
+      })
+    );
+    return;
+  }
+
+  if (!sample.sourceOfSample) {
+    dispatch(
+      notify({
+        msg: 'Source of Sample is required',
+        sev: 'warning'
+      })
+    );
+    return;
+  }
+
+  try {
+    const finalQuantity =
+      sample.quantity ?? lab?.sampleVolume ?? null;
+
+    const finalUnit =
+      valueUnitLov?.object?.find(
+        u => String(u.key) === String(sample.unitLkey)
+      )?.lovDisplayVale ??
+      valueUnitLov?.object?.find(
+        u => String(u.key) === String(lab?.sampleVolumeUnit)
+      )?.lovDisplayVale ??
+      null;
+
+    await createCollectedSample({
+      orderId: orderTest.orderId,
+      orderTestId: orderTest.id,
+      quantity: finalQuantity,
+      unit: finalUnit,
+      collectedAt: selectedSampleDate.dateTime.toISOString(),
+      expiryDate: selectedExpiryDate.dateTime.toISOString(),
+      sourceOfSample: sample.sourceOfSample
+    }).unwrap();
+
+    dispatch(
+      notify({
+        msg: 'Sample collected successfully',
+        sev: 'success'
+      })
+    );
+
+    await refetchSamples();
+
+    onSuccess?.();
+
+    setOpen(false);
+  } catch (e: any) {
+    dispatch(
+      notify({
+        msg: getApiErrorMessage(e, 'Unable to collect sample.'),
+        sev: 'warning'
+      })
+    );
+  }
+};
 
   const tableColumns = [
     {
@@ -214,23 +285,100 @@ const SampleModal = ({ open, setOpen, orderTest, onSuccess }: SampleModalProps) 
       flexGrow: 1
     },
     {
+      key: 'rejected',
+      dataKey: 'rejected',
+      title: <Translate>REJECTED</Translate>,
+      flexGrow: 1,
+      render: (rowData: any) => (
+        <span
+          style={{
+            color: rowData?.rejected ? '#d32f2f' : 'inherit',
+          }}
+        >
+          {rowData?.rejected ? 'YES' : 'NO'}
+        </span>
+      )  
+    },
+    {
       key: 'expiryDate',
       dataKey: 'expiryDate',
       title: <Translate>EXPIRY DATE</Translate>,
       flexGrow: 2,
       render: (rowData: any) =>
         rowData.expiryDate ? formatDateWithoutSeconds(rowData.expiryDate) : '—'
+    },
+    {
+      key: 'actions',
+      title: <Translate>ACTIONS</Translate>,
+      flexGrow: 1,
+      align: 'center',
+      render: (rowData: any) => {
+        const isRejected = rowData?.rejected === true;
+
+        const canReject =
+          orderTest?.processingStatus ===
+          DiagnosticOrderTestStatus.SAMPLE_COLLECTED;
+
+        if (!canReject) {
+          return null;
+        }
+
+        return (
+          <Whisper
+            placement="top"
+            trigger="hover"
+            speaker={
+              <Tooltip>
+                {isRejected ? 'Sample already rejected' : 'Reject Sample'}
+              </Tooltip>
+            }
+          >
+            <span
+              onClick={() => {
+                if (isRejected) return;
+                handleRejectSample(rowData);
+              }}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                width: 38,
+                height: 38,
+                borderRadius: 8,
+                color: '#646262d4',
+                cursor: isRejected ? 'not-allowed' : 'pointer',
+                opacity: isRejected ? 0.4 : 1,
+              }}
+            >
+              <FontAwesomeIcon
+                icon={faBan}
+                size="xl"
+              />
+            </span>
+          </Whisper>
+        );
+      }
     }
   ];
 
-  useEffect(() => {
-    if (open) {
-      setSample({ ...newApDiagnosticOrderTestsSamples });
-      setSelectedSampleDate({ dateTime: new Date() });
-      setSelectedExpiryDate({ dateTime: oneWeekFromNow() });
-    }
-  }, [open]);
 
+useEffect(() => {
+  if (open) {
+    setSample({
+      ...newApDiagnosticOrderTestsSamples,
+      quantity: lab?.sampleVolume ?? null,
+      unitLkey: lab?.sampleVolumeUnit ?? null
+    });
+
+    setSelectedSampleDate({
+      dateTime: new Date()
+    });
+
+    setSelectedExpiryDate({
+      dateTime: oneWeekFromNow()
+    });
+  }
+}, [open, lab]);
   // Direction handling for RTL/LTR
   const direction = localStorage.getItem('direction') || 'LTR';
   const isRTL = direction === 'RTL';
@@ -272,13 +420,15 @@ const SampleModal = ({ open, setOpen, orderTest, onSuccess }: SampleModalProps) 
                     record={sample}
                     setRecord={setSample}
                     width={'14vw'}
-                    required
+                  
                   />
 
-                  <MyInput
-                    fieldName="unitLkey"
+                   <MyInput
+                    column
+                    fieldLabel="Source of Sample"
                     fieldType="select"
-                    selectData={valueUnitLov?.object ?? []}
+                    fieldName="sourceOfSample"
+                    selectData={sampleSourceLov?.object ?? []}
                      selectDataLabel="lovDisplayVale"
  disableByField='isValid'
 
@@ -310,21 +460,7 @@ const SampleModal = ({ open, setOpen, orderTest, onSuccess }: SampleModalProps) 
                   />
 
 
-                  <MyInput
-                    column
-                    fieldLabel="Source of Sample"
-                    fieldType="select"
-                    fieldName="sourceOfSample"
-                    selectData={sampleSourceLov?.object ?? []}
-                     selectDataLabel="lovDisplayVale"
- disableByField='isValid'
-
-                    selectDataValue="key"
-                    record={sample}
-                    setRecord={setSample}
-                    width={'14vw'}
-                    required
-                  />
+                
                 </div>
               </Form>
 

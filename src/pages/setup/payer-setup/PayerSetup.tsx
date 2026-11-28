@@ -1,15 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import './styles.less';
-import { Panel, Form } from 'rsuite';
+import { Panel, Form, Tooltip, Whisper } from 'rsuite';
 import Translate from '@/components/Translate';
 import MyTable from '@/components/MyTable';
 import MyButton from '@/components/MyButton/MyButton';
 import MyInput from '@/components/MyInput';
 import AddOutlineIcon from '@rsuite/icons/AddOutline';
 import { MdModeEdit, MdDelete } from 'react-icons/md';
-import { FaUndo } from 'react-icons/fa';
+import { FaUndo, FaRegListAlt } from 'react-icons/fa';
 import DeletionConfirmationModal from '@/components/DeletionConfirmationModal';
-import MyModal from '@/components/MyModal/MyModal';
 import { useAppDispatch } from '@/hooks';
 import { setDivContent, setPageCode } from '@/reducers/divSlice';
 import { hideSystemLoader, notify, showSystemLoader } from '@/utils/uiReducerActions';
@@ -23,12 +22,11 @@ import {
   useUpdatePayorMutation,
   useTogglePayorActiveMutation
 } from '@/services/setup/payer/PayorService';
-import { formatDateWithoutSeconds } from '@/utils';
 import PayorModal from './PayorModal';
 import AdvancedSearchFilters from '@/components/AdvancedSearchFilters';
 import { useEnumOptions } from '@/services/enumsApi';
-import { FaRegListAlt } from 'react-icons/fa';
-import PayorPlanModal from './PayorPlanModal';
+import { useGetAllNphiesPayersQuery } from '@/services/setup/payer/NphiesPayerSetupService';
+import { resolveNphiesPayerNameById } from '@/pages/patient/patient-profile/insuranceDisplayUtils';
 
 const PayorSetup = () => {
   const dispatch = useAppDispatch();
@@ -50,26 +48,33 @@ const PayorSetup = () => {
   const [sortColumn, setSortColumn] = useState<string>('id');
   const [sortType, setSortType] = useState<'asc' | 'desc'>('asc');
 
-  const [openPayorPlanModal, setOpenPayorPlanModal] = useState(false);
-  const [selectedPayorForPlans, setSelectedPayorForPlans] = useState<any>(null);
-  const [payorPlans, setPayorPlans] = useState([]);
-
   const payorCategories = useEnumOptions('PayorCategory');
+
+  const initialSearchFilters = {
+    category: null,
+    name: '',
+    code: '',
+    nphiesId: null,
+    isWaseelEnabled: null,
+    isActive: null
+  };
 
   const [searchFilters, setSearchFilters] = useState<{
     category: string | null;
     name: string;
     code: string;
-  }>({
-    category: null,
-    name: '',
-    code: ''
-  });
+    nphiesId: string | null;
+    isWaseelEnabled: string | null;
+    isActive: string | null;
+  }>(initialSearchFilters);
 
   const [appliedFilters, setAppliedFilters] = useState<{
     category?: string | null;
     name?: string;
     code?: string;
+    nphiesId?: string;
+    isWaseelEnabled?: string;
+    isActive?: string;
   }>({});
 
   // RTK Query hooks
@@ -79,12 +84,26 @@ const PayorSetup = () => {
     sort: paginationParams.sort,
     ...(appliedFilters.category ? { category: appliedFilters.category } : {}),
     ...(appliedFilters.name ? { name: appliedFilters.name } : {}),
-    ...(appliedFilters.code ? { code: appliedFilters.code } : {})
+    ...(appliedFilters.code ? { code: appliedFilters.code } : {}),
+    ...(appliedFilters.nphiesId ? { nphiesId: appliedFilters.nphiesId } : {}),
+    ...(appliedFilters.isWaseelEnabled ? { isWaseelEnabled: appliedFilters.isWaseelEnabled } : {}),
+    ...(appliedFilters.isActive ? { isActive: appliedFilters.isActive } : {})
   });
 
   const [createPayor] = useCreatePayorMutation();
   const [updatePayor] = useUpdatePayorMutation();
   const [togglePayorActive] = useTogglePayorActiveMutation();
+
+  const { data: nphiesPayerListResponse } = useGetAllNphiesPayersQuery({
+    page: 0,
+    size: 2000,
+    sort: 'nameEn,asc'
+  });
+
+  const nphiesPayersList = useMemo(
+    () => nphiesPayerListResponse?.data ?? [],
+    [nphiesPayerListResponse]
+  );
 
   // Header / Page Code
   useEffect(() => {
@@ -143,7 +162,6 @@ const PayorSetup = () => {
     if (!payor.code?.trim()) errors.push('Payor Code is required');
     if (!payor.name?.trim()) errors.push('Payor Name is required');
     if (!payor.category) errors.push('Category is required');
-    if (!payor.startDate) errors.push('Start Date is required');
     if (!payor.phone?.trim()) errors.push('Phone is required');
     if (errors.length > 0) {
       dispatch(
@@ -225,22 +243,25 @@ const PayorSetup = () => {
     }
   };
 
+  const payorPlanTooltip = (
+    <Tooltip>
+      <Translate>Payor plans are managed at the patient level</Translate>
+    </Tooltip>
+  );
+
   // Icons column
   const iconsForActions = (rowData: Payor) => (
     <div className="container-of-icons">
-      <FaRegListAlt
-        className="icons-style"
-        title="Payor Plan"
-        size={22}
-        fill="var(--primary-gray)"
-        style={{ cursor: 'pointer', marginLeft: '8px' }}
-        onClick={() => {
-          setSelectedPayorForPlans(rowData);
-          setPayorPlans([]);
-
-          setOpenPayorPlanModal(true);
-        }}
-      />
+      <Whisper trigger="hover" placement="top" speaker={payorPlanTooltip}>
+        <span>
+          <FaRegListAlt
+            className="icons-style"
+            size={22}
+            fill="var(--primary-gray)"
+            style={{ cursor: 'not-allowed', marginLeft: '8px', opacity: 0.4 }}
+          />
+        </span>
+      </Whisper>
 
       <MdModeEdit
         className="icons-style"
@@ -302,26 +323,19 @@ const PayorSetup = () => {
       flexGrow: 2
     },
     {
-      key: 'startDate',
-      title: <Translate>Start Date</Translate>,
+      key: 'nphiesId',
+      title: <Translate>NPHIES Payer</Translate>,
       flexGrow: 2,
-      render: (rowData: Payor) =>
-        rowData.startDate ? (
-          <span className="date-table-style">{formatDateWithoutSeconds(rowData.startDate)}</span>
-        ) : (
-          ''
-        )
+      render: (rowData: Payor) => {
+        const nphiesPayerName = resolveNphiesPayerNameById(rowData.nphiesId, nphiesPayersList);
+        return <span>{nphiesPayerName ?? rowData.nphiesId ?? ''}</span>;
+      }
     },
     {
-      key: 'expiryDate',
-      title: <Translate>Contract Expiry Date</Translate>,
-      flexGrow: 2,
-      render: (rowData: Payor) =>
-        rowData.expiryDate ? (
-          <span className="date-table-style">{formatDateWithoutSeconds(rowData.expiryDate)}</span>
-        ) : (
-          ''
-        )
+      key: 'isWaseelEnabled',
+      title: <Translate>Waseel</Translate>,
+      flexGrow: 1,
+      render: (rowData: Payor) => <span>{rowData.isWaseelEnabled ? 'Yes' : 'No'}</span>
     },
     {
       key: 'actions',
@@ -383,11 +397,81 @@ const PayorSetup = () => {
       />
 
       <AdvancedSearchFilters
+        hideSearchBtn
         clearOnClick={() => {
-          setSearchFilters({ category: null, name: '', code: '' });
+          setSearchFilters(initialSearchFilters);
           setAppliedFilters({});
           setPaginationParams(prev => ({ ...prev, page: 0 }));
         }}
+        content={
+          <div className="advanced-filters">
+            <div className="dissss">
+
+              <MyInput
+                width="10vw"
+                fieldName="nphiesId"
+                fieldType="select"
+                selectData={nphiesPayersList}
+                selectDataLabel="nameEn"
+                selectDataValue="nphiesId"
+                record={searchFilters}
+                setRecord={updated =>
+                  setSearchFilters(prev => ({
+                    ...prev,
+                    nphiesId: updated.nphiesId
+                  }))
+                }
+                showLabel={false}
+                placeholder="NPHIES Payer"
+              />
+
+              <MyInput
+                width="10vw"
+                fieldName="isWaseelEnabled"
+                fieldType="select"
+                selectData={[
+                  { label: 'Yes', value: 'true' },
+                  { label: 'No', value: 'false' }
+                ]}
+                selectDataLabel="label"
+                selectDataValue="value"
+                record={searchFilters}
+                setRecord={updated =>
+                  setSearchFilters(prev => ({
+                    ...prev,
+                    isWaseelEnabled: updated.isWaseelEnabled
+                  }))
+                }
+                showLabel={false}
+                placeholder="Waseel"
+                searchable={false}
+              />
+
+
+              <MyInput
+                width="10vw"
+                fieldName="isActive"
+                fieldType="select"
+                selectData={[
+                  { label: 'Active', value: 'true' },
+                  { label: 'Inactive', value: 'false' }
+                ]}
+                selectDataLabel="label"
+                selectDataValue="value"
+                record={searchFilters}
+                setRecord={updated =>
+                  setSearchFilters(prev => ({
+                    ...prev,
+                    isActive: updated.isActive
+                  }))
+                }
+                showLabel={false}
+                placeholder="Status"
+                searchable={false}
+              />
+            </div>
+          </div>
+        }
       />
     </Form>
   );
@@ -401,7 +485,10 @@ const PayorSetup = () => {
       setAppliedFilters({
         category: searchFilters.category || undefined,
         name: searchFilters.name?.trim() || undefined,
-        code: searchFilters.code?.trim() || undefined
+        code: searchFilters.code?.trim() || undefined,
+        nphiesId: searchFilters.nphiesId || undefined,
+        isWaseelEnabled: searchFilters.isWaseelEnabled || undefined,
+        isActive: searchFilters.isActive || undefined
       });
 
       setPaginationParams(prev => ({ ...prev, page: 0 }));
@@ -455,12 +542,6 @@ const PayorSetup = () => {
         payor={payor}
         setPayor={setPayor}
         onSave={handleSave}
-      />
-
-      <PayorPlanModal
-        open={openPayorPlanModal}
-        setOpen={setOpenPayorPlanModal}
-        payor={selectedPayorForPlans}
       />
     </Panel>
   );

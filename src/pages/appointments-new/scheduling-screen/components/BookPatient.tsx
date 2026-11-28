@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Avatar, Divider, Form, Panel } from 'rsuite';
 import MyModal from '@/components/MyModal/MyModal';
 import MyInput from '@/components/MyInput';
@@ -10,14 +11,19 @@ import QuickPatient from '@/pages/patient/facility-patient-list/QuickPatient';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBolt, faUser } from '@fortawesome/free-solid-svg-icons';
 import SectionContainer from '@/components/SectionsoContainer';
-import { useGetAppointablePractitionerByLoggedInFacilityQuery } from '@/services/setup/practitioner/PractitionerService';
-import { useGetAppointableServicesByLoggedInFacilityQuery } from '@/services/setup/serviceService';
-import { useGetPractitionerByIdQuery } from '@/services/setup/practitioner/PractitionerService';
+import {
+  useGetPractitionerByIdQuery,
+  useGetSpecialistPractitionersByDepartmentQuery
+} from '@/services/setup/practitioner/PractitionerService';
 import { useGetCatalogByIdQuery } from '@/services/setup/catalog/catalogService';
 import { useGetDiagnosticTestByIdQuery } from '@/services/setup/diagnosticTest/diagnosticTestService';
 import { useGetRoomByIdQuery } from '@/services/setup/room/roomService';
-import { useGetServiceByIdQuery } from '@/services/setup/serviceService';
+import {
+  useGetServiceByIdQuery,
+  useGetServicesByDepartmentQuery
+} from '@/services/setup/serviceService';
 import { useGetDepartmentByIdQuery } from '@/services/security/departmentService';
+import { getEncounterTreatmentStatus } from '@/utils/encounterStatusHelpers';
 import { useGetFacilityByIdQuery } from '@/services/security/facilityService';
 import { useEnumOptions } from '@/services/enumsApi';
 import { useGetLovValuesByCodeQuery } from '@/services/setupService';
@@ -40,6 +46,8 @@ type BookPatientProps = {
   onBooked?: () => Promise<void> | void;
   /** When true, shows the same flow read-only (opened from View action on an existing appointment). */
   readOnly?: boolean;
+  /** Optional registered patient to preselect on a new booking (e.g. when opened from an encounter). */
+  initialPatient?: any;
 };
 
 const normalizeAppointmentStatusKey = (raw: unknown): string =>
@@ -59,14 +67,62 @@ const isRebookableSlotStatus = (rawStatus: unknown): boolean => {
   );
 };
 
+const PATIENT_SIDEBAR_WIDTH = 320;
+const PATIENT_SIDEBAR_Z_INDEX = 99999;
+
+const isPatientSearchPickerOpen = () =>
+  Boolean(
+    document.querySelector(
+      '.rs-picker-popup, .rs-picker-menu, .profile-sidebar-search-criteria-menu'
+    )
+  );
+
+const buildPatientSidebarStyle = (): React.CSSProperties => {
+  const dialog =
+    (document.querySelector('.rs-modal-dialog.book-patient-modal') as HTMLElement | null) ??
+    (document.querySelector('.book-patient-modal') as HTMLElement | null);
+
+  const base: React.CSSProperties = {
+    position: 'fixed',
+    width: PATIENT_SIDEBAR_WIDTH,
+    zIndex: PATIENT_SIDEBAR_Z_INDEX,
+    boxShadow: '0 12px 40px rgba(0, 0, 0, 0.18)',
+    borderRadius: 10,
+    overflow: 'visible',
+    background: 'var(--rs-bg-card, #fff)'
+  };
+
+  if (!dialog) {
+    return {
+      ...base,
+      top: '8vh',
+      right: 16,
+      height: '84vh'
+    };
+  }
+
+  const rect = dialog.getBoundingClientRect();
+  const height = rect.height > 0 ? rect.height : window.innerHeight * 0.84;
+  const top = rect.top > 0 ? rect.top : window.innerHeight * 0.08;
+  const right = Math.max(8, window.innerWidth - rect.right);
+
+  return {
+    ...base,
+    top,
+    right,
+    height
+  };
+};
+
 const BookPatient = ({
   open,
   setOpen,
   appointmentData,
-  practitioners = [],
-  services = [],
+  practitioners: _practitioners = [],
+  services: _services = [],
   onBooked,
-  readOnly = false
+  readOnly = false,
+  initialPatient = null
 }: BookPatientProps) => {
   const dispatch = useAppDispatch();
   const mode = useAppSelector((state: any) => state.ui.mode);
@@ -204,6 +260,15 @@ const BookPatient = ({
       setPatientSidebarOpen(false);
     }
   }, [open, appointmentData, readOnly]);
+
+  // Runs after the reset above, so a supplied registered patient stays selected on a new booking.
+  useEffect(() => {
+    if (!open || readOnly || !initialPatient) return;
+    const pid = Number(initialPatient?.id ?? initialPatient?.key);
+    if (!Number.isFinite(pid) || pid <= 0) return;
+    setSelectedPatient(initialPatient);
+    setRecord((prev: any) => ({ ...prev, patientId: pid }));
+  }, [open, readOnly, initialPatient, appointmentData]);
 
   useEffect(() => {
     if (open) return;
@@ -438,46 +503,52 @@ const BookPatient = ({
     };
   }, [appointmentData]);
 
-  const practitionerOptions = useMemo(
-    () =>
-      (practitioners ?? []).map((p: any) => ({
-        id: p?.id,
-        label:
-          p?.fullName ||
-          [p?.firstName, p?.lastName].filter(Boolean).join(' ') ||
-          p?.name ||
-          `Practitioner #${p?.id ?? ''}`
-      })),
-    [practitioners]
-  );
+  const selectedPractitionerId = useMemo(() => {
+    const parsed = Number(record?.defaultPractitioner);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  }, [record?.defaultPractitioner]);
 
-  const serviceOptions = useMemo(
-    () =>
-      (services ?? []).map((s: any) => ({
-        id: s?.id,
-        label: s?.serviceName || s?.name || `Service #${s?.id ?? ''}`
-      })),
-    [services]
-  );
-
-  const { data: practitionersAppointableByLoggedInFacility } =
-    useGetAppointablePractitionerByLoggedInFacilityQuery(
-      { page: 0, size: 500, sort: 'id,asc' },
-      { skip: !open }
+  const { data: practitionersByDepartmentResponse } =
+    useGetSpecialistPractitionersByDepartmentQuery(
+      {
+        departmentId: appointmentDepartmentId as number,
+        page: 0,
+        size: 500,
+        sort: 'id,asc'
+      },
+      { skip: !open || !appointmentDepartmentId }
     );
 
-  const { data: servicesAppointableByLoggedInFacility } =
-    useGetAppointableServicesByLoggedInFacilityQuery(
-      { page: 0, size: 500, sort: 'id,asc' },
-      { skip: !open }
-    );
+  const { data: selectedPractitionerResponse } = useGetPractitionerByIdQuery(
+    selectedPractitionerId as number,
+    { skip: !open || !selectedPractitionerId }
+  );
+
+  const selectedPractitionerSpecialty = useMemo(() => {
+    const practitioner =
+      (selectedPractitionerResponse as any)?.data ?? selectedPractitionerResponse;
+
+    return String(practitioner?.specialty ?? '').trim();
+  }, [selectedPractitionerResponse]);
+
+  const { data: servicesByDepartmentSpecialtyResponse } = useGetServicesByDepartmentQuery(
+    {
+      sourceId: appointmentDepartmentId as number,
+      specialty: selectedPractitionerSpecialty,
+      page: 0,
+      size: 200,
+      sort: 'id,asc'
+    },
+    {
+      skip: !open || !appointmentDepartmentId || !selectedPractitionerId || !selectedPractitionerSpecialty,
+      refetchOnMountOrArgChange: true
+    }
+  );
 
   const effectivePractitionerOptions = useMemo(() => {
-    if ((practitionerOptions ?? []).length > 0) return practitionerOptions;
+    const rows = (practitionersByDepartmentResponse as any)?.data ?? practitionersByDepartmentResponse ?? [];
 
-    const fallback = (practitionersAppointableByLoggedInFacility as any)?.data ?? [];
-
-    return (fallback ?? []).map((p: any) => ({
+    return (Array.isArray(rows) ? rows : []).map((p: any) => ({
       id: p?.id,
       label:
         p?.fullName ||
@@ -485,18 +556,67 @@ const BookPatient = ({
         p?.name ||
         `Practitioner #${p?.id ?? ''}`
     }));
-  }, [practitionerOptions, practitionersAppointableByLoggedInFacility]);
+  }, [practitionersByDepartmentResponse]);
 
   const effectiveServiceOptions = useMemo(() => {
-    if ((serviceOptions ?? []).length > 0) return serviceOptions;
+    if (!selectedPractitionerId || !selectedPractitionerSpecialty) return [];
 
-    const fallback = (servicesAppointableByLoggedInFacility as any)?.data ?? [];
+    const rows =
+      (servicesByDepartmentSpecialtyResponse as any)?.data ??
+      servicesByDepartmentSpecialtyResponse ??
+      [];
 
-    return (fallback ?? []).map((s: any) => ({
+    return (Array.isArray(rows) ? rows : []).map((s: any) => ({
       id: s?.id,
       label: s?.serviceName || s?.name || `Service #${s?.id ?? ''}`
     }));
-  }, [serviceOptions, servicesAppointableByLoggedInFacility]);
+  }, [
+    selectedPractitionerId,
+    selectedPractitionerSpecialty,
+    servicesByDepartmentSpecialtyResponse
+  ]);
+
+  const setBookingPreferenceRecord = (next: any) => {
+    setRecord((prev: any) => {
+      const resolved = typeof next === 'function' ? next(prev) : { ...prev, ...next };
+
+      if (resolved?.defaultPractitioner !== prev?.defaultPractitioner) {
+        return { ...resolved, defaultService: null };
+      }
+
+      return resolved;
+    });
+  };
+
+  useEffect(() => {
+    if (!open || !record?.defaultService) return;
+    if (!selectedPractitionerId) {
+      setRecord((prev: any) =>
+        prev?.defaultService == null ? prev : { ...prev, defaultService: null }
+      );
+      return;
+    }
+
+    if (!selectedPractitionerSpecialty) return;
+
+    const serviceId = Number(record.defaultService);
+    const stillValid = effectiveServiceOptions.some(
+      (s: any) => Number(s?.id) === serviceId
+    );
+
+    if (!stillValid && servicesByDepartmentSpecialtyResponse != null) {
+      setRecord((prev: any) =>
+        prev?.defaultService == null ? prev : { ...prev, defaultService: null }
+      );
+    }
+  }, [
+    open,
+    record?.defaultService,
+    selectedPractitionerId,
+    selectedPractitionerSpecialty,
+    effectiveServiceOptions,
+    servicesByDepartmentSpecialtyResponse
+  ]);
 
   useEffect(() => {
     if (!open || !readOnly || !appointmentData) return;
@@ -596,7 +716,7 @@ const BookPatient = ({
   const modifiedPrevEncounters = useMemo(() => {
     return (allPrevEncounters ?? []).map((encounter: any) => ({
       ...encounter,
-      combinedLabel: `${encounter.id} , ${encounter.encounterDate ?? ''} , ${encounter.status ?? ''}`
+      combinedLabel: `${encounter.id} , ${encounter.encounterDate ?? ''} , ${getEncounterTreatmentStatus(encounter)}`
     }));
   }, [allPrevEncounters]);
 
@@ -680,32 +800,16 @@ const BookPatient = ({
     if (!open || !patientSidebarOpen) return;
 
     const compute = () => {
-      const dialog =
-        (document.querySelector('.rs-modal-dialog.book-patient-modal') as HTMLElement | null) ??
-        (document.querySelector('.book-patient-modal') as HTMLElement | null);
-
-      if (!dialog) return;
-
-      const rect = dialog.getBoundingClientRect();
-      const right = Math.max(0, window.innerWidth - rect.right);
-
-      setPatientSidebarStyle({
-        position: 'fixed',
-        top: rect.top,
-        right,
-        height: rect.height,
-        zIndex: 5000,
-        boxShadow: '0 12px 40px rgba(0, 0, 0, 0.18)',
-        borderRadius: 10
-      });
+      if (isPatientSearchPickerOpen()) return;
+      setPatientSidebarStyle(buildPatientSidebarStyle());
     };
 
-    compute();
-
+    const timer = window.setTimeout(compute, 0);
     window.addEventListener('resize', compute);
     window.addEventListener('scroll', compute, true);
 
     return () => {
+      window.clearTimeout(timer);
       window.removeEventListener('resize', compute);
       window.removeEventListener('scroll', compute, true);
     };
@@ -780,8 +884,8 @@ const BookPatient = ({
         return;
       }
 
-      if (appointmentData.requirePractitioner && !record.defaultPractitioner) {
-        dispatch(notify({ msg: 'Practitioner is required for this appointment', sev: 'warning' }));
+      if (!record.defaultPractitioner) {
+        dispatch(notify({ msg: 'Please select default practitioner', sev: 'warning' }));
         return;
       }
 
@@ -1004,24 +1108,36 @@ const BookPatient = ({
     />
   );
 
+  const sidebarWindowHeight = useMemo(() => {
+    const h = patientSidebarStyle?.height;
+    if (typeof h === 'number' && h > 0) return Math.floor(h);
+    return Math.floor(window.innerHeight * 0.84);
+  }, [patientSidebarStyle?.height]);
+
+  const patientSearchSidebar =
+    open && patientSidebarOpen
+      ? createPortal(
+          <div
+            className="book-patient-sidebar-overlay"
+            style={patientSidebarStyle ?? buildPatientSidebarStyle()}
+          >
+            <ProfileSidebar
+              expand={true}
+              setExpand={setPatientSidebarOpen}
+              windowHeight={sidebarWindowHeight}
+              setLocalPatient={handlePatientSelect}
+              title={<Translate>Search Patient</Translate>}
+              direction="right"
+              showButton={true}
+            />
+          </div>,
+          document.body
+        )
+      : null;
+
   return (
     <>
-      {open && patientSidebarOpen && (
-        <div className="book-patient-sidebar-overlay" style={patientSidebarStyle ?? undefined}>
-          <ProfileSidebar
-            expand={true}
-            setExpand={setPatientSidebarOpen}
-            windowHeight={Math.max(
-              0,
-              Math.floor((patientSidebarStyle?.height as number) || window.innerHeight)
-            )}
-            setLocalPatient={handlePatientSelect}
-            title={<Translate>Search Patient</Translate>}
-            direction="right"
-            showButton={true}
-          />
-        </div>
-      )}
+      {patientSearchSidebar}
 
       <MyModal
         open={open}
@@ -1045,6 +1161,7 @@ const BookPatient = ({
                         disabled={readOnly}
                         onClick={() => {
                           setPatientAction('select');
+                          setPatientSidebarStyle(buildPatientSidebarStyle());
                           setPatientSidebarOpen(true);
                         }}
                         prefixIcon={() => <FontAwesomeIcon icon={faUser} />}
@@ -1297,13 +1414,13 @@ const BookPatient = ({
                             fieldName="defaultPractitioner"
                             fieldLabel="Default Practitioner"
                             record={record}
-                            setRecord={setRecord}
+                            setRecord={setBookingPreferenceRecord}
                             selectData={effectivePractitionerOptions}
                             selectDataLabel="label"
                             selectDataValue="id"
                             width="100%"
-                            disabled={readOnly}
-                            required={appointmentData?.requirePractitioner}
+                            disabled={readOnly || !appointmentDepartmentId}
+                            required={!readOnly}
                           />
 
                           <MyInput
@@ -1311,12 +1428,13 @@ const BookPatient = ({
                             fieldName="defaultService"
                             fieldLabel="Default Service"
                             record={record}
-                            setRecord={setRecord}
+                            setRecord={setBookingPreferenceRecord}
                             selectData={effectiveServiceOptions}
                             selectDataLabel="label"
                             selectDataValue="id"
                             width="100%"
-                            disabled={readOnly}
+                            disabled={readOnly || !selectedPractitionerId}
+
                           />
 
                           <MyInput

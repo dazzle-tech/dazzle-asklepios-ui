@@ -229,7 +229,6 @@ const MainScreenBar = ({ setExpandNotes, displaySearch, setDisplaySearch, expand
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
-
   return (
     <>
       <div
@@ -377,6 +376,7 @@ const MainScreenBar = ({ setExpandNotes, displaySearch, setDisplaySearch, expand
             >
               <DepartmentSwitcher placement="bottomEnd" reloadOnSelect>
                 <div
+                  data-testid="department-switcher"
                   style={{
                     display: 'flex',
                     alignItems: 'center',

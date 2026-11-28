@@ -6,14 +6,10 @@ import {
     useGetDiagnosticTestProfilesByIdsMutation
 } from '@/services/setup/diagnosticTest/diagnosticTestProfileService';
 import {
-    useGetLovAllValuesQuery,
-    useGetLovsQuery,
     useGetLovValuesByCodeQuery
 } from '@/services/setupService';
-import {
-    initialListRequest,
-    initialListRequestAllValues
-} from '@/types/types';
+
+import LovValueCell from '@/components/LovValueCell';
 import { formatDateWithoutSeconds } from '@/utils';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Col, Form, Row } from 'rsuite';
@@ -68,7 +64,7 @@ const LaboratoryResultComparison: React.FC<Props> = ({
         ? new Date(dateFilter.toDate).toISOString()
         : lastDayOfMonth.toISOString();
 
-        const actualPatientId = useMemo(() => {
+    const actualPatientId = useMemo(() => {
         const id =
             patient?.id ??
             patient?.patient?.id ??
@@ -88,14 +84,14 @@ const LaboratoryResultComparison: React.FC<Props> = ({
     } = useGetPatientResultsHistoryQuery(
         actualPatientId != null
             ? {
-                  patientId: actualPatientId,
-                  from: fromInstant,
-                  to: toInstant,
-                  profileTestId:
-                      profileTestId != null
-                          ? Number(profileTestId)
-                          : undefined
-              }
+                patientId: actualPatientId,
+                from: fromInstant,
+                to: toInstant,
+                profileTestId:
+                    profileTestId != null
+                        ? Number(profileTestId)
+                        : undefined
+            }
             : skipToken,
         {
             refetchOnMountOrArgChange: true
@@ -147,56 +143,22 @@ const LaboratoryResultComparison: React.FC<Props> = ({
         );
     }, [profilesByIds]);
 
-    const { data: allLovValues } =
-        useGetLovAllValuesQuery({
-            ...initialListRequestAllValues
-        });
 
-    const { data: lovDefinitions } =
-        useGetLovsQuery({
-            ...initialListRequest,
-            pageSize: 1000
-        });
 
     const { data: valueUnitLov } =
         useGetLovValuesByCodeQuery('VALUE_UNIT');
 
-    const resolveLovDisplayValue = (
-        lovId: any,
-        key: any
-    ) => {
-        if (
-            !lovId ||
-            key == null ||
-            !lovDefinitions?.object ||
-            !allLovValues?.object
-        ) {
-            return '-';
-        }
 
-        const lovDef = lovDefinitions.object.find(
-            (d: any) =>
-                String(d.key) === String(lovId)
-        );
 
-        if (!lovDef?.lovCode) {
-            return '-';
-        }
-
-        const found = allLovValues.object.find(
-            (v: any) =>
-                String(v.lovCode) === String(lovDef.lovCode) &&
-                String(v.key) === String(key)
-        );
-
-        return found?.lovDisplayVale || found?.name || '-';
-    };
-
-    const resolveUnitDisplay = (profile: any) => {
+    const resolveUnitDisplay = (profile: any, resultType?: string) => {
         if (!profile) return null;
 
+        const resolvedType =
+            (resultType ?? profile?.resultType)?.toUpperCase()?.trim();
+
         if (
-            profile?.resultType?.toUpperCase() === 'LOV'
+            resolvedType === 'LOV' ||
+            resolvedType === 'TEXT'
         ) {
             return null;
         }
@@ -253,57 +215,57 @@ const LaboratoryResultComparison: React.FC<Props> = ({
         );
     }, [pivotData, record]);
 
-    const renderResultValue = (result: any) => {
-        if (!result) return '-';
+  const renderResultValue = (result: any) => {
+    if (!result) return '-';
 
-        const profile = profileMap.get(
-            result.profileTestId
-        );
+    const profile = profileMap.get(
+        result.profileTestId
+    );
 
-        const isLovTest =
-            profile?.resultType?.toUpperCase() ===
-            'LOV';
+    const resultType =
+        (result?.resultTypeAtEntry ?? profile?.resultType)?.toUpperCase()?.trim();
 
-        let displayValue: any = '-';
+    const unit =
+        resolveUnitDisplay(profile, resultType);
 
-        if (isLovTest) {
-            displayValue = resolveLovDisplayValue(
-                profile?.listOfValueId,
-                result.resultValueText
-            );
-        } else if (
-            result.resultValueNumber !== null &&
-            result.resultValueNumber !== undefined
-        ) {
-            displayValue = result.resultValueNumber;
-        }
-
-        const unit = resolveUnitDisplay(profile);
-
-        return (
-            <div
-                style={{
-                    display: 'flex',
-                    flexDirection: 'column'
-                }}
-            >
-                <div>
-                    <span>{displayValue}</span>
-
-                    {unit && (
-                        <span
-                            style={{
-                                marginLeft: 6,
-                                fontSize: '0.7rem',
-                                color: '#666'
-                            }}
-                        >
-                            {unit}
+    return (
+        <div
+            style={{
+                display: 'flex',
+                flexDirection: 'column'
+            }}
+        >
+            <div>
+                {resultType === 'LOV' ? (
+                    <LovValueCell
+                        valueKey={result.resultValueText}
+                    />
+                ) : (
+                    <>
+                        <span>
+                            {resultType === 'TEXT'
+                                ? result.resultValueText ?? '-'
+                                : result.resultValueNumber ?? '-'}
                         </span>
-                    )}
-                </div>
 
-                {result.normalRangeValue?.trim() && (
+                        {resultType === 'NUMBER' &&
+                            unit && (
+                                <span
+                                    style={{
+                                        marginLeft: 6,
+                                        fontSize: '0.7rem',
+                                        color: '#666'
+                                    }}
+                                >
+                                    {unit}
+                                </span>
+                            )}
+                    </>
+                )}
+            </div>
+
+            {resultType !== 'TEXT' &&
+                result.normalRangeValue?.trim() && (
                     <span
                         style={{
                             fontSize: '0.75rem',
@@ -311,23 +273,26 @@ const LaboratoryResultComparison: React.FC<Props> = ({
                             marginTop: 2
                         }}
                     >
-                        {isLovTest
-                            ? resolveLovDisplayValue(
-                                  profile?.listOfValueId,
-                                  result.normalRangeValue
-                              )
-                            : result.normalRangeValue}
+                        {resultType === 'LOV' ? (
+                            <LovValueCell
+                                valueKey={
+                                    result.normalRangeValue
+                                }
+                            />
+                        ) : (
+                            result.normalRangeValue
+                        )}
                     </span>
                 )}
-            </div>
-        );
-    };
+        </div>
+    );
+};
 
     const filters = () => (
         <Form
             layout="inline"
             fluid
-            className="date-filter-form"
+            className="date-filter-form filter-form-disable-fix"
         >
             <MyInput
                 column
@@ -401,7 +366,7 @@ const LaboratoryResultComparison: React.FC<Props> = ({
                                     render: () =>
                                         renderResultValue(
                                             group.results[
-                                                date
+                                            date
                                             ]
                                         )
                                 }))
