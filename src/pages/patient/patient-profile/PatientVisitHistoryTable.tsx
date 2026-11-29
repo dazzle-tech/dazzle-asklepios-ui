@@ -53,7 +53,6 @@ import { useLazyGetDepartmentByIdQuery } from '@/services/security/departmentSer
 import EncounterDischarge from '@/pages/encounter/encounter-component/encounter-discharge';
 import { useLazyGetDiagnosisFlagsByEncounterIdsQuery } from '@/services/medicalsheetsEncounter/clinicalVisit/patientDiagnosisService';
 import './styles.less';
-import MyBadgeStatus from '@/components/MyBadgeStatus/MyBadgeStatus';
 
 const EMPTY_ENCOUNTERS: any[] = [];
 

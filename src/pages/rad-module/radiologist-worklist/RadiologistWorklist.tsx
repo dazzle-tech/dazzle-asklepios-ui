@@ -31,8 +31,6 @@ import {
   useLazyGetStudyImageLinkByReportIdQuery,
   PacsStudyDTO
 } from '@/services/setup/diagnosticTest/diagnosticOrderTestReportService';
-import { faImage } from '@fortawesome/free-solid-svg-icons';
-
 import { useLazyGetDiagnosticTestByIdQuery } from '@/services/setup/diagnosticTest/diagnosticTestService';
 import { newDiagnosticOrderTestReportResponseVM } from '@/types/model-types-constructor-new';
 import { formatEnumString } from '@/utils';
@@ -156,7 +154,6 @@ const [studies, setStudies] = useState<PacsStudyDTO[]>([]);
   const [selectedReportForAttachments, setSelectedReportForAttachments] = useState<any>(null);
 
   const [fetchDiagnosticTestById] = useLazyGetDiagnosticTestByIdQuery();
-  const [fetchStudyImageLinkByReportId] = useLazyGetRadiologyImageLinksQuery();
   const [testsMap, setTestsMap] = useState<Record<string, any>>({});
 
   const [departmentFilter, setDepartmentFilter] = useState<{

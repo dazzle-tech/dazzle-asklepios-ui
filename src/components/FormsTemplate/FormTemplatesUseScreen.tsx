@@ -537,10 +537,8 @@ const FormTemplatesUseScreen = (props) => {
       const popup = window.open(pdfUrl, '_blank');
       if (!popup) {
         dispatch(notify({ msg: 'Popup blocked. Please allow popups to preview PDF.', sev: 'warning' }));
-        console.log('popup=', popup);
       }
-    } catch (error) {
-      console.error('PDF Generation Error:', error);
+    } catch {
       dispatch(notify({ msg: 'Failed to generate PDF', sev: 'error' }));
     }
   };

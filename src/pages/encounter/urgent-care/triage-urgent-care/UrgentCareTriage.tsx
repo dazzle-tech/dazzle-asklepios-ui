@@ -1419,7 +1419,6 @@ const handleCancelEncounter = async () => {
         );
       }
     },
-       
     {
       key: 'assignedNurseName',
       title: <Translate>Assigned Nurse</Translate>,

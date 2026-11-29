@@ -70,4 +70,3 @@ const PatientHistorySummary: React.FC<Props> = ({
 };
 
 export default PatientHistorySummary;
-  

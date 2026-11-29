@@ -523,8 +523,6 @@ export const store = configureStore({
 
     [departmentServicesService.reducerPath]: departmentServicesService.reducer,
 
-    [medicationValidationService.reducerPath]: medicationValidationService.reducer,
-
     // services / language / translation
     [serviceService.reducerPath]: serviceService.reducer,
     [languageService.reducerPath]: languageService.reducer,

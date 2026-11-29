@@ -73,9 +73,7 @@ const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
   localPatient,
   setLocalPatient
 }) => {
-
   const dispatch = useAppDispatch();
-  const [parsingResponse, setParsingResponse] = useState<OCRParsingResponseDTO>({ ...newOCRParsingResponseDTO });
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [phase, setPhase] = useState<Phase>('upload');

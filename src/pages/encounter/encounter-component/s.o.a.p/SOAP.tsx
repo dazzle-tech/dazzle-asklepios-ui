@@ -63,12 +63,6 @@ const SOAP = props => {
     location.state?.viewMode ??
     outletContext?.viewMode;
 
-  const [caseSummary, setCaseSummary] = useState({ "caseSummary": null })
-  const [showAutoPopulationResults, setShowAutoPopulationResults] = useState(false);
-  const [autoPopulate, { data: autoPopulationResult, isLoading: isAutoPopulating, isError: isAutoPopulationError }] =
-    useAutoPopulateMutation();
-
-
   const edit =
     viewMode === 'readOnly' ||
     (props.edit ??

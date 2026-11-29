@@ -23,7 +23,6 @@ import { useLazyExistsPatientDiagnosisByEncounterIdQuery } from '@/services/medi
 import { useOpenAmendmentSession } from '../useIsAmendmentOpen';
 import { useGetMedicalSheetsByDepartmentQuery } from '@/services/MedicalSheetsService';
 import { useGetPatientByIdQuery } from '@/services/patient/patientService';
-import { useGetPatientPrescriptionMedicationsQuery } from '@/services/patients/Prescription/patientPrescriptionMedicationService';
 import {
   useGetPatientPrescriptionQuery, useLazyGetPatientPrescriptionQuery
 } from '@/services/patients/Prescription/patientPrescriptionService';

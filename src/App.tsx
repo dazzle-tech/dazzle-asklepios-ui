@@ -241,7 +241,6 @@ const EncounterStatusManagement = lazy(() => import('./pages/patient/encounter-s
 const PatientsEncounters = lazy (() => import ( './pages/patient/PatientsEncounters/PatientsEncounters'));
 import 'survey-core/survey-core.min.css';
 import 'survey-creator-core/survey-creator-core.min.css';
-
 const FormTemplatesUseScreen = lazy (() => import ( './components/FormsTemplate/FormTemplatesUseScreen'));
 const MyConsultations = lazy (() => import ( './components/MyConsultations/MyConsultations'));
 const CallOverlay = lazy (() => import ( './components/Overlay/CallOverlay'));

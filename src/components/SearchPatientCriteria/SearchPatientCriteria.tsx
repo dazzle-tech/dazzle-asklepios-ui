@@ -20,7 +20,6 @@ const SearchPatientCriteria: React.FC<SearchPatientCriteriaProps> = ({
   searchOnIconClickOnly = false,
   liveSearchMinLength = 3
 }) => {
-
   const commit = useCallback(
     (patch: any) => {
       setRecord((prev: any) => ({

@@ -13,7 +13,6 @@ import {
   faBarsProgress,
   faBed,
   faCalendar,
-  faClockRotateLeft,
   faConciergeBell,
   faClockRotateLeft,
   faDroplet,
@@ -279,18 +278,6 @@ const PatientEMR: React.FC<PatientEMRProps> = ({
           </div> */}
 
              <div className="animation-emr-card-patient-emr">
-              <EMRCard
-                number={0}
-                footerText="Timeline"
-                icon={faClockRotateLeft}
-                backgroundColor="var(--card-purple)"
-                width={170}
-                height={100}
-                onClick={() => setTimelineModalOpen(true)}
-              />
-            </div>
-
-            <div className="animation-emr-card-patient-emr">
               <EMRCard
                 number={0}
                 footerText="Timeline"

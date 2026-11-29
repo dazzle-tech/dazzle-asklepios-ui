@@ -1036,7 +1036,7 @@ const resolveResultDisplay = (row: any) => {
                     <MyButton
                       prefixIcon={() => <WarningRoundIcon />}
                       appearance="ghost"
-                      disabled={!selectedResultIds.length }
+                      disabled={!selectedResultIds.length}
                       onClick={() => {
                         setIsBulkRejectMode(true);
                         setOpenResultRejectModal(true);

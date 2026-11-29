@@ -869,7 +869,7 @@ const EncounterList = () => {
         info: fullPatient?.isPrivatePatient ? 'toNurse' : undefined,
         patient: fullPatient,
         encounter: encounterData,
-        edit: encounterData?.status?.toUpperCase() === 'COMPLETED',
+        edit: encounterData?.status?.toUpperCase() === 'CLOSED',
         fromPage: 'EncounterList'
       }
     });
@@ -1211,7 +1211,7 @@ const EncounterList = () => {
        },
     {
       key: 'status',
-      title: 'TREATMENT STATUS',
+      title: 'STATUS',
       render: (row: any) => {
         const statusUpper = getEncounterTreatmentStatus(row);
         const statusColorMap: Record<string, string> = {

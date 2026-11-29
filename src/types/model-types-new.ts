@@ -8030,28 +8030,6 @@ export interface WhatsAppTemplateParameter {
   exampleValue?: string | null;
 }
 
-export type WhatsAppLanguageCode = string;
-
-export type WhatsAppTemplateCategory = string;
-
-export type WhatsAppHeaderType = string;
-
-export type WhatsAppButtonType = string;
-
-export interface WhatsAppButton {
-  type?: WhatsAppButtonType | null;
-  text?: string | null;
-  url?: string | null;
-  phoneNumber?: string | null;
-  couponCode?: string | null;
-  flowId?: string | null;
-}
-
-export interface WhatsAppTemplateParameter {
-  parameterName?: string | null;
-  exampleValue?: string | null;
-}
-
 export type NotificationModule = string;
 
 export type NotificationCategory = string;

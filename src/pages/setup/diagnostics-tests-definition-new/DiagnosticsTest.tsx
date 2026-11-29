@@ -724,27 +724,10 @@ const DiagnosticsTest: React.FC<DiagnosticsTestProps> = ({ testRequest }) => {
 
   // Handle page change in navigation
   const handlePageChange = (_: unknown, newPage: number) => {
-    if (isFiltered) {
-      // Update the filtered-pagination page and re-fetch that page from the active filter
-      setFilterPagination(prev => ({
-        ...prev,
-        page: newPage
-      }));
-      const valueForFilter =
-        recordOfFilter.filter === 'type' ? valueType.type : recordOfFilter.value;
-      handleFilterChange(
-        recordOfFilter.filter,
-        valueForFilter,
-        newPage,
-        filterPagination.size,
-        filterPagination.sort
-      );
-    } else {
-      setPaginationParams(prev => ({
-        ...prev,
-        page: newPage
-      }));
-    }
+    setPaginationParams(prev => ({
+      ...prev,
+      page: newPage
+    }));
   };
 
   // Effects
