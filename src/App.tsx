@@ -238,6 +238,7 @@ const Facilities = lazy (() => import ( './pages/system-configurations/facilitie
 const UsersNew = lazy (() => import ( './pages/system-configurations/users-setup-new'));
 const FacilityPatients = lazy (() => import ( './pages/patient/facility-patients/FacilityPatients'));
 const EncounterStatusManagement = lazy(() => import('./pages/patient/encounter-status-management'));
+const DiagnosticWalkIn = lazy(() => import('./pages/diagnostic-walk-in'));
 const PatientsEncounters = lazy (() => import ( './pages/patient/PatientsEncounters/PatientsEncounters'));
 import 'survey-core/survey-core.min.css';
 import 'survey-creator-core/survey-creator-core.min.css';
@@ -839,6 +840,7 @@ const App = () => {
 
               <Route path="facility-patients" element={<FacilityPatients />} />
               <Route path="encounter-status-management" element={<EncounterStatusManagement />} />
+              <Route path="diagnostic-walk-in" element={<DiagnosticWalkIn />} />
               <Route path="patients-encounters-list" element={<PatientsEncounters />} />
               <Route path="patient-complaints" element={<PatientComplaintsPage />} />
               <Route path="price-list" element={<PriceLists />} />

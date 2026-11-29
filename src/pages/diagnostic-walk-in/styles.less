@@ -1,0 +1,76 @@
+.diagnostic-walk-in {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
+  &__alert {
+    padding: 10px 14px;
+    border-radius: 6px;
+    background: #fdecea;
+    color: #b42318;
+    font-weight: 500;
+  }
+
+  &__panel {
+    background: #fff;
+  }
+
+  &__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+
+    h5 {
+      margin: 0;
+    }
+  }
+
+  &__selected {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  &__departments {
+    display: flex;
+    gap: 16px;
+    color: #475467;
+  }
+
+  &__form {
+    display: flex !important;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+
+  &__result {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 14px;
+  }
+
+  &__result-card {
+    min-width: 220px;
+    padding: 12px 16px;
+    border: 1px solid #d0d5dd;
+    border-radius: 8px;
+    background: #f9fafb;
+  }
+
+  &__result-type {
+    font-size: 12px;
+    color: #667085;
+    text-transform: uppercase;
+  }
+
+  &__result-number {
+    font-size: 22px;
+    font-weight: 700;
+    margin: 4px 0;
+  }
+}
