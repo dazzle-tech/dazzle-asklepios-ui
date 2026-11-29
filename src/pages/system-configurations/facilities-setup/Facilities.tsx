@@ -427,6 +427,12 @@ const handleSave = async () => {
       dataKey: 'defaultRadDepartmentName'
     },
     {
+      key: 'defaultTeleConsultationDepartmentName',
+      title: <Translate>Default Teleconsultation Department</Translate>,
+      flexGrow: 3,
+      dataKey: 'defaultTeleConsultationDepartmentName'
+    },
+    {
       key: 'isActive',
       title: <Translate>Status</Translate>,
       width: 120,
