@@ -16,8 +16,8 @@ import BillingCategoryItemFields from './BillingCategoryItemFields';
 import PreApprovalPanel from './PreApprovalPanel';
 import CoverageLimitExclusionModal from './CoverageLimitExclusionModal';
 import { RuleModalTitleProvider, useRuleModalTitle } from './RuleModalTitleContext';
-import { departmentPickerValue, departmentScope, discountCategoryLabel, discountItemLabel, exceedsPercentage, exclusionResultLabel, exclusionTypeLabel, diagnosisIdsOf, diagnosisLabel, notifyError, notifySuccess, notifyWarning, percentageMax, withSelectedDiagnoses } from './coverageHelpers';
-import Icd10DiagnosisSearch from '@/components/Icd10DiagnosisSearch';
+import CoverageIcd10Field from './CoverageIcd10Field';
+import { departmentPickerValue, departmentScope, discountCategoryLabel, discountItemLabel, exceedsPercentage, exclusionResultLabel, exclusionTypeLabel, diagnosisIdsOf, diagnosisLabel, notifyError, notifySaved, notifySuccess, notifyWarning, percentageMax, unmatchedDiagnosisCodesOf, withUnmatchedDiagnoses } from './coverageHelpers';
 import {
   useCreateDiscountMutation,
   useCreateExclusionMutation,
@@ -36,32 +36,6 @@ import {
   useSearchCoverageDepartmentsQuery,
   useSearchCoverageFacilitiesQuery
 } from '@/services/setup/coverageManagement/coverageManagementService';
-
-const CoverageIcd10Field = ({
-  record,
-  setRecord,
-  required
-}: {
-  record: any;
-  setRecord: (next: any) => void;
-  required?: boolean;
-}) => (
-  <div className="coverage-icd10-field">
-    <Icd10DiagnosisSearch
-      multiple
-      diagnosisIds={diagnosisIdsOf(record)}
-      setDiagnosisIds={ids => setRecord(withSelectedDiagnoses(record, ids))}
-      label="Specific diagnoses"
-      required={required}
-      compact
-    />
-    <p className="coverage-icd10-hint">
-      <Translate>
-        Add as many specific diagnoses as needed. Selecting a parent code (for example A00) applies this rule to the whole group under it (A00.0, A00.1, â€¦).
-      </Translate>
-    </p>
-  </div>
-);
 
 const statusOptions = [
   { label: 'Active', value: true },
@@ -378,8 +352,9 @@ const TermPanel = ({ classId, termType, readOnly }: { classId: number; termType:
 
   const persistTerm = async () => {
     const selectedDiagnoses = diagnosisIdsOf(record);
+    const unmatchedCodes = record.diagnosisScope === 'SPECIFIC_DIAGNOSIS' ? unmatchedDiagnosisCodesOf(record) : [];
     if (record.diagnosisScope === 'SPECIFIC_DIAGNOSIS' && !selectedDiagnoses.length) {
-      notifyWarning(dispatch, 'Select at least one specific diagnosis');
+      notifyWarning(dispatch, withUnmatchedDiagnoses('Select at least one specific diagnosis', unmatchedCodes));
       return;
     }
     if (exceedsPercentage(record.valueType === 'PERCENTAGE', record.limitValue)) {
@@ -391,6 +366,7 @@ const TermPanel = ({ classId, termType, readOnly }: { classId: number; termType:
         classId,
         body: {
           ...record,
+          unmatchedDiagnosisCodes: undefined,
           termType,
           diagnoses: selectedDiagnoses.map(diagnosisId => ({ diagnosisId })),
           diagnosisId: selectedDiagnoses[0] ?? null,
@@ -398,7 +374,7 @@ const TermPanel = ({ classId, termType, readOnly }: { classId: number; termType:
           ...departmentScope(record.departmentId)
         }
       }).unwrap();
-      notifySuccess(dispatch, record.id ? 'Coverage rule updated' : 'Coverage rule saved');
+      notifySaved(dispatch, record.id ? 'Coverage rule updated' : 'Coverage rule saved', unmatchedCodes);
       setOpen(false);
     } catch (error: any) {
       notifyError(dispatch, error, 'Unable to save coverage rule');
@@ -895,12 +871,14 @@ const ExclusionPanel = ({
       notifyWarning(dispatch, 'Category is required');
       return;
     }
+    const unmatchedCodes =
+      record.exclusionType === 'DIAGNOSIS' && !record.allDiagnoses ? unmatchedDiagnosisCodesOf(record) : [];
     if (
       record.exclusionType === 'DIAGNOSIS' &&
       !record.allDiagnoses &&
       !diagnosisIdsOf(record).length
     ) {
-      notifyWarning(dispatch, 'Select at least one diagnosis');
+      notifyWarning(dispatch, withUnmatchedDiagnoses('Select at least one diagnosis', unmatchedCodes));
       return;
     }
     const billingItemType =
@@ -940,7 +918,7 @@ const ExclusionPanel = ({
           excludedResult: record.excludedResult
         }
       }).unwrap();
-      notifySuccess(dispatch, record.id ? 'Exclusion updated' : 'Exclusion added');
+      notifySaved(dispatch, record.id ? 'Exclusion updated' : 'Exclusion added', unmatchedCodes);
       setOpen(false);
     } catch (error: any) {
       notifyError(dispatch, error, record.id ? 'Unable to update exclusion' : 'Unable to add exclusion');

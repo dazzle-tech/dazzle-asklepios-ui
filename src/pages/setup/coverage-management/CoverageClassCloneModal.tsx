@@ -1,45 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { Form, Toggle } from 'rsuite';
-import type { IconType } from 'react-icons';
-import {
-  MdBlock,
-  MdCheck,
-  MdContentCopy,
-  MdFactCheck,
-  MdLocalOffer,
-  MdPayments,
-  MdPersonOutline,
-  MdSpeed,
-  MdVerifiedUser
-} from 'react-icons/md';
+import { MdCheck, MdContentCopy } from 'react-icons/md';
 import MyInput from '@/components/MyInput';
 import MyModal from '@/components/MyModal/MyModal';
 import { useAppDispatch } from '@/hooks';
 import { notifyError, notifySuccess, notifyWarning } from './coverageHelpers';
+import { ALL_CLONE_SECTIONS as ALL_SECTIONS, CLONE_SECTIONS, toggleCloneSection } from './coverageCloneSections';
 import {
   useCloneCoverageClassMutation,
   type CoverageClass,
   type CoverageClassCloneSection
 } from '@/services/setup/coverageManagement/coverageManagementService';
-
-type CloneSectionOption = {
-  key: CoverageClassCloneSection;
-  label: string;
-  description: string;
-  icon: IconType;
-};
-
-const CLONE_SECTIONS: CloneSectionOption[] = [
-  { key: 'CO_PAYMENT', label: 'Patient Co-Payment', description: 'Patient share by facility, department and encounter', icon: MdPersonOutline },
-  { key: 'COVERAGE', label: 'Coverages', description: 'Coverage rules and their readings', icon: MdVerifiedUser },
-  { key: 'COVERAGE_LIMIT', label: 'Coverage Limit', description: 'Limits, readings and limit exclusions', icon: MdSpeed },
-  { key: 'CASH_LIMIT', label: 'Cash Limit', description: 'Cash limits and their readings', icon: MdPayments },
-  { key: 'DISCOUNT', label: 'Discount', description: 'Discounts by category, subcategory or service', icon: MdLocalOffer },
-  { key: 'EXCLUSION', label: 'Exclusions', description: 'Excluded services and diagnoses', icon: MdBlock },
-  { key: 'PRE_APPROVAL', label: 'Pre-Approval', description: 'Pre-approval rules and their items', icon: MdFactCheck }
-];
-
-const ALL_SECTIONS = CLONE_SECTIONS.map(section => section.key);
 
 type Props = {
   open: boolean;
@@ -66,8 +37,7 @@ const CoverageClassCloneModal = ({ open, setOpen, source, onCloned }: Props) => 
     }
   }, [open, source?.name]);
 
-  const toggleSection = (key: CoverageClassCloneSection) =>
-    setSections(prev => (prev.includes(key) ? prev.filter(item => item !== key) : [...prev, key]));
+  const toggleSection = (key: CoverageClassCloneSection) => setSections(prev => toggleCloneSection(prev, key));
 
   const save = async () => {
     const name = record.name?.trim();

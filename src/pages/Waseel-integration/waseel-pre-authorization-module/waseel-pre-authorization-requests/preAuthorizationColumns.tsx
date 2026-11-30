@@ -54,7 +54,18 @@ export const getPreAuthorizationColumns = ({
     width: 150,
     render: (row: PreAuthorizationTrackingResponse) => (
       <div className="preauth-table__stacked">
-        <MyBadgeStatus contant={row.status || '-'} color={getStatusColor(row.status)} />
+        <Whisper
+          trigger="hover"
+          placement="top"
+          speaker={<Tooltip>{row.requestStatusDescription || '-'}</Tooltip>}
+        >
+          <span>
+            <MyBadgeStatus
+              contant={formatEnumString(row.requestStatus) || '-'}
+              color={getStatusColor(row.requestStatus)}
+            />
+          </span>
+        </Whisper>
         {row.resubmittedFromId != null ? (
           <span>From #{row.resubmittedFromId}</span>
         ) : null}
@@ -122,6 +133,12 @@ export const getPreAuthorizationColumns = ({
     }
   },
   {
+    key: 'preauthType',
+    title: <Translate>Pre-Auth Type</Translate>,
+    width: 110,
+    render: (row: PreAuthorizationTrackingResponse) => row.preauthType || '-'
+  },
+  {
     key: 'itemCode',
     title: <Translate>Item Code</Translate>,
     width: 130,
@@ -151,19 +168,6 @@ export const getPreAuthorizationColumns = ({
       joinItemField(row, item => item.itemType)
   },
   {
-    key: 'itemDecision',
-    title: <Translate>Decision</Translate>,
-    width: 120,
-    render: (row: PreAuthorizationTrackingResponse) =>
-      renderStacked(
-        getPreAuthItems(row).map(item => {
-          const decision = String(item.itemDecision ?? '').trim();
-          if (!decision) return '';
-          return decision;
-        }).filter(Boolean)
-      )
-  },
-  {
     key: 'itemQuantity',
     title: <Translate>Qty</Translate>,
     width: 80,
@@ -184,6 +188,19 @@ export const getPreAuthorizationColumns = ({
       renderStacked(getPreAuthItems(row).map(item => formatMoney(item.net)).filter(v => v !== '-'))
   },
   {
+    key: 'itemDecision',
+    title: <Translate>Decision</Translate>,
+    width: 120,
+    render: (row: PreAuthorizationTrackingResponse) =>
+      renderStacked(
+        getPreAuthItems(row).map(item => {
+          const decision = String(item.itemDecision ?? '').trim();
+          if (!decision) return '';
+          return decision;
+        }).filter(Boolean)
+      )
+  },
+  {
     key: 'totalNet',
     title: <Translate>Total Net</Translate>,
     width: 100,
@@ -191,15 +208,16 @@ export const getPreAuthorizationColumns = ({
   },
   {
     key: 'outcome',
-    title: <Translate>Outcome</Translate>,
+    title: <Translate>Waseel Outcome</Translate>,
     width: 130,
     render: (row: PreAuthorizationTrackingResponse) => row.outcome || '-'
   },
   {
-    key: 'preauthType',
-    title: <Translate>Pre-Auth Type</Translate>,
-    width: 110,
-    render: (row: PreAuthorizationTrackingResponse) => row.preauthType || '-'
+    key: 'message',
+    title: <Translate>Message</Translate>,
+    width: 180,
+    expandable: true,
+    render: (row: PreAuthorizationTrackingResponse) => row.message || row.disposition || '-'
   },
   {
     key: 'dateOrdered',
@@ -218,24 +236,6 @@ export const getPreAuthorizationColumns = ({
     title: <Translate>Response ID</Translate>,
     width: 130,
     render: (row: PreAuthorizationTrackingResponse) => row.approvalResponseId || '-'
-  },
-  {
-    key: 'message',
-    title: <Translate>Message</Translate>,
-    width: 180,
-    expandable: true,
-    render: (row: PreAuthorizationTrackingResponse) => row.message || row.disposition || '-'
-  },
-  {
-    key: 'isCancelled',
-    title: <Translate>Cancelled</Translate>,
-    width: 100,
-    render: (row: PreAuthorizationTrackingResponse) =>
-      row.isCancelled ? (
-        <MyBadgeStatus contant="Yes" color="#dc3545" />
-      ) : (
-        <MyBadgeStatus contant="No" color="#28a745" />
-      )
   },
   {
     key: 'createdDate',

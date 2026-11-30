@@ -72,16 +72,26 @@ export function usePagedLookupCache({
 
 export const APPROVAL_COVERAGE_COMPANY_LABELS: Record<string, string> = {
   WASEEL: 'Wasel',
-  NPHIES: 'NPHIES'
+  NPHIES: 'NPHIES',
+  HYBRID: 'Hybrid (Wasel + Contract)'
 };
 
 export const APPROVAL_COVERAGE_COMPANY_OPTIONS = [
   { value: 'WASEEL', label: 'Wasel' },
-  { value: 'NPHIES', label: 'NPHIES' }
+  { value: 'NPHIES', label: 'NPHIES' },
+  { value: 'HYBRID', label: 'Hybrid (Wasel + Contract)' }
 ];
 
-export function approvalCoverageCompanyOptions(enumOptions: { value: string; label: string }[]) {
-  return enumOptions.length ? enumOptions : APPROVAL_COVERAGE_COMPANY_OPTIONS;
+/** Hybrid is chosen on a coverage contract only, not on an insurance company or a TPA. */
+export const CONTRACT_ONLY_APPROVAL_COVERAGE_COMPANIES = ['HYBRID'];
+
+export function approvalCoverageCompanyOptions(
+  enumOptions: { value: string; label: string }[],
+  exclude: string[] = []
+) {
+  return enumOptions.length
+    ? enumOptions
+    : APPROVAL_COVERAGE_COMPANY_OPTIONS.filter(option => !exclude.includes(option.value));
 }
 
 export function formatLinkedInsuranceLabel(company?: {
@@ -299,6 +309,24 @@ export function diagnosisLabel(row: any): string {
     return names.join(', ');
   }
   return row?.diagnosisName || row?.diagnosisCode || '-';
+}
+
+/** Imported diagnosis codes that do not exist in the ICD catalog; they are never sent on save. */
+export function unmatchedDiagnosisCodesOf(record: any): string[] {
+  return Array.isArray(record?.unmatchedDiagnosisCodes) ? record.unmatchedDiagnosisCodes : [];
+}
+
+export function withUnmatchedDiagnoses(msg: string, codes: string[]) {
+  return codes.length ? `${msg}. Diagnosis codes not found and not saved: ${codes.join(', ')}` : msg;
+}
+
+/** Success message, or a warning naming the imported codes that were not found. */
+export function notifySaved(dispatch: any, msg: string, unmatchedCodes: string[]) {
+  if (unmatchedCodes.length) {
+    notifyWarning(dispatch, withUnmatchedDiagnoses(msg, unmatchedCodes));
+    return;
+  }
+  notifySuccess(dispatch, msg);
 }
 
 export function withSelectedDiagnoses(record: any, ids: number[]) {

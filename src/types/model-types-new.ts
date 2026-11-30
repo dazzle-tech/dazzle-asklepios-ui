@@ -6339,6 +6339,11 @@ export interface PreAuthorizationTrackingResponse {
 
   totalNet?: number | string | null; // BigDecimal
 
+  /** Status read from Waseel (or the local decision): QUEUED, PENDED, APPROVED, PARTIAL, REJECTED, ERROR, CANCELLED. */
+  requestStatus?: string | null;
+  /** What the request status means, shown as a tooltip. */
+  requestStatusDescription?: string | null;
+  /** Raw status stored for the request (Waseel HTTP/search status or local decision text). */
   status?: string | null;
   outcome?: string | null;
   message?: string | null;

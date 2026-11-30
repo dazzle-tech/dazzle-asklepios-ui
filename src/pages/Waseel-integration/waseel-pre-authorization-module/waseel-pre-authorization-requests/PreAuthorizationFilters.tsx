@@ -3,8 +3,9 @@ import { Form } from 'rsuite';
 
 import MyInput from '@/components/MyInput';
 import AdvancedSearchFilters from '@/components/AdvancedSearchFilters';
+import { useEnumOptions } from '@/services/enumsApi';
 
-import { filterOptions, type FilterOption, type Filters } from './types';
+import { filterOptions, STATUS_FILTER, type FilterOption, type Filters } from './types';
 
 type PreAuthorizationFiltersProps = {
   filtersKey: number;
@@ -26,6 +27,9 @@ const PreAuthorizationFilters: React.FC<PreAuthorizationFiltersProps> = ({
   onReset
 }) => {
   const selectedFilterConfig = filterOptions.find(item => item.value === selectedFilter);
+  const requestStatuses = useEnumOptions('PreAuthorizationRequestStatus');
+  const selectData =
+    selectedFilter === STATUS_FILTER ? requestStatuses : (selectedFilterConfig as FilterOption | undefined)?.data ?? [];
 
   return (
     <Form fluid className="pre-auth-filters-form" key={filtersKey}>
@@ -74,7 +78,7 @@ const PreAuthorizationFilters: React.FC<PreAuthorizationFiltersProps> = ({
             fieldType="select"
             record={filters}
             setRecord={onFiltersChange}
-            selectData={(selectedFilterConfig as FilterOption).data ?? []}
+            selectData={selectData}
             selectDataLabel="label"
             selectDataValue="value"
             searchable

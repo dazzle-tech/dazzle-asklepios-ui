@@ -145,11 +145,17 @@ const CoverageClassTable = ({ contract, selected, onSelect }: Props) => {
     }
     try {
       const saved = record.id
-        ? await updateClass({ id: record.id, name: record.name.trim(), isActive: record.isActive }).unwrap()
+        ? await updateClass({
+            id: record.id,
+            name: record.name.trim(),
+            isActive: record.isActive,
+            isDefault: Boolean(record.isDefault)
+          }).unwrap()
         : await createClass({
             coverageContractId: Number(contract.id),
             name: record.name.trim(),
-            isActive: record.isActive ?? true
+            isActive: record.isActive ?? true,
+            isDefault: Boolean(record.isDefault)
           }).unwrap();
       notifySuccess(dispatch, 'Coverage class saved');
       onSelect(saved);
@@ -215,7 +221,21 @@ const CoverageClassTable = ({ contract, selected, onSelect }: Props) => {
         onRowClick={(row: CoverageClass) => onSelect(row)}
         rowClassName={(row: CoverageClass) => (selected?.id && selected.id === row.id ? 'selected-row' : '')}
         columns={[
-          { key: 'name', title: <Translate>Class</Translate>, flexGrow: 2 },
+          {
+            key: 'name',
+            title: <Translate>Class</Translate>,
+            flexGrow: 2,
+            render: (row: CoverageClass) => (
+              <>
+                {row.name}
+                {row.isDefault ? (
+                  <span className="coverage-default-class-tag">
+                    <Translate>Default</Translate>
+                  </span>
+                ) : null}
+              </>
+            )
+          },
           {
             key: 'policyName',
             title: <Translate>Policy</Translate>,
@@ -309,7 +329,7 @@ const CoverageClassTable = ({ contract, selected, onSelect }: Props) => {
         setOpen={setEditorOpen}
         title={record.id ? 'Edit Coverage Class' : 'Add Coverage Class'}
         size="480px"
-        bodyheight="28vh"
+        bodyheight="40vh"
         actionButtonLabel="Save"
         actionButtonFunction={saveClass}
         modalColor="var(--primary-blue)"
@@ -324,6 +344,19 @@ const CoverageClassTable = ({ contract, selected, onSelect }: Props) => {
               setRecord={setRecord}
               placeholder="VIP, Gold, A..."
             />
+            <MyInput
+              width="100%"
+              fieldLabel="Default class"
+              fieldType="check"
+              fieldName="isDefault"
+              record={record}
+              setRecord={setRecord}
+            />
+            <p className="coverage-clone-note">
+              <Translate>
+                The default class rules apply to every class of this contract, and to patients whose class is not defined. A class rule wins where it matches.
+              </Translate>
+            </p>
           </Form>
         }
       />

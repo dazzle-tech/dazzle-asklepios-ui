@@ -20,8 +20,9 @@ import {
 } from '@/services/setup/coverageManagement/coverageManagementService';
 import CoveragePagedSelect, { useLookupPaging } from './CoveragePagedSelect';
 import BillingCategoryItemFields from './BillingCategoryItemFields';
-import { exceedsPercentage, notifyError, notifySuccess, notifyWarning, percentageMax } from './coverageHelpers';
+import { diagnosisIdsOf, diagnosisLabel, exceedsPercentage, notifyError, notifySaved, notifySuccess, notifyWarning, percentageMax, unmatchedDiagnosisCodesOf, withUnmatchedDiagnoses } from './coverageHelpers';
 import { useRuleModalTitle } from './RuleModalTitleContext';
+import CoverageIcd10Field from './CoverageIcd10Field';
 
 const emptyPage = { page: 0, size: 10, sort: 'id,desc' };
 
@@ -43,7 +44,10 @@ const blankTarget = {
   targetLevel: 'FACILITY',
   source: null,
   sourceId: null,
-  subcategoryKey: null
+  subcategoryKey: null,
+  diagnosisScope: 'ALL_DIAGNOSIS',
+  diagnoses: [],
+  diagnosisIds: []
 };
 
 const PreApprovalPanel = ({
@@ -61,6 +65,7 @@ const PreApprovalPanel = ({
   const encounterTypes = useEnumOptions('EncounterType');
   const valueTypes = useEnumOptions('InsuranceCoverageType');
   const levels = useEnumOptions('CoveragePreApprovalLevel');
+  const diagnosisScopes = useEnumOptions('CoverageDiagnosisScope');
   const [isActive, setIsActive] = useState(true);
   const [paging, setPaging] = useState(emptyPage);
   const [open, setOpen] = useState(false);
@@ -118,6 +123,13 @@ const PreApprovalPanel = ({
       notifyWarning(dispatch, 'Item is required');
       return;
     }
+    const specificDiagnoses = record.diagnosisScope === 'SPECIFIC_DIAGNOSIS';
+    const selectedDiagnoses = specificDiagnoses ? diagnosisIdsOf(record) : [];
+    const unmatchedCodes = specificDiagnoses ? unmatchedDiagnosisCodesOf(record) : [];
+    if (specificDiagnoses && !selectedDiagnoses.length) {
+      notifyWarning(dispatch, withUnmatchedDiagnoses('Select at least one specific diagnosis', unmatchedCodes));
+      return;
+    }
     const body = {
       id: record.id,
       approvalScope: departmentRequired ? 'DEPARTMENT' : 'FACILITY',
@@ -130,11 +142,13 @@ const PreApprovalPanel = ({
       source: record.targetLevel === 'DEPARTMENT' || record.targetLevel === 'FACILITY' ? null : record.source,
       sourceId: record.targetLevel === 'ITEM' ? record.sourceId : null,
       subcategoryKey: record.targetLevel === 'SUBCATEGORY' ? record.subcategoryKey : null,
+      diagnosisScope: record.diagnosisScope || 'ALL_DIAGNOSIS',
+      diagnosisIds: selectedDiagnoses,
       isActive: record.isActive
     };
     try {
       await save({ ...owner, body }).unwrap();
-      notifySuccess(dispatch, record.id ? 'Pre-approval updated' : 'Pre-approval saved');
+      notifySaved(dispatch, record.id ? 'Pre-approval updated' : 'Pre-approval saved', unmatchedCodes);
       setOpen(false);
     } catch (error: any) {
       notifyError(dispatch, error, 'Unable to save pre-approval');
@@ -216,6 +230,12 @@ const PreApprovalPanel = ({
           { key: 'encounterType', title: 'Encounter Type', flexGrow: 2, render: (row: any) => formatEnumString(row.encounterType) },
           { key: 'targetLevel', title: 'Level', flexGrow: 2, render: (row: any) => formatEnumString(row.targetLevel) },
           { key: 'scopeLabel', title: 'Scope', flexGrow: 3, render: (row: any) => row.scopeLabel || '-' },
+          {
+            key: 'diagnosisScope',
+            title: 'Diagnoses',
+            flexGrow: 2,
+            render: (row: any) => (row.diagnosisScope === 'SPECIFIC_DIAGNOSIS' ? diagnosisLabel(row) : 'All')
+          },
           { key: 'valueType', title: 'Value Type', flexGrow: 1, render: (row: any) => formatEnumString(row.valueType) },
           { key: 'limitValue', title: 'Limit Value', flexGrow: 1 },
           { key: 'isActive', title: 'Status', flexGrow: 1, render: (row: any) => (row.isActive ? 'Active' : 'Inactive') },
@@ -342,6 +362,20 @@ const PreApprovalPanel = ({
             />
             {record.targetLevel && record.targetLevel !== 'DEPARTMENT' && record.targetLevel !== 'FACILITY' && (
               <PreApprovalSourceFields open={open} record={record} setRecord={setRecord} />
+            )}
+            <MyInput
+              required
+              width="100%"
+              fieldLabel="Diagnosis coverage"
+              fieldType="select"
+              fieldName="diagnosisScope"
+              record={record}
+              setRecord={setRecord}
+              selectData={diagnosisScopes}
+              searchable={false}
+            />
+            {record.diagnosisScope === 'SPECIFIC_DIAGNOSIS' && (
+              <CoverageIcd10Field record={record} setRecord={setRecord} required />
             )}
             <MyInput
               required

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Form, Panel } from 'rsuite';
 import AddOutlineIcon from '@rsuite/icons/AddOutline';
-import { MdDelete, MdModeEdit } from 'react-icons/md';
+import { MdContentCopy, MdDelete, MdModeEdit } from 'react-icons/md';
 import { FaUndo } from 'react-icons/fa';
 import Translate from '@/components/Translate';
 import MyTable from '@/components/MyTable';
@@ -31,6 +31,7 @@ const CoverageManagement = ({ embedded = false }: { embedded?: boolean }) => {
   const guarantorTypes = useEnumOptions('GuarantorType');
   const [headerOpen, setHeaderOpen] = useState(false);
   const [headerRecord, setHeaderRecord] = useState<CoverageContract>(emptyContract());
+  const [cloneSourceId, setCloneSourceId] = useState<number | undefined>();
   const [selected, setSelected] = useState<CoverageContract>(emptyContract());
   const [selectedClass, setSelectedClass] = useState<CoverageClass | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -73,7 +74,8 @@ const CoverageManagement = ({ embedded = false }: { embedded?: boolean }) => {
     };
   }, [dispatch, embedded]);
 
-  const openHeader = (contract: CoverageContract) => {
+  const openHeader = (contract: CoverageContract, sourceId?: number) => {
+    setCloneSourceId(sourceId);
     setHeaderRecord(contract);
     setHeaderOpen(true);
   };
@@ -216,6 +218,15 @@ const CoverageManagement = ({ embedded = false }: { embedded?: boolean }) => {
                     openHeader(row);
                   }}
                 />
+                <MdContentCopy
+                  className="icons-style"
+                  title="Clone"
+                  size={20}
+                  onClick={event => {
+                    event.stopPropagation();
+                    openHeader({ ...row, id: undefined }, row.id);
+                  }}
+                />
                 {row.isActive ? (
                   <MdDelete
                     className="icons-style"
@@ -279,6 +290,7 @@ const CoverageManagement = ({ embedded = false }: { embedded?: boolean }) => {
         open={headerOpen}
         setOpen={setHeaderOpen}
         contract={headerRecord}
+        cloneSourceId={cloneSourceId}
         onSaved={saved => {
           setSelected(saved);
           setSelectedClass(null);

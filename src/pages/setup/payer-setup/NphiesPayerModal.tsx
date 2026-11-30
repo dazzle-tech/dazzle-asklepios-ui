@@ -9,7 +9,7 @@ import { useEnumOptions } from '@/services/enumsApi';
 import { useGetActiveFacilitiesQuery } from '@/services/security/facilityService';
 import { useGetActiveCountriesQuery } from '@/services/setup/country/countryService';
 import { useGetActiveDistrictsQuery } from '@/services/setup/country/countryDistrictService';
-import { APPROVAL_COVERAGE_COMPANY_LABELS, approvalCoverageCompanyOptions } from '@/pages/setup/coverage-management/coverageHelpers';
+import { APPROVAL_COVERAGE_COMPANY_LABELS, CONTRACT_ONLY_APPROVAL_COVERAGE_COMPANIES, approvalCoverageCompanyOptions } from '@/pages/setup/coverage-management/coverageHelpers';
 
 type NphiesPayerModalProps = {
   open: boolean;
@@ -51,8 +51,10 @@ const NphiesPayerModal: React.FC<NphiesPayerModalProps> = ({
 
   const approvalCoverageCompanies = approvalCoverageCompanyOptions(
     useEnumOptions('ApprovalCoverageCompany', {
+      exclude: CONTRACT_ONLY_APPROVAL_COVERAGE_COMPANIES,
       labelOverrides: APPROVAL_COVERAGE_COMPANY_LABELS
-    })
+    }),
+    CONTRACT_ONLY_APPROVAL_COVERAGE_COMPANIES
   );
 
   const facilityOptions = useMemo(() => {

@@ -366,9 +366,15 @@
         }
       }
 
-      &.selected-row {
+      // Overrides the light selected row (light blue with dark text) that otherwise wins in dark mode.
+      &.selected-row,
+      &.selected-row:hover,
+      &.selected-row.even-row,
+      &.Mui-selected,
+      &.Mui-selected:hover {
         .MuiTableCell-root {
-          background-color: #555555;
+          background-color: #2c3a52 !important;
+          color: var(--white) !important;
         }
       }
     }

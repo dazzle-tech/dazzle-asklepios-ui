@@ -8,7 +8,7 @@ import './styles.less';
 import { useEnumOptions } from '@/services/enumsApi';
 import { useGetActiveCountriesQuery } from '@/services/setup/country/countryService';
 import { useGetActiveDistrictsQuery } from '@/services/setup/country/countryDistrictService';
-import { APPROVAL_COVERAGE_COMPANY_LABELS, approvalCoverageCompanyOptions } from '@/pages/setup/coverage-management/coverageHelpers';
+import { APPROVAL_COVERAGE_COMPANY_LABELS, CONTRACT_ONLY_APPROVAL_COVERAGE_COMPANIES, approvalCoverageCompanyOptions } from '@/pages/setup/coverage-management/coverageHelpers';
 
 type TpaDefinitionModalProps = {
   open: boolean;
@@ -49,8 +49,10 @@ const TpaDefinitionModal: React.FC<TpaDefinitionModalProps> = ({
 
   const approvalCoverageCompanies = approvalCoverageCompanyOptions(
     useEnumOptions('ApprovalCoverageCompany', {
+      exclude: CONTRACT_ONLY_APPROVAL_COVERAGE_COMPANIES,
       labelOverrides: APPROVAL_COVERAGE_COMPANY_LABELS
-    })
+    }),
+    CONTRACT_ONLY_APPROVAL_COVERAGE_COMPANIES
   );
 
   const countryOptions = useMemo(() => {

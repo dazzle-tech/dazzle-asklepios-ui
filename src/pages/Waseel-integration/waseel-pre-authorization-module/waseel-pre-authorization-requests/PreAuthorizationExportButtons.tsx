@@ -7,7 +7,7 @@ import autoTable from 'jspdf-autotable';
 
 import MyButton from '@/components/MyButton/MyButton';
 import type { PreAuthorizationTrackingResponse } from '@/types/model-types-new';
-import { calculateAgeFormat, formatDateWithoutSeconds } from '@/utils';
+import { calculateAgeFormat, formatDateWithoutSeconds, formatEnumString } from '@/utils';
 
 type Props = {
   data: PreAuthorizationTrackingResponse[];
@@ -74,7 +74,7 @@ const PreAuthorizationExportButtons: React.FC<Props> = ({
         Type: row.preauthType ?? '-',
         'Sub Type': row.preauthSubType ?? '-',
         'Total Net': row.totalNet ?? '-',
-        Status: row.status ?? '-',
+        Status: formatEnumString(row.requestStatus) || '-',
         Outcome: row.outcome ?? '-',
         Message: row.message ?? row.disposition ?? '-',
         Cancelled: row.isCancelled ? 'Yes' : 'No',

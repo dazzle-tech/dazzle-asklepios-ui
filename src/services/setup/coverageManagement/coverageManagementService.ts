@@ -75,6 +75,8 @@ export type CoverageClass = {
   coverageContractId?: number;
   name?: string;
   isActive?: boolean;
+  /** Its rules apply to every class of the contract; a class's own rule wins where it matches. */
+  isDefault?: boolean;
   inactiveReason?: string | null;
   insuranceCompanyPolicyId?: number | null;
   policyName?: string | null;
@@ -97,6 +99,46 @@ export type CoverageClassClone = {
   copyPolicyLink: boolean;
 };
 
+/** A list under a rule (readings, limit exclusions, pre-approval items), copied with the rule. */
+export type CoverageCloneRuleDetail = {
+  title: string;
+  columns: string[];
+  rows: string[][];
+};
+
+/** An active rule of a class tab as a table row: one cell per column of its tab. */
+export type CoverageCloneRule = {
+  id: number;
+  cells: string[];
+  details: CoverageCloneRuleDetail[];
+};
+
+export type CoverageClonePreviewSection = {
+  section: CoverageClassCloneSection;
+  columns: string[];
+  rules: CoverageCloneRule[];
+};
+
+/** An active class of a contract with every rule tab and its active rules. */
+export type CoverageClonePreviewClass = {
+  id: number;
+  name: string;
+  isDefault: boolean;
+  policyName?: string | null;
+  sections: CoverageClonePreviewSection[];
+};
+
+/** An active class of the source contract to copy, with the rules to copy from each tab. */
+export type CoverageContractCloneClass = {
+  classId: number;
+  sections: { section: CoverageClassCloneSection; ruleIds: number[] }[];
+};
+
+export type CoverageContractClone = {
+  contract: CoverageContract;
+  classes: CoverageContractCloneClass[];
+};
+
 export type CoverageCopayment = {
   id?: number;
   facilityId?: number | null;
@@ -114,6 +156,11 @@ export type CoverageDiagnosisRef = {
   diagnosisId: number;
   diagnosisCode?: string | null;
   diagnosisName?: string | null;
+};
+
+export type CoverageDiagnosisImportResult = {
+  diagnoses: CoverageDiagnosisRef[];
+  notFoundCodes: string[];
 };
 
 export type CoverageTerm = {
@@ -212,6 +259,9 @@ export type CoveragePreApproval = {
   source?: string | null;
   sourceId?: number | null;
   subcategoryKey?: string | null;
+  diagnosisScope?: string;
+  diagnoses?: CoverageDiagnosisRef[];
+  diagnosisIds?: number[];
   scopeLabel?: string | null;
   isActive?: boolean;
 };
@@ -463,6 +513,22 @@ export const coverageManagementService = createApi({
       transformResponse: (res: CoverageContract) => normalizeCoverageContract(res),
       invalidatesTags: ['CoverageContract']
     }),
+    getCoverageClonePreview: builder.query<CoverageClonePreviewClass[], number>({
+      query: contractId => ({ url: `/api/setup/coverage-contracts/${contractId}/clone-preview` }),
+      providesTags: ['CoverageClass']
+    }),
+    cloneCoverageContract: builder.mutation<CoverageContract, { sourceId: number; body: CoverageContractClone }>({
+      query: ({ sourceId, body }) => ({
+        url: `/api/setup/coverage-contracts/${sourceId}/clone`,
+        method: 'POST',
+        body: {
+          contract: toContractPayload({ ...body.contract, id: undefined }),
+          classes: body.classes
+        }
+      }),
+      transformResponse: (res: CoverageContract) => normalizeCoverageContract(res),
+      invalidatesTags: ['CoverageContract', 'CoverageClass']
+    }),
     toggleCoverageContractActive: builder.mutation<CoverageContract, number>({
       query: id => ({ url: `/api/setup/coverage-contracts/${id}/toggle-active`, method: 'PATCH' }),
       transformResponse: (res: CoverageContract) => normalizeCoverageContract(res),
@@ -558,6 +624,24 @@ export const coverageManagementService = createApi({
         params: { page, size, sort, search }
       }),
       transformResponse: toLookupPagedResult
+    }),
+    downloadCoverageDiagnosisTemplate: builder.mutation<Blob, void>({
+      query: () => ({
+        url: '/api/setup/coverage-contracts/lookups/diagnoses/import-template',
+        method: 'GET',
+        responseHandler: response => response.blob()
+      })
+    }),
+    importCoverageDiagnoses: builder.mutation<CoverageDiagnosisImportResult, File>({
+      query: file => {
+        const formData = new FormData();
+        formData.append('file', file);
+        return {
+          url: '/api/setup/coverage-contracts/lookups/diagnoses/import',
+          method: 'POST',
+          body: formData
+        };
+      }
     }),
     listCoverageClasses: builder.query<
       PagedResult<CoverageClass>,
@@ -886,6 +970,8 @@ export const {
   useCreateCoverageContractMutation,
   useUpdateCoverageContractMutation,
   useToggleCoverageContractActiveMutation,
+  useCloneCoverageContractMutation,
+  useGetCoverageClonePreviewQuery,
   useListCoverageClassesQuery,
   useCreateCoverageClassMutation,
   useUpdateCoverageClassMutation,
@@ -900,6 +986,8 @@ export const {
   useSearchCoverageDepartmentsQuery,
   useSearchCoverageServicesQuery,
   useSearchCoverageDiagnosesQuery,
+  useDownloadCoverageDiagnosisTemplateMutation,
+  useImportCoverageDiagnosesMutation,
   useListCopaymentsQuery,
   useSaveCopaymentMutation,
   useToggleCopaymentActiveMutation,

@@ -63,8 +63,13 @@ export const filterPreAuthorizationRows = (
       return false;
     }
 
-    if (appliedFilters.status && row.status !== appliedFilters.status) return false;
-    if (appliedFilters.outcome && row.outcome !== appliedFilters.outcome) return false;
+    if (appliedFilters.status && row.requestStatus !== appliedFilters.status) return false;
+    if (
+      appliedFilters.outcome &&
+      String(row.outcome ?? '').toLowerCase() !== appliedFilters.outcome.toLowerCase()
+    ) {
+      return false;
+    }
 
     if (
       appliedFilters.requestDateFrom &&

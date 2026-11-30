@@ -27,24 +27,16 @@ export const initialFilters: Filters = {
   requestDateTo: null
 };
 
-export const statusOptions = [
-  { label: 'Draft', value: 'DRAFT' },
-  { label: 'Pending Approval', value: 'Pending Approval' },
-  { label: 'Submitting', value: 'SUBMITTING' },
-  { label: 'Submitted', value: 'SUBMITTED' },
-  { label: 'Approved', value: 'APPROVED' },
-  { label: 'Partial', value: 'Partial' },
-  { label: 'Rejected', value: 'REJECTED' },
-  { label: 'Failed', value: 'FAILED' },
-  { label: 'Cancelled', value: 'CANCELLED' }
+/** Outcomes Waseel returns for a pre-authorization (submit, search and communication responses). */
+export const outcomeOptions = [
+  { label: 'Queued', value: 'Queued' },
+  { label: 'Pended', value: 'Pended' },
+  { label: 'Processing Complete', value: 'Processing Complete' },
+  { label: 'Error', value: 'Error' }
 ];
 
-export const outcomeOptions = [
-  { label: 'Complete', value: 'Complete' },
-  { label: 'Error', value: 'Error' },
-  { label: 'Approved', value: 'Approved' },
-  { label: 'Rejected', value: 'Rejected' }
-];
+/** The status filter reads its options from the PreAuthorizationRequestStatus enum. */
+export const STATUS_FILTER = 'status';
 
 export type FilterOption = {
   label: string;
@@ -55,7 +47,7 @@ export type FilterOption = {
 
 export const filterOptions: FilterOption[] = [
   { label: 'Approval Number', value: 'approvalNumber', type: 'text' },
-  { label: 'Status', value: 'status', type: 'select', data: statusOptions },
+  { label: 'Status', value: STATUS_FILTER, type: 'select' },
   { label: 'Outcome', value: 'outcome', type: 'select', data: outcomeOptions },
   { label: 'Request Date From', value: 'requestDateFrom', type: 'date' },
   { label: 'Request Date To', value: 'requestDateTo', type: 'date' }

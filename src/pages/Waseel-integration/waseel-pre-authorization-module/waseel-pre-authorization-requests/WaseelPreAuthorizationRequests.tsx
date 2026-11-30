@@ -36,6 +36,7 @@ import { getPreAuthorizationColumns } from './preAuthorizationColumns';
 import { initialFilters, type Filters } from './types';
 import { filterPreAuthorizationRows, hasRejectedService } from './utils';
 import { useAppDispatch } from '@/hooks';
+import { setDivContent, setPageCode } from '@/reducers/divSlice';
 import { notify, showSystemLoader, hideSystemLoader } from '@/utils/uiReducerActions';
 import { extractApiErrorMessage } from '@/utils';
 import './styles.less';
@@ -68,6 +69,15 @@ const WaseelPreAuthorizationRequests: React.FC = () => {
   const [rowsPerPage, setRowsPerPage] = useState(10);
 
   const dispatch = useAppDispatch();
+
+  useEffect(() => {
+    dispatch(setPageCode('PRE_AUTHORIZATION_REQUESTS'));
+    dispatch(setDivContent('Pre-Authorization Requests'));
+    return () => {
+      dispatch(setPageCode(''));
+      dispatch(setDivContent(''));
+    };
+  }, [dispatch]);
 
   const direction = localStorage.getItem('direction') || 'LTR';
   const dir = direction === 'RTL' ? 'rtl' : 'ltr';
