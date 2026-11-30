@@ -144,6 +144,15 @@ const AddEditDepartment = ({
                   setRecord={setDepartment}
                 />
               </Form>
+              <Form className="container-of-appointable">
+                <MyInput
+                  fieldLabel="Teleconsultation"
+                  fieldType="checkbox"
+                  fieldName="teleconsultationEnabled"
+                  record={department}
+                  setRecord={setDepartment}
+                />
+              </Form>
             </div>
           </Form>
         );

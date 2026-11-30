@@ -67,6 +67,7 @@ export interface Department {
   isActive: boolean;
   hasMedicalSheets: boolean;
   hasNurseMedicalSheets: boolean;
+  teleconsultationEnabled: boolean;
   parallelCapacityValue: number,
   defaultDurationMinutes?: number,
   defaultBufferBeforeMinutes: number,
@@ -97,6 +98,7 @@ export interface DepartmentResponseVM {
   isActive?: boolean | null;
   hasMedicalSheets?: boolean | null;
   hasNurseMedicalSheets?: boolean | null;
+  teleconsultationEnabled?: boolean | null;
   parallelCapacityEnabled?: boolean | null;
   parallelCapacityValue?: number | null;
   defaultDurationMinutes?: number | null;
@@ -131,8 +133,10 @@ export interface Facility {
   timeZone?: string;
   defaultLabDepartmentId?: number | null;
   defaultRadDepartmentId?: number | null;
+  defaultTeleConsultationDepartmentId?: number | null;
   defaultLabDepartmentName?: string | null;
   defaultRadDepartmentName?: string | null;
+  defaultTeleConsultationDepartmentName?: string | null;
   approvingDiagnosticTestSettlePayment?: boolean;
   countryId?: number | null;
   countryName?: string | null;
@@ -159,6 +163,7 @@ export interface CreateFacility {
   timeZone?: string;
   defaultLabDepartmentId?: number | null;
   defaultRadDepartmentId?: number | null;
+  defaultTeleConsultationDepartmentId?: number | null;
   approvingDiagnosticTestSettlePayment?: boolean;
   countryId?: number | null;
   districtId?: number | null;

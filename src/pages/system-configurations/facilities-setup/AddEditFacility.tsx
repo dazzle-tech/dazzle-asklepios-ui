@@ -6,7 +6,10 @@ import { faLocationDot } from '@fortawesome/free-solid-svg-icons';
 import clsx from 'clsx';
 import { faUser, faPhone } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { useGetDepartmentByTypeAndFacilityAndActiveQuery } from '@/services/security/departmentService';
+import {
+  useGetActiveTeleconsultationDepartmentByFacilityListQuery,
+  useGetDepartmentByTypeAndFacilityAndActiveQuery
+} from '@/services/security/departmentService';
 import { skipToken } from '@reduxjs/toolkit/query';
 import { useEnumCapitalized, useEnumOptions } from '@/services/enumsApi';
 import Translate from '@/components/Translate';
@@ -116,6 +119,11 @@ const AddEditFacility = ({
     facilityId ? { type: 'RADIOLOGY', facilityId, page: 0, size: 200 } : skipToken
   );
 
+  const { data: teleconsultationDepartments = [] } =
+    useGetActiveTeleconsultationDepartmentByFacilityListQuery(
+      facilityId ? { facilityId } : skipToken
+    );
+
   const labDepartmentOptions = useMemo(() => {
     const options = [...(labDepartmentsResponse?.data ?? [])];
     const selectedId = facility?.defaultLabDepartmentId;
@@ -153,6 +161,22 @@ const AddEditFacility = ({
     facility?.defaultRadDepartmentId,
     facility?.defaultRadDepartmentName
   ]);
+
+  const teleconsultationDepartmentOptions = useMemo(
+    () =>
+      (teleconsultationDepartments ?? [])
+        .filter(
+          department =>
+            department?.id != null &&
+            department?.isActive !== false &&
+            department?.teleconsultationEnabled
+        )
+        .map(department => ({
+          id: department.id,
+          name: department.name
+        })),
+    [teleconsultationDepartments]
+  );
 
   const phoneCountry = facilityPhoneCountryIso2(facility);
 
@@ -266,6 +290,23 @@ const AddEditFacility = ({
                   fieldType="select"
                   fieldName="defaultRadDepartmentId"
                   selectData={radDepartmentOptions}
+                  selectDataLabel="name"
+                  selectDataValue="id"
+                  record={facility}
+                  setRecord={setFacility}
+                  width="100%"
+                  disabled={!facilityId}
+                  searchable
+                />
+              </Col>
+            </Row>
+            <Row>
+              <Col md={12}>
+                <MyInput
+                  fieldLabel="Default Teleconsultation Department"
+                  fieldType="select"
+                  fieldName="defaultTeleConsultationDepartmentId"
+                  selectData={teleconsultationDepartmentOptions}
                   selectDataLabel="name"
                   selectDataValue="id"
                   record={facility}
