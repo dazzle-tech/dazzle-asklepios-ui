@@ -8314,6 +8314,8 @@ export interface ClaimTrackingResponse {
   waseelStatus?: string | null;
   /** The Waseel status as Waseel writes it. */
   waseelStatusLabel?: string | null;
+  /** Why the claim was rejected or found invalid (Waseel disposition). */
+  insuranceStatusReason?: string | null;
   status?: ClaimStatus | string | null;
   outcome?: string | null;
   message?: string | null;

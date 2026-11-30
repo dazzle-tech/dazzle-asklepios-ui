@@ -220,15 +220,22 @@ export const getClaimColumns = ({
     key: 'waseelStatus',
     title: <Translate>Insurance Status</Translate>,
     flexGrow: 2,
-    render: (row: ClaimTrackingResponse) =>
-      row.waseelStatus ? (
+    render: (row: ClaimTrackingResponse) => {
+      if (!row.waseelStatus) return '-';
+      const badge = (
         <MyBadgeStatus
           contant={row.waseelStatusLabel ?? row.waseelStatus}
           color={getWaseelStatusColor(row.waseelStatus)}
         />
+      );
+      return row.insuranceStatusReason ? (
+        <Whisper trigger="hover" placement="top" speaker={<Tooltip>{row.insuranceStatusReason}</Tooltip>}>
+          <span>{badge}</span>
+        </Whisper>
       ) : (
-        '-'
-      )
+        badge
+      );
+    }
   },
   {
     key: 'accountStatus',

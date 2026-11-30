@@ -92,6 +92,7 @@ export const getWaseelStatusColor = (status?: string | null) => {
       return getStatusColor('ACCEPTED');
     case 'REJECTED':
     case 'ERROR':
+    case 'INVALID':
       return getStatusColor('REJECTED');
     case 'ACCEPTED':
       return 'var(--primary-purple)';
