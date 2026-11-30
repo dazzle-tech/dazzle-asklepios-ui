@@ -1085,6 +1085,8 @@ export interface Procedure {
   price?: number | null;
   billingRuleId?: number | null;
   relatedSurfaces?: string[];
+  /** Dental procedures only: the procedure is for the whole mouth, so no tooth or surface is chosen. */
+  appliesToAllTeeth?: boolean;
 }
 // DiagnosticTest matches the domain entity fields (incl. raw DB strings + transient lists)
 
@@ -6147,7 +6149,8 @@ export type DentalToothApprovalStatus =
   | 'CANCELLED';
 
 export interface DentalToothApproval {
-  toothNumber: string;
+  /** Null for a procedure for all teeth (one billing line without a tooth). */
+  toothNumber: string | null;
   status: DentalToothApprovalStatus;
 }
 
