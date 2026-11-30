@@ -145,6 +145,7 @@ import { dischargePService } from './services/setup/dischargeService';
 import { resultReportApi } from './services/setup/resultReportApi';
 import { invoiceReportApi } from './services/setup/invoiceReportApi';
 import { visitDurationService } from './services/setup/visitDurationService';
+import { followUpSetupService } from './services/setup/followUpSetupService';
 
 import { catalogService } from './services/setup/catalog/catalogService';
 import { catalogDiagnosticTestService } from './services/setup/catalog/catalogTestService';
@@ -619,6 +620,7 @@ export const store = configureStore({
     // invoice report
     // visit duration
     [visitDurationService.reducerPath]: visitDurationService.reducer,
+    [followUpSetupService.reducerPath]: followUpSetupService.reducer,
 
     // catalog
     [catalogService.reducerPath]: catalogService.reducer,
@@ -917,6 +919,7 @@ export const store = configureStore({
         resultReportApi.middleware,
         invoiceReportApi.middleware,
         visitDurationService.middleware,
+        followUpSetupService.middleware,
         catalogService.middleware,
         catalogDiagnosticTestService.middleware,
         BillingService.middleware,
