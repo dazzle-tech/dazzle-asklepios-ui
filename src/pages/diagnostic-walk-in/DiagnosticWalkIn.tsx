@@ -1,13 +1,23 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Form, Panel } from 'rsuite';
+import { Form } from 'rsuite';
 import { skipToken } from '@reduxjs/toolkit/query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faBoltLightning, faFlaskVial, faRotateRight } from '@fortawesome/free-solid-svg-icons';
+import {
+  faBoltLightning,
+  faFlask,
+  faFlaskVial,
+  faMagnifyingGlass,
+  faRotateRight,
+  faUser,
+  faXRay
+} from '@fortawesome/free-solid-svg-icons';
 import MyButton from '@/components/MyButton/MyButton';
 import MyInput from '@/components/MyInput';
 import MyModal from '@/components/MyModal/MyModal';
 import MyTable from '@/components/MyTable';
 import Translate from '@/components/Translate';
+import SectionContainer from '@/components/SectionsoContainer';
+import MyBadgeStatus from '@/components/MyBadgeStatus/MyBadgeStatus';
 import { useAppDispatch, useAppSelector } from '@/hooks';
 import { setDivContent, setPageCode } from '@/reducers/divSlice';
 import { notify } from '@/utils/uiReducerActions';
@@ -19,6 +29,7 @@ import QuickPatient from '@/pages/patient/facility-patient-list/QuickPatient';
 import TestTypeSections from '@/pages/encounter/encounter-component/diagnostics-order-new/test-type-sections/TestTypeSections';
 import { normalizeSearchText } from '@/pages/encounter/encounter-component/diagnostics-order-new/test-type-sections/TestTypeSection';
 import '@/pages/encounter/encounter-component/diagnostics-order-new/styles.less';
+import '@/pages/patient/encounter-status-management/styles.less';
 import { useGetFacilityByIdQuery } from '@/services/security/facilityService';
 import { useGetActivePractitionersByFacilityQuery } from '@/services/setup/practitioner/PractitionerService';
 import { useFilterEncountersQuery } from '@/services/encounters/patientEncounterService';
@@ -48,6 +59,17 @@ const pickTestId = (t: any) => {
 const fullName = (p: any) =>
   [p?.firstName, p?.secondName, p?.lastName].filter(v => v && v !== '.').join(' ');
 
+const patientAge = (dob: any) => {
+  if (!dob) return '';
+  const birth = new Date(dob);
+  if (Number.isNaN(birth.getTime())) return '';
+  const now = new Date();
+  let years = now.getFullYear() - birth.getFullYear();
+  const m = now.getMonth() - birth.getMonth();
+  if (m < 0 || (m === 0 && now.getDate() < birth.getDate())) years--;
+  return years >= 0 ? `${years}Y` : '';
+};
+
 const errorMessage = (err: any) =>
   err?.data?.detail || err?.data?.title || err?.data?.message || err?.message || 'Unexpected server error occurred.';
 
@@ -61,6 +83,7 @@ const DiagnosticWalkIn = () => {
 
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
   const [quickPatientOpen, setQuickPatientOpen] = useState(false);
+  const [searchModalOpen, setSearchModalOpen] = useState(false);
   const [visitRecord, setVisitRecord] = useState<{ practitionerId: number | null; isUrgent: boolean }>({
     practitionerId: null,
     isUrgent: false
@@ -128,18 +151,24 @@ const DiagnosticWalkIn = () => {
       : skipToken
   );
 
+  const isRadDepartment = (departmentId: any) =>
+    departmentId != null && String(departmentId) === String(defaultRadDepartmentId);
+
   const departmentLabel = (departmentId: any) => {
+    if (isRadDepartment(departmentId)) return facility?.defaultRadDepartmentName || 'Radiology';
     if (departmentId != null && String(departmentId) === String(defaultLabDepartmentId)) {
       return facility?.defaultLabDepartmentName || 'Laboratory';
-    }
-    if (departmentId != null && String(departmentId) === String(defaultRadDepartmentId)) {
-      return facility?.defaultRadDepartmentName || 'Radiology';
     }
     return '';
   };
 
   /* ---------- actions ---------- */
   const [createDiagnosticWalkIn, { isLoading: creating }] = useCreateDiagnosticWalkInMutation();
+
+  const selectPatient = (p: Patient | null) => {
+    setSelectedPatient(p);
+    setCreatedVisits(null);
+  };
 
   const handleOpenTests = () => {
     if (!selectedPatient?.id) {
@@ -210,7 +239,7 @@ const DiagnosticWalkIn = () => {
     }
   };
 
-  const handleNewPatient = () => {
+  const handleChangePatient = () => {
     setSelectedPatient(null);
     setVisitRecord({ practitionerId: null, isUrgent: false });
     setCreatedVisits(null);
@@ -221,7 +250,7 @@ const DiagnosticWalkIn = () => {
     {
       key: 'encounterNumber',
       title: <Translate>Encounter Number</Translate>,
-      render: (row: any) => row?.encounterNumber
+      render: (row: any) => <b>{row?.encounterNumber}</b>
     },
     {
       key: 'patientName',
@@ -237,17 +266,35 @@ const DiagnosticWalkIn = () => {
     {
       key: 'department',
       title: <Translate>Department</Translate>,
-      render: (row: any) => departmentLabel(row?.departmentId)
+      render: (row: any) => (
+        <MyBadgeStatus
+          color={isRadDepartment(row?.departmentId) ? '#7c3aed' : '#0284c7'}
+          contant={departmentLabel(row?.departmentId)}
+        />
+      )
     },
     {
       key: 'orderStatus',
       title: <Translate>Order Status</Translate>,
-      render: (row: any) => formatEnumString(row?.latestDiagnosticOrderStatus ?? '')
+      render: (row: any) =>
+        row?.latestDiagnosticOrderStatus ? (
+          <MyBadgeStatus color="#16a34a" contant={formatEnumString(row.latestDiagnosticOrderStatus)} />
+        ) : (
+          ''
+        )
     },
     {
       key: 'priority',
       title: <Translate>Priority</Translate>,
-      render: (row: any) => formatEnumString(row?.priorityLevel ?? '')
+      render: (row: any) =>
+        row?.priorityLevel ? (
+          <MyBadgeStatus
+            color={row.priorityLevel === 'URGENT' ? '#dc2626' : '#969fb0'}
+            contant={formatEnumString(row.priorityLevel)}
+          />
+        ) : (
+          ''
+        )
     },
     {
       key: 'time',
@@ -263,125 +310,199 @@ const DiagnosticWalkIn = () => {
 
   const selectedLabCount = selectedTests.filter(t => !isRadiology(t)).length;
   const selectedRadCount = selectedTests.length - selectedLabCount;
+  const hasPatient = selectedPatient?.id != null;
+
+  const departmentChip = (label: string, name?: string | null) => (
+    <div className={`dwi-dept-chip ${name ? '' : 'dwi-dept-chip--missing'}`}>
+      <span className="dwi-dept-chip__label">
+        <Translate>{label}</Translate>
+      </span>
+      <span className="dwi-dept-chip__value">{name || <Translate>Not set</Translate>}</span>
+    </div>
+  );
 
   return (
     <div dir={dir} className="diagnostic-walk-in">
       {noDefaultDepartments && !facilityLoading && (
-        <div className="diagnostic-walk-in__alert">
+        <div className="dwi-alert">
           <Translate>
             No default Laboratory or Radiology department is set for this facility. Please set them in Facilities setup.
           </Translate>
         </div>
       )}
 
-      <Panel bordered className="diagnostic-walk-in__panel">
-        <div className="diagnostic-walk-in__header">
-          <h5>
-            <Translate>Patient</Translate>
-          </h5>
-          <MyButton
-            prefixIcon={() => <FontAwesomeIcon icon={faBoltLightning} />}
-            onClick={() => setQuickPatientOpen(true)}
-          >
-            <Translate>Quick Patient</Translate>
-          </MyButton>
-        </div>
-
-        <PatientSearch
-          selectedPatientId={selectedPatient?.id as any}
-          onSelectPatient={p => {
-            setSelectedPatient(p);
-            setCreatedVisits(null);
-          }}
-          onClear={handleNewPatient}
-        />
-      </Panel>
-
-      {selectedPatient?.id != null && (
-        <Panel bordered className="diagnostic-walk-in__panel">
-          <div className="diagnostic-walk-in__selected">
-            <div>
-              <Translate>Selected Patient</Translate>: <b>{fullName(selectedPatient)}</b>
-              {selectedPatient?.medicalRecordNumber ? ` (${selectedPatient.medicalRecordNumber})` : ''}
+      <div className="dwi-top">
+        {/* ---------- registration ---------- */}
+        <SectionContainer
+          title={<Translate>Walk-in Registration</Translate>}
+          action={
+            <div className="dwi-header-actions">
+              <MyButton
+                appearance="ghost"
+                prefixIcon={() => <FontAwesomeIcon icon={faMagnifyingGlass} />}
+                onClick={() => setSearchModalOpen(true)}
+              >
+                <Translate>Search Patient</Translate>
+              </MyButton>
+              <MyButton
+                prefixIcon={() => <FontAwesomeIcon icon={faBoltLightning} />}
+                onClick={() => setQuickPatientOpen(true)}
+              >
+                <Translate>Quick Patient</Translate>
+              </MyButton>
             </div>
-            <div className="diagnostic-walk-in__departments">
-              <span>
-                <Translate>Lab</Translate>: {facility?.defaultLabDepartmentName || <Translate>Not set</Translate>}
-              </span>
-              <span>
-                <Translate>Rad</Translate>: {facility?.defaultRadDepartmentName || <Translate>Not set</Translate>}
-              </span>
-            </div>
-          </div>
-
-          <Form fluid className="diagnostic-walk-in__form">
-            <MyInput
-              column
-              required
-              width={320}
-              fieldType="selectPagination"
-              fieldLabel="Practitioner"
-              fieldName="practitionerId"
-              selectData={allPractitioners}
-              selectDataLabel={['firstName', 'lastName']}
-              selectDataValue="id"
-              record={visitRecord}
-              setRecord={(r: any) =>
-                setVisitRecord(prev => ({
-                  ...prev,
-                  practitionerId: r?.practitionerId === '' || r?.practitionerId == null ? null : Number(r.practitionerId)
-                }))
-              }
-              searchable
-              loading={practitionersLoading}
-              hasMore={Boolean(practitionersPage?.links?.next)}
-              onFetchMore={() => {
-                if (practitionersPage?.links?.next) {
-                  const { page } = extractPaginationFromLink(practitionersPage.links.next);
-                  setPractPage(page);
-                }
-              }}
-            />
-            <MyInput
-              fieldType="checkbox"
-              fieldName="isUrgent"
-              fieldLabel="Urgent"
-              record={visitRecord}
-              setRecord={(r: any) => setVisitRecord(prev => ({ ...prev, isUrgent: !!r?.isUrgent }))}
-            />
-            <MyButton
-              prefixIcon={() => <FontAwesomeIcon icon={faFlaskVial} />}
-              onClick={handleOpenTests}
-              disabled={facilityLoading}
-            >
-              <Translate>Select Tests</Translate>
-            </MyButton>
-          </Form>
-
-          {createdVisits && createdVisits.length > 0 && (
-            <div className="diagnostic-walk-in__result">
-              {createdVisits.map(v => (
-                <div key={v.encounterId} className="diagnostic-walk-in__result-card">
-                  <div className="diagnostic-walk-in__result-type">
-                    <Translate>{v.visitType === 'RAD' ? 'Radiology Visit' : 'Laboratory Visit'}</Translate>
+          }
+          content={
+            <div className="dwi-registration">
+              {hasPatient ? (
+                <div className="dwi-patient">
+                  <div className="dwi-patient__avatar">
+                    <FontAwesomeIcon icon={faUser} />
                   </div>
-                  <div className="diagnostic-walk-in__result-number">{v.encounterNumber}</div>
-                  <div>
-                    {v.departmentName}
-                    {v.orderNumber ? ` · ${v.orderNumber}` : ''} · {v.testIds?.length ?? 0} <Translate>tests</Translate>
+                  <div className="dwi-patient__info">
+                    <div className="dwi-patient__name">{fullName(selectedPatient) || '-'}</div>
+                    <div className="dwi-patient__meta">
+                      <span>
+                        <Translate>MRN</Translate>: {selectedPatient?.medicalRecordNumber || '-'}
+                      </span>
+                      {selectedPatient?.sexAtBirth && <span>{formatEnumString(selectedPatient.sexAtBirth)}</span>}
+                      {patientAge(selectedPatient?.dateOfBirth) && (
+                        <span>{patientAge(selectedPatient?.dateOfBirth)}</span>
+                      )}
+                      {selectedPatient?.primaryMobileNumber && <span>{selectedPatient.primaryMobileNumber}</span>}
+                    </div>
                   </div>
+                  <MyButton appearance="link" onClick={handleChangePatient}>
+                    <Translate>Change</Translate>
+                  </MyButton>
                 </div>
-              ))}
-            </div>
-          )}
-        </Panel>
-      )}
+              ) : (
+                <div className="dwi-empty">
+                  <div className="dwi-empty__icon">
+                    <FontAwesomeIcon icon={faUser} />
+                  </div>
+                  <strong>
+                    <Translate>No Patient Selected</Translate>
+                  </strong>
+                  <span>
+                    <Translate>Search for a patient or create a quick patient to start.</Translate>
+                  </span>
+                </div>
+              )}
 
-      <Panel bordered className="diagnostic-walk-in__panel">
-        <div className="diagnostic-walk-in__header">
-          <h5>
-            <Translate>Today's Lab & Rad Walk-in Patients</Translate>
-          </h5>
+              <div className="dwi-depts">
+                {departmentChip('Laboratory', facility?.defaultLabDepartmentName)}
+                {departmentChip('Radiology', facility?.defaultRadDepartmentName)}
+              </div>
+
+              <Form fluid className="dwi-form">
+                <div className="dwi-form__practitioner">
+                  <MyInput
+                    column
+                    required
+                    width="100%"
+                    fieldType="selectPagination"
+                    fieldLabel="Practitioner"
+                    fieldName="practitionerId"
+                    selectData={allPractitioners}
+                    selectDataLabel={['firstName', 'lastName']}
+                    selectDataValue="id"
+                    record={visitRecord}
+                    setRecord={(r: any) =>
+                      setVisitRecord(prev => ({
+                        ...prev,
+                        practitionerId:
+                          r?.practitionerId === '' || r?.practitionerId == null ? null : Number(r.practitionerId)
+                      }))
+                    }
+                    searchable
+                    disabled={!hasPatient}
+                    loading={practitionersLoading}
+                    hasMore={Boolean(practitionersPage?.links?.next)}
+                    onFetchMore={() => {
+                      if (practitionersPage?.links?.next) {
+                        const { page } = extractPaginationFromLink(practitionersPage.links.next);
+                        setPractPage(page);
+                      }
+                    }}
+                  />
+                </div>
+                <div className="dwi-form__urgent">
+                  <MyInput
+                    fieldType="checkbox"
+                    fieldName="isUrgent"
+                    fieldLabel="Urgent"
+                    record={visitRecord}
+                    setRecord={(r: any) => setVisitRecord(prev => ({ ...prev, isUrgent: !!r?.isUrgent }))}
+                    disabled={!hasPatient}
+                  />
+                </div>
+                <div className="dwi-form__action">
+                  <MyButton
+                    prefixIcon={() => <FontAwesomeIcon icon={faFlaskVial} />}
+                    onClick={handleOpenTests}
+                    disabled={facilityLoading || !hasPatient}
+                  >
+                    <Translate>Select Tests</Translate>
+                  </MyButton>
+                </div>
+              </Form>
+            </div>
+          }
+        />
+
+        {/* ---------- created visits ---------- */}
+        <SectionContainer
+          title={<Translate>Created Visits</Translate>}
+          content={
+            createdVisits && createdVisits.length > 0 ? (
+              <div className="dwi-visits">
+                {createdVisits.map(v => (
+                  <div
+                    key={v.encounterId}
+                    className={`dwi-visit ${v.visitType === 'RAD' ? 'dwi-visit--rad' : 'dwi-visit--lab'}`}
+                  >
+                    <div className="dwi-visit__icon">
+                      <FontAwesomeIcon icon={v.visitType === 'RAD' ? faXRay : faFlask} />
+                    </div>
+                    <div className="dwi-visit__body">
+                      <div className="dwi-visit__type">
+                        <Translate>{v.visitType === 'RAD' ? 'Radiology Visit' : 'Laboratory Visit'}</Translate>
+                      </div>
+                      <div className="dwi-visit__number">{v.encounterNumber}</div>
+                      <div className="dwi-visit__meta">
+                        <span>{v.departmentName}</span>
+                        {v.orderNumber && (
+                          <span>
+                            <Translate>Order</Translate>: {v.orderNumber}
+                          </span>
+                        )}
+                        <span>
+                          {v.testIds?.length ?? 0} <Translate>tests</Translate>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="dwi-empty dwi-empty--small">
+                <div className="dwi-empty__icon">
+                  <FontAwesomeIcon icon={faFlaskVial} />
+                </div>
+                <span>
+                  <Translate>Encounter numbers will appear here after the visit is created.</Translate>
+                </span>
+              </div>
+            )
+          }
+        />
+      </div>
+
+      {/* ---------- today's list ---------- */}
+      <SectionContainer
+        title={<Translate>Today's Lab & Rad Walk-in Patients</Translate>}
+        action={
           <MyButton
             appearance="ghost"
             prefixIcon={() => <FontAwesomeIcon icon={faRotateRight} />}
@@ -389,22 +510,45 @@ const DiagnosticWalkIn = () => {
           >
             <Translate>Refresh</Translate>
           </MyButton>
-        </div>
-        <MyTable
-          height={450}
-          data={encountersPaged?.data ?? []}
-          columns={tableColumns}
-          loading={encountersLoading}
-          page={listPage}
-          rowsPerPage={listSize}
-          totalCount={encountersPaged?.totalCount ?? 0}
-          onPageChange={(_: any, p: number) => setListPage(p)}
-          onRowsPerPageChange={(e: any) => {
-            setListSize(Number(e?.target?.value ?? 15));
-            setListPage(0);
-          }}
-        />
-      </Panel>
+        }
+        content={
+          <MyTable
+            height={420}
+            data={encountersPaged?.data ?? []}
+            columns={tableColumns}
+            loading={encountersLoading}
+            page={listPage}
+            rowsPerPage={listSize}
+            totalCount={encountersPaged?.totalCount ?? 0}
+            onPageChange={(_: any, p: number) => setListPage(p)}
+            onRowsPerPageChange={(e: any) => {
+              setListSize(Number(e?.target?.value ?? 15));
+              setListPage(0);
+            }}
+          />
+        }
+      />
+
+      <MyModal
+        open={searchModalOpen}
+        setOpen={setSearchModalOpen}
+        title="Search Patient"
+        size="80vw"
+        bodyheight="70vh"
+        hideActionBtn
+        content={
+          <div dir={dir} className="dwi-search-modal">
+            <PatientSearch
+              selectedPatientId={selectedPatient?.id as any}
+              onSelectPatient={p => {
+                selectPatient(p);
+                setSearchModalOpen(false);
+              }}
+              onClear={() => {}}
+            />
+          </div>
+        }
+      />
 
       <MyModal
         open={testsModalOpen}
@@ -427,14 +571,7 @@ const DiagnosticWalkIn = () => {
         }
       />
 
-      <QuickPatient
-        open={quickPatientOpen}
-        setOpen={setQuickPatientOpen}
-        setPatient={p => {
-          setSelectedPatient(p);
-          setCreatedVisits(null);
-        }}
-      />
+      <QuickPatient open={quickPatientOpen} setOpen={setQuickPatientOpen} setPatient={p => selectPatient(p)} />
     </div>
   );
 };
