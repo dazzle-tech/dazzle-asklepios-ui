@@ -9658,6 +9658,12 @@ export interface DentalChartSummaryDTO {
   chartDate?: string | null;
   chartType?: DentalChartType | null;
   status?: DentalChartStatus | null;
+  encounterNumber?: string | null;
+  /** yyyy-MM-dd */
+  encounterDate?: string | null;
+  /** HH:mm:ss */
+  encounterTime?: string | null;
+  encounterType?: string | null;
 }
 
 export interface DentalChartResponseDTO {
