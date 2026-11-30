@@ -22,8 +22,19 @@ import DentalChart from '@/components/NewDentalChart';
 
 import { newApDentalChartTooth } from '@/types/model-types-constructor';
 import { toothDisplayLabel } from '@/utils/toothNumber';
+import {
+  chartTimestamp,
+  compareChartsNewestFirst,
+  formatChartDate,
+  formatChartDateTime,
+  parseChartDate
+} from '@/utils/dentalChartDates';
 
-import { useGetChartByIdQuery } from '@/services/dental/dentalChartService';
+import { useAppDispatch } from '@/hooks';
+import {
+  dentalChartService,
+  useGetChartByIdQuery
+} from '@/services/dental/dentalChartService';
 import { useIsAmendmentOpen } from '@/pages/encounter/useIsAmendmentOpen';
 import EditTeethModal from './EditTeethModal';
 import InventoryHistoryModal from './InventoryHistoryModal';
@@ -34,6 +45,114 @@ import { useGetServicesByCategoryQuery } from '@/services/setup/serviceService';
 import './ChartTab.less';
 
 const EMPTY_VALUE = '—';
+
+/** Picker value that opens the list of every chart of the patient (not a chart id). */
+const ALL_CHARTS = 'ALL_PATIENT_CHARTS';
+
+/** Newest first (real timestamp); the label always carries date and local time. */
+const buildChartOptions = (charts: any[]) =>
+  [...(charts ?? [])].sort(compareChartsNewestFirst).map(c => ({
+    ...c,
+    label: `Visit – ${formatChartDateTime(chartTimestamp(c))}${
+      c.encounterNumber ? ` (${c.encounterNumber})` : ''
+    }`
+  }));
+
+const sourceLabel = (dateText: string, number?: string | null) =>
+  `${dateText}${number ? ` (${number})` : ''}`;
+
+/**
+ * Read-only, in-memory view that merges the findings of every chart of the patient onto the active
+ * chart's tooth layout. Source charts are never modified and the result is never saved; each action
+ * keeps the visit (date / encounter) it was recorded in. Carried-forward copies and identical
+ * existing findings are shown once, attributed to the earliest visit.
+ */
+const buildUnifiedChart = (base: any, sources: { chart: any; info: any }[]) => {
+  const ordered = [...sources].sort((a, b) =>
+    compareChartsNewestFirst({ ...b.info, id: b.chart.id }, { ...a.info, id: a.chart.id })
+  );
+  const seenOrigins = new Set<string>();
+  const seenFindings = new Set<string>();
+  const actionsByTooth: Record<string, any[]> = {};
+  const historyByTooth: Record<string, any[]> = {};
+  const servicesByTooth: Record<string, any[]> = {};
+  const cdtsByTooth: Record<string, any[]> = {};
+  const baseByNumber: Record<string, any> = {};
+  (base?.teeth ?? []).forEach((t: any) => {
+    baseByNumber[t.toothNumber] = t;
+  });
+  const push = (map: Record<string, any[]>, key: string, item: any) => {
+    (map[key] ??= []).push(item);
+  };
+
+  ordered.forEach(({ chart, info }) => {
+    const stamp = chartTimestamp(info);
+    const date = formatChartDateTime(stamp);
+    const source = {
+      sourceChartId: chart.id,
+      sourceEncounterId: info?.encounterId ?? chart.encounterId,
+      sourceEncounterNumber: info?.encounterNumber ?? null,
+      sourceDate: date,
+      sourceTimestamp: stamp?.getTime() ?? 0,
+      sourceLabel: sourceLabel(date, info?.encounterNumber)
+    };
+    const allTeeth = [...(chart.teeth ?? []), ...(chart.inactiveTeeth ?? [])];
+    allTeeth.forEach((tooth: any) => {
+      const number = tooth.toothNumber;
+      (tooth.actions ?? []).forEach((a: any) => {
+        const origin = String(a.carriedFromActionId ?? a.id);
+        if (seenOrigins.has(origin)) return;
+        if (a.existing) {
+          const key = [number, a.dentalActionId, a.surface, a.cdtCodeId, a.note].join('|');
+          if (seenFindings.has(key)) return;
+          seenFindings.add(key);
+        }
+        seenOrigins.add(origin);
+        push(actionsByTooth, number, { ...a, toothNumber: number, ...source });
+      });
+      (tooth.history ?? []).forEach((h: any) =>
+        push(historyByTooth, number, { ...h, ...source })
+      );
+      (tooth.services ?? []).forEach((sv: any) =>
+        push(servicesByTooth, number, { ...sv, ...source })
+      );
+      (tooth.cdts ?? []).forEach((c: any) => push(cdtsByTooth, number, { ...c, ...source }));
+    });
+  });
+
+  const dedupeById = (list: any[] = []) => {
+    const seen = new Set<string>();
+    return list.filter(i => {
+      if (i.id == null) return true;
+      const k = String(i.id);
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  };
+
+  const teeth = (base?.teeth ?? []).map((tooth: any) => ({
+    ...tooth,
+    actions: (actionsByTooth[tooth.toothNumber] ?? []).map(a => ({ ...a, toothId: tooth.id })),
+    history: dedupeById(historyByTooth[tooth.toothNumber]).map(h => ({ ...h, toothId: tooth.id })),
+    services: dedupeById(servicesByTooth[tooth.toothNumber]).map(sv => ({ ...sv, toothId: tooth.id })),
+    cdts: dedupeById(cdtsByTooth[tooth.toothNumber])
+  }));
+
+  // Findings on teeth that are no longer in the active inventory stay visible in the table.
+  const orphanActions = Object.keys(actionsByTooth)
+    .filter(n => !baseByNumber[n])
+    .flatMap(n => actionsByTooth[n]);
+  const chartActions = [...teeth.flatMap((t: any) => t.actions), ...orphanActions].sort(
+    (a: any, b: any) =>
+      b.sourceTimestamp - a.sourceTimestamp ||
+      Number(b.sourceChartId) - Number(a.sourceChartId) ||
+      Number(b.id) - Number(a.id)
+  );
+
+  // Not tied to any single encounter: no encounter id and no chart timestamp.
+  return { ...base, unified: true, encounterId: null, chartDate: null, teeth, chartActions };
+};
 
 const SURFACE_LABELS: Record<string, string> = {
   MESIAL: 'Mesial',
@@ -203,8 +322,68 @@ const ChartTab = ({
 
   const prevChartRes = useGetChartByIdQuery(
     selectedPreviousChartId,
-    { skip: !selectedPreviousChartId }
+    { skip: !selectedPreviousChartId || selectedPreviousChartId === ALL_CHARTS }
   );
+
+  const showAllCharts = selectedPreviousChartId === ALL_CHARTS;
+  const chartOptions = useMemo(
+    () => buildChartOptions(previousCharts),
+    [previousCharts]
+  );
+  const pickerData = useMemo(
+    () => [{ id: ALL_CHARTS, label: 'All Patient Charts' }, ...chartOptions],
+    [chartOptions]
+  );
+
+  const dispatch = useAppDispatch();
+  const [unifiedLoading, setUnifiedLoading] = useState(false);
+  const [unifiedError, setUnifiedError] = useState(false);
+  const [unifiedRetry, setUnifiedRetry] = useState(0);
+
+  // "All Patient Charts": load every other chart of the patient once, then merge in memory.
+  useEffect(() => {
+    if (!showAllCharts || originalChart?.id == null) return undefined;
+    let cancelled = false;
+    setUnifiedLoading(true);
+    setUnifiedError(false);
+
+    const load = async (summary: any) => {
+      const sub: any = dispatch(
+        dentalChartService.endpoints.getChartById.initiate(summary.id, { forceRefetch: true })
+      );
+      try {
+        return { chart: await sub.unwrap(), info: summary };
+      } finally {
+        sub.unsubscribe();
+      }
+    };
+
+    Promise.all((previousCharts ?? []).map(load))
+      .then(loaded => {
+        if (cancelled) return;
+        const current = {
+          chart: originalChart,
+          info: {
+            encounterId: encounter?.id ?? originalChart.encounterId,
+            encounterNumber: encounter?.encounterNumber,
+            encounterDate: encounter?.encounterDate,
+            chartDate: originalChart.chartDate
+          }
+        };
+        setCurrentChart(buildUnifiedChart(originalChart, [current, ...loaded]));
+      })
+      .catch(() => {
+        if (!cancelled) setUnifiedError(true);
+      })
+      .finally(() => {
+        if (!cancelled) setUnifiedLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showAllCharts, originalChart, previousCharts, unifiedRetry]);
 
   const dentalActionsMap = useMemo(
     () =>
@@ -260,12 +439,12 @@ const ChartTab = ({
   const isPreviewingHistory =
     currentChart?.id != null &&
     originalChart?.id != null &&
-    String(currentChart.id) !== String(originalChart.id);
+    (String(currentChart.id) !== String(originalChart.id) || showAllCharts);
 
   const historyLoading =
     Boolean(selectedPreviousChartId) && prevChartRes.isFetching;
 
-  const chartLoading = isLoading || historyLoading;
+  const chartLoading = isLoading || historyLoading || (showAllCharts && unifiedLoading);
 
   const chartActions = useMemo(
     () => currentChart?.chartActions ?? [],
@@ -380,11 +559,15 @@ const ChartTab = ({
               title={
                 'Carried forward from an earlier chart' +
                 (row.originalRecordedBy ? ` - originally recorded by ${row.originalRecordedBy}` : '') +
-                (row.originalRecordedAt ? ` on ${String(row.originalRecordedAt).slice(0, 10)}` : '')
+                (parseChartDate(row.originalRecordedAt)
+                  ? ` on ${formatChartDate(parseChartDate(row.originalRecordedAt))}`
+                  : '')
               }
             >
               <Translate>Carried forward</Translate>
-              {row.originalRecordedAt ? ` (${String(row.originalRecordedAt).slice(0, 10)})` : ''}
+              {parseChartDate(row.originalRecordedAt)
+                ? ` (${formatChartDate(parseChartDate(row.originalRecordedAt))})`
+                : ''}
             </span>
           ) : (
             <Translate>{row.existing ? 'Yes' : 'No'}</Translate>
@@ -418,6 +601,22 @@ const ChartTab = ({
     [dentalActionsMap, teethById, numberingSystem, numberingLabels]
   );
 
+  const tableColumns = useMemo(
+    () =>
+      showAllCharts
+        ? [
+            {
+              key: 'visit',
+              title: <Translate>Visit</Translate>,
+              width: 210,
+              render: (row: any) => row.sourceLabel || EMPTY_VALUE
+            },
+            ...actionColumns
+          ]
+        : actionColumns,
+    [showAllCharts, actionColumns]
+  );
+
   const direction =
     (localStorage.getItem('direction') || 'LTR').toUpperCase() === 'RTL'
       ? 'rtl'
@@ -431,17 +630,21 @@ const ChartTab = ({
             <h4>
               <FontAwesomeIcon icon={faTooth} />
               <Translate>
-                {isPreviewingHistory
-                  ? 'Previous Visit Chart'
-                  : 'Current Visit Chart'}
+                {showAllCharts
+                  ? 'All Visits – Combined Dental Chart'
+                  : isPreviewingHistory
+                    ? 'Previous Visit Chart'
+                    : 'Current Visit Chart'}
               </Translate>
             </h4>
 
             <p>
               <Translate>
-                {isPreviewingHistory
-                  ? 'Previous chart shown for reference.'
-                  : 'Select a tooth to view or record a chart action.'}
+                {showAllCharts
+                  ? 'Findings from all visits combined. View only.'
+                  : isPreviewingHistory
+                    ? 'Previous chart shown for reference.'
+                    : 'Select a tooth to view or record a chart action.'}
               </Translate>
             </p>
           </div>
@@ -450,13 +653,16 @@ const ChartTab = ({
             <SelectPicker
               placeholder="Previous Charts"
               aria-label="Previous Charts"
-              data={previousCharts ?? []}
-              labelKey="chartDate"
+              data={pickerData}
+              labelKey="label"
               valueKey="id"
               value={selectedPreviousChartId}
               loading={historyLoading}
               disabled={isLoading}
               className="dct-history-picker"
+              renderMenuItem={(label, item: any) =>
+                item?.id === ALL_CHARTS ? <strong>{label}</strong> : label
+              }
               onChange={value => {
                 clearToothSelection();
 
@@ -499,13 +705,22 @@ const ChartTab = ({
 
         <div className="dct-chart-toolbar">
           <div className="dct-chart-context">
-            {isPreviewingHistory ? (
+            {showAllCharts ? (
+              <span className="dct-history-label">
+                <FontAwesomeIcon icon={faClockRotateLeft} />
+                <Translate>All Visits – Combined Dental Chart</Translate>
+              </span>
+            ) : isPreviewingHistory ? (
               <span className="dct-history-label">
                 <FontAwesomeIcon icon={faClockRotateLeft} />
                 <Translate>History Chart</Translate>
-                {currentChart?.chartDate && (
-                  <span>{currentChart.chartDate}</span>
-                )}
+                <span>
+                  – {formatChartDateTime(
+                    chartTimestamp(
+                      chartOptions.find(c => String(c.id) === String(currentChart?.id)) ?? currentChart
+                    )
+                  )}
+                </span>
               </span>
             ) : (
               <span className="dct-current-label">
@@ -539,7 +754,8 @@ const ChartTab = ({
           )}
         </div>
 
-        {selectedPreviousChartId != null && prevChartRes.isError && (
+        {((selectedPreviousChartId != null && !showAllCharts && prevChartRes.isError) ||
+          (showAllCharts && unifiedError)) && (
           <div className="dct-error" role="alert">
             <FontAwesomeIcon icon={faCircleInfo} />
 
@@ -549,7 +765,9 @@ const ChartTab = ({
 
             <MyButton
               appearance="link"
-              onClick={() => prevChartRes.refetch()}
+              onClick={() =>
+                showAllCharts ? setUnifiedRetry(n => n + 1) : prevChartRes.refetch()
+              }
             >
               <Translate>Retry</Translate>
             </MyButton>
@@ -603,9 +821,11 @@ const ChartTab = ({
             <div className="dct-title-row">
               <h4>
                 <Translate>
-                  {isPreviewingHistory
-                    ? 'Previous Chart Actions'
-                    : 'Current Chart Actions'}
+                  {showAllCharts
+                    ? 'All Patient Chart Actions'
+                    : isPreviewingHistory
+                      ? 'Previous Chart Actions'
+                      : 'Current Chart Actions'}
                 </Translate>
               </h4>
 
@@ -631,7 +851,7 @@ const ChartTab = ({
         <div className="dct-actions-table">
           <MyTable
             data={chartActions}
-            columns={actionColumns}
+            columns={tableColumns}
             loading={chartLoading || dentalActionsRes.isLoading}
             height={Math.min(
               420,

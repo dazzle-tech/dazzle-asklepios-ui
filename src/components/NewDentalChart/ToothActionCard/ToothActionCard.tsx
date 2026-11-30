@@ -5,6 +5,7 @@ import { faNoteSticky } from '@fortawesome/free-solid-svg-icons';
 
 import Translate from '@/components/Translate';
 import { toothDisplayLabel } from '@/utils/toothNumber';
+import { formatChartDate, parseChartDate } from '@/utils/dentalChartDates';
 
 import './styles.less';
 
@@ -24,11 +25,11 @@ interface ToothActionCardProps {
   numberingLabels?: Record<string, string> | null;
 }
 
-/** "Carried forward (originally by <user>, <yyyy-mm-dd>)", omitting whichever part is unknown. */
+/** "Carried forward (originally by <user>, <readable date>)", omitting whichever part is unknown. */
 const carriedForwardLabel = (carriedForward: { by?: string | null; at?: string | null }): string => {
   const detail = [
     carriedForward.by ? `originally by ${carriedForward.by}` : null,
-    carriedForward.at ? String(carriedForward.at).slice(0, 10) : null
+    parseChartDate(carriedForward.at) ? formatChartDate(parseChartDate(carriedForward.at)) : null
   ]
     .filter(Boolean)
     .join(', ');
