@@ -22,7 +22,11 @@ import CdtCodeSearch from '@/components/CdtCodeSearch/CdtCodeSearch';
 
 import { useAppDispatch } from '@/hooks';
 import { notify } from '@/utils/uiReducerActions';
-import { isUncoveredCashCancelled } from '@/utils/uncoveredInsuranceConfirm';
+import {
+  isUncoveredCashCancelled,
+  requiresUncoveredCashConfirmation,
+  uncoveredCashItemsOf
+} from '@/utils/uncoveredInsuranceConfirm';
 import { formatDateWithoutSeconds, conjureValueBasedOnKeyFromList } from '@/utils';
 
 import { useGetLovValuesByCodeQuery } from '@/services/setupService';
@@ -65,9 +69,10 @@ const resolveToothNumbers = (row: any): string[] => {
   return [];
 };
 
+/** A saved dental procedure without teeth is a procedure for all teeth. */
 const formatToothNumbers = (row: any) => {
   const labels = resolveToothNumbers(row).map(formatStoredToothNumber);
-  return labels.length ? labels.join(', ') : '-';
+  return labels.length ? labels.join(', ') : <Translate>All teeth</Translate>;
 };
 
 const FIELD_LABELS: Record<string, string> = {
@@ -184,14 +189,15 @@ const handleCrudError = (error: any, dispatch: any) => {
   dispatch(notify({ msg: humanMsg + suffix, sev: 'warning' }));
 };
 
-const buildValidationError = (form: any) => {
+/** A procedure for all teeth takes no tooth and no surface (the procedure setup decides). */
+const buildValidationError = (form: any, appliesToAllTeeth: boolean) => {
   const fieldErrors: { field: string; message: string }[] = [];
 
-  if (resolveToothNumbers(form).length === 0) {
+  if (!appliesToAllTeeth && resolveToothNumbers(form).length === 0) {
     fieldErrors.push({ field: 'toothNumbers', message: 'must not be null' });
   }
 
-  if (!form.surface) {
+  if (!appliesToAllTeeth && !form.surface) {
     fieldErrors.push({ field: 'surface', message: 'must not be null' });
   }
 
@@ -205,6 +211,17 @@ const buildValidationError = (form: any) => {
 };
 
 type FormMode = 'add' | 'edit';
+
+/**
+ * The active procedures from the server, plus the record's own procedure when it has since been
+ * made inactive, so an existing dental procedure can still be opened and saved as it is.
+ */
+const withCurrentProcedure = (active: any[] = [], all: any[] = [], currentId?: number | string | null) => {
+  if (currentId == null || currentId === '' || active.some(item => Number(item.id) === Number(currentId))) {
+    return active;
+  }
+  return [...active, ...all.filter(item => Number(item.id) === Number(currentId))];
+};
 
 const emptyForm = {
   ...newDentalProcedure,
@@ -224,8 +241,7 @@ const DentalProcedures = props => {
 
   const patient = props.patient || location.state?.patient;
   const encounter = props.encounter || location.state?.encounter;
-  const { uncoveredItems, checkItems, clearUncoveredItems, requiresCashConfirmation } =
-    useInsurancePriceListCoverage(encounter?.id);
+  const { uncoveredItems, checkItems, clearUncoveredItems } = useInsurancePriceListCoverage(encounter?.id);
 
   const [selectedRow, setSelectedRow] = useState<DentalProcedureResponseVM | null>(null);
   const [showCancelled, setShowCancelled] = useState(false);
@@ -237,6 +253,8 @@ const DentalProcedures = props => {
 
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [preAuthAlert, setPreAuthAlert] = useState<PreAuthorizationAlertItem[] | null>(null);
+  /** A create the server holds until the user confirms billing the uncovered item as cash. */
+  const [cashConfirmation, setCashConfirmation] = useState<{ payload: any; items: any[] } | null>(null);
   const [attachmentsModalOpen, setAttachmentsModalOpen] = useState(false);
   const [cancelForm, setCancelForm] = useState<any>({ cancellationReason: '' });
 
@@ -281,11 +299,31 @@ const DentalProcedures = props => {
     category: 'DENTAL'
   });
 
+  // Every procedure, active or not, to show the names of saved rows.
   const { data: procedureList } = useGetProceduresByCategoryQuery({
     categoryType: 'DENTAL_PROCEDURE',
     page: 0,
     size: 1000
   });
+
+  // Only active procedures can be picked in the form.
+  const { data: activeProcedureList } = useGetProceduresByCategoryQuery({
+    categoryType: 'DENTAL_PROCEDURE',
+    page: 0,
+    size: 1000,
+    isActive: true
+  });
+
+  const procedureOptions = useMemo(
+    () => withCurrentProcedure(activeProcedureList?.data, procedureList?.data, form.procedureId),
+    [activeProcedureList, procedureList, form.procedureId]
+  );
+
+  // From the procedure setup: a procedure for all teeth hides the tooth and surface fields.
+  const appliesToAllTeeth = Boolean(
+    (procedureList?.data ?? []).find((procedure: any) => Number(procedure.id) === Number(form.procedureId))
+      ?.appliesToAllTeeth
+  );
 
   const { data: proceduresData, isLoading } = useGetDentalProceduresByPatientQuery(
     { patientId: patient?.id ?? patient?.key, showCancelled, page, size },
@@ -408,39 +446,61 @@ const DentalProcedures = props => {
     setFormModalOpen(true);
   };
 
+  const createProcedure = async (payload: any) => {
+    const saved = await saveProcedure(payload).unwrap();
+    showPreAuthAlertWhenPending(saved);
+  };
+
+  /** The user agreed to bill the uncovered item as cash: the same create is sent again. */
+  const confirmUncoveredAsCash = async () => {
+    if (!cashConfirmation) return;
+    const { payload } = cashConfirmation;
+    setCashConfirmation(null);
+    try {
+      await createProcedure({ ...payload, acceptUncoveredAsCash: true });
+    } catch (error) {
+      handleCrudError(error, dispatch);
+    }
+  };
+
   const handleSubmit = async () => {
-    const validationError = buildValidationError(form);
+    const validationError = buildValidationError(form, appliesToAllTeeth);
 
     if (validationError) {
       handleCrudError(validationError, dispatch);
       return;
     }
 
-    const toothNumbers = resolveToothNumbers(form);
+    const toothNumbers = appliesToAllTeeth ? [] : resolveToothNumbers(form);
+    const surface = appliesToAllTeeth ? null : form.surface;
 
     if (formMode === 'add') {
-      try {
-        const createPayload = {
-          patientId: patient?.id,
-          encounterId: encounter?.id,
-          toothNumbers,
-          surface: form.surface,
-          anesthesiaUsed: form.anesthesiaUsed?.trim() || null,
-          dose: form.dose !== '' && form.dose != null ? Number(form.dose) : null,
-          unit: form.unit || null,
-          fillingMaterial: form.fillingMaterial?.trim() || null,
-          procedureId: form.procedureId,
-          serviceId: form.serviceId || null,
-          cdtCodeId: form.cdtCodeId || null,
-          notes: form.notes?.trim() || null,
-          informedConsentObtained: Boolean(form.informedConsentObtained),
-          treatmentOutcome: form.treatmentOutcome?.trim() || null,
-          acceptUncoveredAsCash: requiresCashConfirmation
-        };
+      const createPayload = {
+        patientId: patient?.id,
+        encounterId: encounter?.id,
+        toothNumbers,
+        surface,
+        anesthesiaUsed: form.anesthesiaUsed?.trim() || null,
+        dose: form.dose !== '' && form.dose != null ? Number(form.dose) : null,
+        unit: form.unit || null,
+        fillingMaterial: form.fillingMaterial?.trim() || null,
+        procedureId: form.procedureId,
+        serviceId: form.serviceId || null,
+        cdtCodeId: form.cdtCodeId || null,
+        notes: form.notes?.trim() || null,
+        informedConsentObtained: Boolean(form.informedConsentObtained),
+        treatmentOutcome: form.treatmentOutcome?.trim() || null,
+        // The server asks first; the user confirms billing as cash in the dialog below.
+        acceptUncoveredAsCash: false
+      };
 
-        const saved = await saveProcedure(createPayload).unwrap();
-        showPreAuthAlertWhenPending(saved);
+      try {
+        await createProcedure(createPayload);
       } catch (error) {
+        if (requiresUncoveredCashConfirmation(error)) {
+          setCashConfirmation({ payload: createPayload, items: uncoveredCashItemsOf(error) });
+          return;
+        }
         handleCrudError(error, dispatch);
       }
     } else {
@@ -450,7 +510,7 @@ const DentalProcedures = props => {
         const body = {
           id: form.id,
           toothNumbers,
-          surface: form.surface,
+          surface,
           anesthesiaUsed: form.anesthesiaUsed?.trim() || null,
           dose: form.dose !== '' && form.dose != null ? Number(form.dose) : null,
           unit: form.unit || null,
@@ -761,27 +821,35 @@ const DentalProcedures = props => {
               content={
                 <Form fluid className="dental-procedure-fields">
                   <UncoveredInsuranceWarning items={uncoveredItems} />
-                  <ToothNumberField
-                    patient={patient}
-                    value={resolveToothNumbers(form)}
-                    disabled={edit}
-                    onChange={toothNumbers => setForm(prev => ({ ...prev, toothNumbers }))}
-                  />
-                  <div className="dental-procedure-fields__grid">
-                    <MyInput
-                      width="100%"
-                      column
-                      fieldName="surface"
-                      fieldLabel="Surface"
-                      fieldType="select"
-                      required
-                      selectData={toothSurfData?.object ?? []}
-                      selectDataLabel="lovDisplayVale"
-                      selectDataValue="key"
-                      record={form}
-                      setRecord={setForm}
-                      disableByField="isValid"
+                  {appliesToAllTeeth ? (
+                    <p className="dental-procedure-fields__all-teeth">
+                      <Translate>This procedure is for all teeth, so no tooth or surface is chosen.</Translate>
+                    </p>
+                  ) : (
+                    <ToothNumberField
+                      patient={patient}
+                      value={resolveToothNumbers(form)}
+                      disabled={edit}
+                      onChange={toothNumbers => setForm(prev => ({ ...prev, toothNumbers }))}
                     />
+                  )}
+                  <div className="dental-procedure-fields__grid">
+                    {!appliesToAllTeeth && (
+                      <MyInput
+                        width="100%"
+                        column
+                        fieldName="surface"
+                        fieldLabel="Surface"
+                        fieldType="select"
+                        required
+                        selectData={toothSurfData?.object ?? []}
+                        selectDataLabel="lovDisplayVale"
+                        selectDataValue="key"
+                        record={form}
+                        setRecord={setForm}
+                        disableByField="isValid"
+                      />
+                    )}
                     <MyInput
                       width="100%"
                       column
@@ -829,7 +897,7 @@ const DentalProcedures = props => {
                       fieldLabel="Procedure"
                       fieldType="select"
                       required
-                      selectData={procedureList?.data ?? []}
+                      selectData={procedureOptions}
                       selectDataLabel="name"
                       selectDataValue="id"
                       record={form}
@@ -987,6 +1055,19 @@ const DentalProcedures = props => {
             setRefetchAttachmentList={() => { }}
           />
         }
+      />
+
+      <MyModal
+        open={Boolean(cashConfirmation)}
+        setOpen={(open: boolean) => {
+          if (!open) setCashConfirmation(null);
+        }}
+        title="Bill as Cash?"
+        size="560px"
+        bodyheight="auto"
+        actionButtonLabel="Confirm"
+        actionButtonFunction={confirmUncoveredAsCash}
+        content={<UncoveredInsuranceWarning items={cashConfirmation?.items ?? []} />}
       />
 
       <PreAuthorizationAlertModal

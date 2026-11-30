@@ -350,6 +350,7 @@ export const newProcedure: modelTypes.Procedure = {
   price: null,
   billingRuleId: null,
   relatedSurfaces: [],
+  appliesToAllTeeth: false,
 };
 
 // ------------------- Allergen -------------------
