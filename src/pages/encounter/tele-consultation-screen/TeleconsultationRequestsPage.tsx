@@ -1,3 +1,4 @@
+import MyBadgeStatus from '@/components/MyBadgeStatus/MyBadgeStatus';
 import MyButton from '@/components/MyButton/MyButton';
 import MyInput from '@/components/MyInput';
 import MyModal from '@/components/MyModal/MyModal';
@@ -93,6 +94,27 @@ const errorMessage = (error: any) =>
   extractApiErrorMessage(error) || 'The teleconsultation action failed';
 
 const enumLabel = (value?: string | null) => (value ? formatEnumString(value) : '-');
+
+const requestStatusColors: Record<string, string> = {
+  REQUESTED: '#F59E0B',
+  ACCEPTED: '#45B887',
+  IN_CALL: '#0EA5E9',
+  COMPLETED: '#45B887',
+  REJECTED: '#DC2626',
+  CANCELLED: '#98A2B4'
+};
+
+const priorityColors: Record<string, string> = {
+  NORMAL: '#98A2B4',
+  URGENT: '#DC2626'
+};
+
+const statusBadge = (value: string | null | undefined, colors: Record<string, string>) =>
+  value ? (
+    <MyBadgeStatus color={colors[value] ?? '#98A2B4'} contant={formatEnumString(value)} />
+  ) : (
+    '-'
+  );
 
 const textOrDash = (value?: string | null) => value?.trim() || '-';
 
@@ -192,29 +214,29 @@ const TeleconsultationRequestsPage = () => {
       width: 140,
       render: (row: TeleconsultationRequest) => row.patientMrn || '-'
     },
+    { key: 'chiefComplaint', title: <Translate>Chief Complaint</Translate>, flexGrow: 3 },
+    {
+      key: 'priority',
+      title: <Translate>Priority</Translate>,
+      width: 120,
+      render: (row: TeleconsultationRequest) => statusBadge(row.priority, priorityColors)
+    },
+    {
+      key: 'status',
+      title: <Translate>Status</Translate>,
+      width: 140,
+      render: (row: TeleconsultationRequest) => statusBadge(row.status, requestStatusColors)
+    },
     {
       key: 'encounterNumber',
       title: <Translate>Encounter Number</Translate>,
       width: 180,
       render: (row: TeleconsultationRequest) => row.encounterNumber || '-'
     },
-    { key: 'chiefComplaint', title: <Translate>Chief Complaint</Translate>, flexGrow: 3 },
-    {
-      key: 'priority',
-      title: <Translate>Priority</Translate>,
-      width: 110,
-      render: (row: TeleconsultationRequest) => enumLabel(row.priority)
-    },
-    {
-      key: 'status',
-      title: <Translate>Status</Translate>,
-      width: 130,
-      render: (row: TeleconsultationRequest) => enumLabel(row.status)
-    },
     {
       key: 'visitStatus',
-      title: <Translate>Visit</Translate>,
-      width: 140,
+      title: <Translate>Encounter Status</Translate>,
+      width: 180,
       render: (row: TeleconsultationRequest) => enumLabel(row.visitStatus)
     },
     {
@@ -511,7 +533,7 @@ const TeleconsultationRequestsPage = () => {
                   <Row gutter={16}>
                     <PreviewField label="Status" name="status" record={previewRecord} />
                     <PreviewField label="Priority" name="priority" record={previewRecord} />
-                    <PreviewField label="Visit" name="visit" record={previewRecord} />
+                    <PreviewField label="Encounter Status" name="visit" record={previewRecord} />
                     <PreviewField label="Encounter Number" name="encounterNumber" record={previewRecord} />
                     <PreviewField label="Department" name="department" record={previewRecord} />
                     <PreviewField label="Chief Complaint" name="chiefComplaint" record={previewRecord} />
