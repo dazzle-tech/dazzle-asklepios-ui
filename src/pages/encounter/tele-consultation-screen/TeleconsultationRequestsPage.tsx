@@ -149,7 +149,7 @@ const TeleconsultationRequestsPage = () => {
       page,
       size
     },
-    { skip: !facilityId }
+    { skip: !facilityId, refetchOnMountOrArgChange: true }
   );
 
   const [acceptRequest] = useAcceptTeleconsultationRequestMutation();
@@ -186,6 +186,18 @@ const TeleconsultationRequestsPage = () => {
 
   const columns = [
     { key: 'patientName', title: <Translate>Patient</Translate>, flexGrow: 2 },
+    {
+      key: 'patientMrn',
+      title: <Translate>MRN</Translate>,
+      width: 140,
+      render: (row: TeleconsultationRequest) => row.patientMrn || '-'
+    },
+    {
+      key: 'encounterNumber',
+      title: <Translate>Encounter Number</Translate>,
+      width: 180,
+      render: (row: TeleconsultationRequest) => row.encounterNumber || '-'
+    },
     { key: 'chiefComplaint', title: <Translate>Chief Complaint</Translate>, flexGrow: 3 },
     {
       key: 'priority',

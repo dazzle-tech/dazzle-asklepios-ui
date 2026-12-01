@@ -16,12 +16,14 @@ export type TeleconsultationRequest = {
   id: number;
   patientId: number;
   patientName?: string | null;
+  patientMrn?: string | null;
   facilityId: number;
   departmentId: number;
   chiefComplaint: string;
   priority: TeleconsultationPriority;
   status: TeleconsultationRequestStatus;
   encounterId?: number | null;
+  encounterNumber?: string | null;
   visitStatus?: string | null;
   progressNote?: string | null;
   requestedAt?: string | null;
