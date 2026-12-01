@@ -9655,6 +9655,11 @@ export interface DentalChartSummaryDTO {
   status?: DentalChartStatus | null;
 }
 
+export interface OralFindingsUpdateDTO {
+  intraOralFindings?: string | null;
+  extraOralFindings?: string | null;
+}
+
 export interface DentalChartResponseDTO {
   id: number;
   patientId: number;
@@ -9663,6 +9668,10 @@ export interface DentalChartResponseDTO {
   chartType?: DentalChartType | null;
   status?: DentalChartStatus | null;
   treatmentPlan?: string | null;
+  /** Intra-oral examination findings of this visit (printed on the dental visit report). */
+  intraOralFindings?: string | null;
+  /** Extra-oral examination findings of this visit (printed on the dental visit report). */
+  extraOralFindings?: string | null;
   /** Snapshot from Setup at chart creation; display labels use this. */
   numberingSystem?: 'UNIVERSAL' | 'FDI' | 'PALMER' | string | null;
   /** Snapshot of the age rule that seeded this chart. */

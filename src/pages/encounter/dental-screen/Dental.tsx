@@ -11,6 +11,12 @@ import { useLocation } from 'react-router-dom';
 import { Alert, Box, Button } from '@mui/material';
 import MyTab from '@/components/MyTab';
 import { extractErrorMessage } from '@/utils/extractErrorMessage';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faPrint } from '@fortawesome/free-solid-svg-icons';
+import MyButton from '@/components/MyButton/MyButton';
+import Translate from '@/components/Translate';
+import PrintDentalReportModal from './print/PrintDentalReportModal';
+import './print/PrintDentalReport.less';
 
 const isSetupResolveError = (err: any): boolean => {
   const key = err?.data?.errorKey || err?.data?.message || '';
@@ -36,6 +42,7 @@ const Dental = () => {
   const [selectedPreviousChartId, setSelectedPreviousChartId] = useState(null);
   const [selectedTooth, setSelectedTooth] = useState({ ...newApDentalChartTooth });
   const [treatmentPlanTrigger, setTreatmentPlanTrigger] = useState(-1);
+  const [printReportOpen, setPrintReportOpen] = useState(false);
 
   // Fetch (or create) the dental chart for this encounter
   const dentalChartResponse = useGetOrCreateChartForEncounterQuery(encounter?.id, {
@@ -135,7 +142,21 @@ const Dental = () => {
           {setupError || chartLoadError}
         </Alert>
       )}
+      <div className="dental-report-toolbar">
+        <MyButton
+          prefixIcon={() => <FontAwesomeIcon icon={faPrint} />}
+          onClick={() => setPrintReportOpen(true)}
+          disabled={!encounter?.id}
+        >
+          <Translate>Print Dental Report</Translate>
+        </MyButton>
+      </div>
       <MyTab data={tabData} lazy />
+      <PrintDentalReportModal
+        open={printReportOpen}
+        encounterId={encounter?.id ? Number(encounter.id) : null}
+        onClose={() => setPrintReportOpen(false)}
+      />
     </Box>
   );
 };
