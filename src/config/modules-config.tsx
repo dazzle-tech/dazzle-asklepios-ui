@@ -509,12 +509,12 @@ export const MODULES: Module[] =
       ],
     },
     {
-      name: "Telemedicine",
+      name: "Teleconsultation",
       description: "",
       icon: "FaVideo",
       viewOrder: 4,
       screens: [{
-        name: "Tele Consultations Requests",
+        name: "Teleconsultation Requests",
         code: "TELE_CONSULTATIONS_REQUESTS",
         description: "",
         icon: "FaVideo",
