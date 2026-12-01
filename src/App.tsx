@@ -143,7 +143,7 @@ const ERBedBoard = lazy (() => import ( './pages/encounter/ER-triage-new/ER-bed-
 const QuickVisitNew = lazy (() => import ( './pages/encounter/ER-triage-new/Triage/QuickVisit'));
 const ViewTriageNew = lazy (() => import ( './pages/encounter/ER-triage-new/Triage/ViewTriage'));
 const NeonatesPainAssessment = lazy (() => import ( './pages/encounter/neonates-pain-assessment/NeonatesPainAssessment'));
-const TeleconsultationScreen = lazy (() => import ( './pages/encounter/tele-consultation-screen'));
+const TeleconsultationScreen = lazy (() => import ( './pages/encounter/tele-consultation-screen/TeleconsultationRequestsPage'));
 const StartTeleConsultation = lazy (() => import ( './pages/encounter/tele-consultation-screen/start-tele-consultation'));
 const DepartmentStock = lazy (() => import ( './pages/Inpatient/departmentStock/DepartmentStock'));
 const InpatientList = lazy (() => import ( './pages/Inpatient/inpatientList'));

@@ -231,6 +231,7 @@ import {
   patientComplaintPublicService,
   patientComplaintService
 } from './services/patient-complaints/patientComplaintService';
+import { teleconsultationRequestService } from './services/encounter/teleconsultationRequestService';
 import { surveyResponseService, surveyService } from './services/survey/surveyService';
 import { PolicyDefinitionService } from './services/setup/policyDefinition/policyDefinitionService';
 import { PolicyAssignmentService } from './services/setup/policyAssignment/policyAssignmentService';
@@ -510,6 +511,7 @@ export const store = configureStore({
     [patientSatisfactionSurveyService.reducerPath]: patientSatisfactionSurveyService.reducer,
     [patientComplaintPublicService.reducerPath]: patientComplaintPublicService.reducer,
     [patientComplaintService.reducerPath]: patientComplaintService.reducer,
+    [teleconsultationRequestService.reducerPath]: teleconsultationRequestService.reducer,
     [surveyService.reducerPath]: surveyService.reducer,
     [surveyResponseService.reducerPath]: surveyResponseService.reducer,
 
@@ -1000,6 +1002,7 @@ export const store = configureStore({
         patientSatisfactionSurveyService.middleware,
         patientComplaintPublicService.middleware,
         patientComplaintService.middleware,
+        teleconsultationRequestService.middleware,
         surveyService.middleware,
         surveyResponseService.middleware,
         PolicyDefinitionService.middleware,
