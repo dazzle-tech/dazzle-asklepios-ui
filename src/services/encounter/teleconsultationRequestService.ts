@@ -19,6 +19,7 @@ export type TeleconsultationRequest = {
   patientMrn?: string | null;
   facilityId: number;
   departmentId: number;
+  departmentName?: string | null;
   chiefComplaint: string;
   priority: TeleconsultationPriority;
   status: TeleconsultationRequestStatus;

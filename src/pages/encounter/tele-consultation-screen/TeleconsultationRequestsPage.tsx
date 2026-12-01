@@ -37,6 +37,7 @@ import {
   useGetActiveTeleconsultationDepartmentByFacilityListQuery,
   useGetDepartmentByIdQuery
 } from '@/services/security/departmentService';
+import { useGetActiveFacilitiesQuery } from '@/services/security/facilityService';
 import { useGetEncounterByIdQuery } from '@/services/encounters/patientEncounterService';
 import { useGetPatientByIdQuery } from '@/services/patient/patientService';
 import PatientPaymentInfo, {
@@ -155,7 +156,9 @@ const PreviewField = ({
 const TeleconsultationRequestsPage = () => {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
-  const facilityId = Number(useAppSelector(state => state.auth?.tenant?.selectedFacility?.id) || 0);
+  const loggedInFacility = useAppSelector(state => state.auth?.tenant?.selectedFacility);
+  const facilityId = Number(loggedInFacility?.id || 0);
+  const facilityName = loggedInFacility?.name || loggedInFacility?.facilityName || '';
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(10);
   const [filters, setFilters] = useState(emptyFilters);
@@ -174,6 +177,24 @@ const TeleconsultationRequestsPage = () => {
   const [payment, setPayment] = useState({ ...newPatientPayments });
   const [patientInsurance, setPatientInsurance] = useState({ ...newPatientInsurance });
   const paymentInfoRef = useRef<PatientPaymentInfoHandle>(null);
+
+  const { data: activeFacilities = [] } = useGetActiveFacilitiesQuery();
+  const loggedInFacilityOption = activeFacilities.find(
+    (facility: { id?: number | string; name?: string }) => Number(facility?.id) === facilityId
+  );
+  const facilityOptions = [
+    ...(facilityId
+      ? [
+          {
+            id: facilityId,
+            name: loggedInFacilityOption?.name || facilityName || String(facilityId)
+          }
+        ]
+      : []),
+    ...activeFacilities.filter(
+      (facility: { id?: number | string }) => Number(facility?.id) !== facilityId
+    )
+  ];
 
   const { data: teleconsultationDepartments = [] } =
     useGetActiveTeleconsultationDepartmentByFacilityListQuery(
@@ -253,6 +274,17 @@ const TeleconsultationRequestsPage = () => {
       title: <Translate>MRN</Translate>,
       width: 140,
       render: (row: TeleconsultationRequest) => row.patientMrn || '-'
+    },
+    {
+      key: 'departmentName',
+      title: <Translate>Department</Translate>,
+      width: 180,
+      render: (row: TeleconsultationRequest) =>
+        row.departmentName ||
+        teleconsultationDepartments.find(
+          department => Number(department.id) === Number(row.departmentId)
+        )?.name ||
+        '-'
     },
     { key: 'chiefComplaint', title: <Translate>Chief Complaint</Translate>, flexGrow: 3 },
     {
@@ -514,6 +546,20 @@ const TeleconsultationRequestsPage = () => {
     <Panel header="Teleconsultation requests" className="teleconsultation-requests-page">
       {!facilityId && <p>Select a facility to see teleconsultation requests.</p>}
       <Form className="teleconsultation-request-filters" onSubmit={() => search()}>
+        <MyInput
+          column
+          disabled
+          width={220}
+          fieldName="facilityId"
+          fieldLabel="Facility"
+          fieldType="select"
+          selectData={facilityOptions}
+          selectDataLabel="name"
+          selectDataValue="id"
+          record={{ facilityId: facilityId || null }}
+          setRecord={() => undefined}
+          searchable={false}
+        />
         <MyInput
           column
           width={200}
