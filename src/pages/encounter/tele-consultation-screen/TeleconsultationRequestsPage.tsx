@@ -107,7 +107,7 @@ const enumLabel = (value?: string | null) => (value ? formatEnumString(value) : 
 
 const requestStatusColors: Record<string, string> = {
   REQUESTED: '#F59E0B',
-  ACCEPTED: '#45B887',
+  ACCEPTED: '#6366F1',
   IN_CALL: '#0EA5E9',
   COMPLETED: '#45B887',
   REJECTED: '#DC2626',
