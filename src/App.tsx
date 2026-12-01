@@ -24,6 +24,7 @@ import IdleTimeoutManager from './components/IdleTimeoutManager/IdleTimeoutManag
 import Translate from './components/Translate';
 import { useAppDispatch, useAppSelector } from './hooks';
 import NetworkErrorImg from './images/network-error.png';
+import SolutionByLogo from './images/eWaveSolutionBy.png';
 import locales from './locales';
 import Error403Page from './pages/authentication/403';
 import Error404Page from './pages/authentication/404';
@@ -626,14 +627,21 @@ const App = () => {
 
   return (
     <IntlProvider locale="en" messages={locales.en}>
-      {/* <div style={{ position: 'fixed', right: '1%', bottom: '1%', zIndex: 1000, color: 'grey' }}>
-        <img
-          style={{ height: '40px', width: '110px' }}
-          src={Logo}
-
-        />
-       
-      </div> */}
+      <div
+        style={{
+          position: 'fixed',
+          right: '1%',
+          bottom: '1%',
+          zIndex: 1000,
+          pointerEvents: 'none',
+          lineHeight: 0,
+          ...(mode === 'dark'
+            ? { background: 'rgba(255,255,255,0.85)', borderRadius: '12px', padding: '2px 8px' }
+            : {})
+        }}
+      >
+        <img style={{ height: '24px', width: 'auto' }} src={SolutionByLogo} alt="A Solution by eWave MD" />
+      </div>
 
       <div
         id="blocker-error"
