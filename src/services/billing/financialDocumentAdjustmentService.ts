@@ -209,7 +209,7 @@ export type PreviewCatalogItemPricingRequest = {
   serviceId?: number;
   procedureId?: number;
   quantity?: number;
-  coverageType?: 'SELF_PAY' | 'INSURANCE';
+  coverageType?: 'SELF_PAY' | 'INSURANCE' | 'COVERAGE_LETTER';
   patientInsuranceId?: number | null;
   invoiceId?: number | null;
   // MEDICATION: UOM unit to price in (null = the brand's price base unit)

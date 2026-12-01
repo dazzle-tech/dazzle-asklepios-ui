@@ -58,7 +58,7 @@ import {
 } from '@/pages/patient/patient-profile/insuranceDisplayUtils';
 import { resolvePatientId, sumEncounterReservedAmount, toNumber, computeRowRemainingAmount, computeEncounterRemainingToPay, formatMoney, isRowCollectable, isEncounterChargeCollectionComplete, isBillingServicesLocked, isEncounterClosedForBilling, encounterHasInvoice, WALLET_DEPOSIT_BUTTON_LABEL, formatEncounterDisplayLabel, normalizeBillingCoverageType } from './accounting/utils/billingAccountingUtils';
 
-import type { UnifiedBillingChargeRow } from './accounting/utils/billingAccountingUtils';
+import type { BillingCoverageType, UnifiedBillingChargeRow } from './accounting/utils/billingAccountingUtils';
 
 import './accounting/styles.less';
 import BillingPendingQueueModal from './BillingPendingQueueModal';
@@ -78,7 +78,7 @@ const Accounting: React.FC = () => {
   const [windowHeight] = useState(getHeight(window));
 
   const [selectedEncounterId, setSelectedEncounterId] = useState<number | null>(null);
-  const [coverageType, setCoverageType] = useState<'SELF_PAY' | 'INSURANCE'>('SELF_PAY');
+  const [coverageType, setCoverageType] = useState<BillingCoverageType>('SELF_PAY');
   const [selectedInsuranceId, setSelectedInsuranceId] = useState<number | null>(null);
   const [depositModalOpen, setDepositModalOpen] = useState(false);
   const [refundModalOpen, setRefundModalOpen] = useState(false);
@@ -369,6 +369,13 @@ const Accounting: React.FC = () => {
       .toUpperCase();
     const savedInsuranceId = toNumber(selectedEncounter.patientInsuranceId, 0);
 
+    if (savedCoverage === 'COVERAGE_LETTER') {
+      coverageResolvedEncounterIdRef.current = selectedEncounterId;
+      setCoverageType('COVERAGE_LETTER');
+      setSelectedInsuranceId(savedInsuranceId > 0 ? savedInsuranceId : null);
+      return;
+    }
+
     if (savedCoverage === 'INSURANCE' || savedCoverage === 'SELF_PAY') {
       coverageResolvedEncounterIdRef.current = selectedEncounterId;
       setCoverageType(savedCoverage);
@@ -403,6 +410,14 @@ const Accounting: React.FC = () => {
     const invoiceCoverage = String(encounterInvoiceDetails.coverageType ?? '')
       .trim()
       .toUpperCase();
+
+    if (invoiceCoverage === 'COVERAGE_LETTER') {
+      coverageResolvedEncounterIdRef.current = selectedEncounterId;
+      const invoiceInsuranceId = toNumber(encounterInvoiceDetails.patientInsuranceId, 0);
+      setCoverageType('COVERAGE_LETTER');
+      setSelectedInsuranceId(invoiceInsuranceId > 0 ? invoiceInsuranceId : null);
+      return;
+    }
 
     if (invoiceCoverage === 'INSURANCE') {
       coverageResolvedEncounterIdRef.current = selectedEncounterId;
@@ -1015,15 +1030,17 @@ const Accounting: React.FC = () => {
                 onCoverageTypeChange={nextCoverage => {
                   coverageManualEncounterIdRef.current = selectedEncounterId;
                   coverageResolvedEncounterIdRef.current = selectedEncounterId;
+                  const previousCoverage = coverageType;
                   setCoverageType(nextCoverage);
 
-                  if (nextCoverage === 'SELF_PAY') {
+                  // Ids never carry over between insurance and coverage letter.
+                  if (nextCoverage === 'SELF_PAY' || nextCoverage === 'COVERAGE_LETTER') {
                     setSelectedInsuranceId(null);
                     return;
                   }
 
                   setSelectedInsuranceId(currentId => {
-                    if (currentId != null) {
+                    if (currentId != null && previousCoverage === 'INSURANCE') {
                       return currentId;
                     }
 

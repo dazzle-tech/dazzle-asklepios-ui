@@ -1036,12 +1036,22 @@ export const formatBillingTimestamp = (value?: string | null): string => {
 export const makeRequestId = (prefix: string): string =>
   `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 
-export type BillingCoverageType = 'SELF_PAY' | 'INSURANCE';
+export type BillingCoverageType = 'SELF_PAY' | 'INSURANCE' | 'COVERAGE_LETTER';
 
 export const normalizeBillingCoverageType = (
   value?: string | null
-): BillingCoverageType =>
-  String(value ?? '').toUpperCase() === 'INSURANCE' ? 'INSURANCE' : 'SELF_PAY';
+): BillingCoverageType => {
+  const normalized = String(value ?? '').toUpperCase();
+  if (normalized === 'INSURANCE') return 'INSURANCE';
+  if (normalized === 'COVERAGE_LETTER') return 'COVERAGE_LETTER';
+  return 'SELF_PAY';
+};
+
+/** A payer carries part of the bill: insurance or coverage letter. */
+export const isPayerCoverageType = (value?: string | null): boolean => {
+  const normalized = normalizeBillingCoverageType(value);
+  return normalized === 'INSURANCE' || normalized === 'COVERAGE_LETTER';
+};
 
 export const formatBillingCoverageType = (
   value?: string | null
@@ -1049,6 +1059,8 @@ export const formatBillingCoverageType = (
   switch (normalizeBillingCoverageType(value)) {
     case 'INSURANCE':
       return 'Insurance';
+    case 'COVERAGE_LETTER':
+      return 'Coverage Letter';
     case 'SELF_PAY':
       return 'Self Pay';
     default:
@@ -1078,7 +1090,7 @@ export const hasEncounterInsuranceBilling = (
 export const shouldShowInsuranceSummary = (
   summary: EncounterBillingSummary | null | undefined,
   coverageType: BillingCoverageType = 'SELF_PAY'
-): boolean => coverageType === 'INSURANCE' || hasEncounterInsuranceBilling(summary);
+): boolean => isPayerCoverageType(coverageType) || hasEncounterInsuranceBilling(summary);
 
 export const resolvePatientDisplayName = (patient: any, fallback?: string | null): string => {
   const composed = [patient?.firstName, patient?.secondName, patient?.thirdName, patient?.lastName]

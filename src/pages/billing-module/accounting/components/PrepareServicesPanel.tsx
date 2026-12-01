@@ -17,6 +17,7 @@ import {
 } from '@/pages/patient/patient-profile/PatientQuickAppoinment/defaultBillingRows';
 import { notify } from '@/utils/uiReducerActions';
 import PreAuthorizationAlertModal from './PreAuthorizationAlertModal';
+import CoverageLetterPanel from '@/components/coverageLetter/CoverageLetterPanel';
 import type {
   BillingCoverageType,
   EncounterBillingSummary,
@@ -110,6 +111,9 @@ const PrepareServicesPanel: React.FC<PrepareServicesPanelProps> = ({
   const [prepareDefaultServices, { isLoading: preparing }] = usePrepareDefaultServicesMutation();
 
   const isInsurance = coverageType === 'INSURANCE';
+  const isCoverageLetter = coverageType === 'COVERAGE_LETTER';
+  // A payer carries part of the bill (insurance or coverage letter).
+  const hasPayerCoverage = isInsurance || isCoverageLetter;
   const servicesArePrepared = (summary.items ?? []).length > 0;
   const servicesLocked = readOnly || servicesArePrepared;
   const patientShare = computeEncounterPatientShare(summary, chargeRows);
@@ -270,15 +274,20 @@ const PrepareServicesPanel: React.FC<PrepareServicesPanelProps> = ({
       return;
     }
 
+    if (isCoverageLetter && selectedInsuranceId == null) {
+      dispatch(notify({ msg: 'Select or create a coverage letter for this visit.', sev: 'warning' }));
+      return;
+    }
+
     const body: PrepareDefaultServicesRequest = {
       patientId,
       facilityId,
       currency,
       coverageType,
-      patientInsuranceId: isInsurance ? selectedInsuranceId : null,
+      patientInsuranceId: hasPayerCoverage ? selectedInsuranceId : null,
       ...toDefaultBillingRequestItems(selectedRows),
       requestId: makeRequestId('PREPARE-DEFAULT-SERVICES'),
-      acceptUncoveredAsCash: isInsurance ? true : null
+      acceptUncoveredAsCash: hasPayerCoverage ? true : null
     };
 
     try {
@@ -450,28 +459,43 @@ const PrepareServicesPanel: React.FC<PrepareServicesPanelProps> = ({
             }}
             selectData={[
               { label: 'Self Pay', value: 'SELF_PAY' },
-              { label: 'Insurance', value: 'INSURANCE' }
+              { label: 'Insurance', value: 'INSURANCE' },
+              { label: 'Coverage Letter', value: 'COVERAGE_LETTER' }
             ]}
             selectDataLabel="label"
             selectDataValue="value"
             disabled={servicesLocked}
           />
 
-          <MyInput
-            column
-            fieldType="select"
-            fieldLabel="Patient insurance"
-            fieldName="patientInsuranceId"
-            record={{ patientInsuranceId: selectedInsuranceId }}
-            setRecord={(record: { patientInsuranceId: number | null }) =>
-              onInsuranceChange(record.patientInsuranceId)
-            }
-            selectData={insuranceOptions}
-            selectDataLabel="label"
-            selectDataValue="value"
-            disabled={!isInsurance || servicesLocked}
-          />
+          {!isCoverageLetter ? (
+            <MyInput
+              column
+              fieldType="select"
+              fieldLabel="Patient insurance"
+              fieldName="patientInsuranceId"
+              record={{ patientInsuranceId: selectedInsuranceId }}
+              setRecord={(record: { patientInsuranceId: number | null }) =>
+                onInsuranceChange(record.patientInsuranceId)
+              }
+              selectData={insuranceOptions}
+              selectDataLabel="label"
+              selectDataValue="value"
+              disabled={!isInsurance || servicesLocked}
+            />
+          ) : null}
         </div>
+
+        {isCoverageLetter ? (
+          <CoverageLetterPanel
+            patientId={patientId}
+            facilityId={facilityId}
+            encounterId={encounterId}
+            value={selectedInsuranceId}
+            onChange={patientInsuranceId => onInsuranceChange(patientInsuranceId)}
+            disabled={servicesLocked}
+            autoSelect={!servicesLocked}
+          />
+        ) : null}
       </Form>
 
       {isLoadingDefaultItems ? (

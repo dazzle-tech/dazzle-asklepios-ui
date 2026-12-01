@@ -1,0 +1,78 @@
+.coverage-letter-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+
+  &__picker {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 8px;
+  }
+
+  &__actions {
+    display: flex;
+    gap: 6px;
+  }
+
+  &__empty,
+  &__muted {
+    color: var(--gray-dark, #8e8e93);
+    font-size: 0.85rem;
+  }
+
+  &__details dl {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 4px 12px;
+    margin: 6px 0 0;
+
+    dt {
+      font-weight: 600;
+    }
+
+    dd {
+      margin: 0;
+      overflow-wrap: anywhere;
+    }
+  }
+}
+
+.coverage-letter-form {
+  &__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 10px 12px;
+  }
+
+  &__hint {
+    margin: 10px 0;
+  }
+
+  &__attachments {
+    margin-top: 10px;
+  }
+
+  &__attachments-title {
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+
+  &__attachment-list {
+    list-style: none;
+    margin: 0 0 8px;
+    padding: 0;
+
+    li {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+  }
+
+  &__dropzone {
+    padding: 18px;
+    text-align: center;
+  }
+}

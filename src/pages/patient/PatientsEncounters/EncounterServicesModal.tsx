@@ -160,10 +160,12 @@ const EncounterServicesModal = ({
       tone: 'paid',
     },
   ];
-  const insuranceEncounter =
+  // A payer covers the visit: insurance or coverage letter.
+  const insuranceEncounter = ['INSURANCE', 'COVERAGE_LETTER'].includes(
     String(data?.coverageType || encounter?.coverageType || encounter?.paymentType || '')
       .trim()
-      .toUpperCase() === 'INSURANCE';
+      .toUpperCase()
+  );
 
   const columns = useMemo(
     () => [

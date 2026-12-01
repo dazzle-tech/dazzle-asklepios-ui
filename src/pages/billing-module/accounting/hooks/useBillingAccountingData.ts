@@ -33,13 +33,14 @@ import {
   resolvePatientWalletReserved,
   resolvePatientId
 } from '../utils/billingAccountingUtils';
+import type { BillingCoverageType } from '../utils/billingAccountingUtils';
 import { useBillingCatalogLookups } from './useBillingCatalogLookups';
 
 type UseBillingAccountingDataArgs = {
   patient: any;
   selectedEncounterId: number | null;
   selectedInsuranceId: number | null;
-  coverageType: 'SELF_PAY' | 'INSURANCE';
+  coverageType: BillingCoverageType;
 };
 
 export const useBillingAccountingData = ({

@@ -1441,6 +1441,7 @@ const PatientsLists = () => {
 
           const coverageColors: Record<string, string> = {
             INSURANCE: '#0d6efd',
+            COVERAGE_LETTER: '#0aa2c0',
             SELF_PAY: '#6f42c1',
             CORPORATE: '#198754'
           };

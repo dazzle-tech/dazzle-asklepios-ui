@@ -38,7 +38,7 @@ export type CompletionRequirement = {
 
 export type PatientEncounterCompletionValidation = {
   encounterId: number;
-  coverageType: 'SELF_PAY' | 'INSURANCE' | null;
+  coverageType: 'SELF_PAY' | 'INSURANCE' | 'COVERAGE_LETTER' | null;
   patientInsuranceId: number | null;
   insuranceVisit: boolean;
 
@@ -1040,9 +1040,11 @@ export const patientEncounterService = createApi({
     getEncounterCoverage: builder.query<
       {
         encounterId: number;
-        coverageType: 'SELF_PAY' | 'INSURANCE' | null;
+        coverageType: 'SELF_PAY' | 'INSURANCE' | 'COVERAGE_LETTER' | null;
         patientInsuranceId: number | null;
         insuranceVisit?: boolean;
+        /** Coverage letter of the visit when coverageType is COVERAGE_LETTER. */
+        coverageLetterId?: number | null;
       },
       { encounterId: Id }
     >({

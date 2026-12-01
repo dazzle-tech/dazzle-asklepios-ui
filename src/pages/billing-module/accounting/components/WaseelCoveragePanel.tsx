@@ -1,10 +1,10 @@
 import React from 'react';
 
 import WaseelCoverageDetailsView from '@/components/waseel/WaseelCoverageDetailsView';
-import type { WaseelCoverageDetails } from '@/types/model-types-new';
+import type { BillingCoverageType, WaseelCoverageDetails } from '@/types/model-types-new';
 
 type WaseelCoveragePanelProps = {
-  coverageType: 'SELF_PAY' | 'INSURANCE';
+  coverageType: BillingCoverageType;
   selectedInsuranceId: number | null;
   waseelCoverage?: WaseelCoverageDetails | null;
   loading?: boolean;
@@ -24,6 +24,14 @@ const WaseelCoveragePanel: React.FC<WaseelCoveragePanelProps> = ({
     return (
       <div className="billing-accounting__empty" style={{ padding: '16px 0' }}>
         Self pay selected in Prepare & calculate. No Waseel eligibility is required.
+      </div>
+    );
+  }
+
+  if (coverageType === 'COVERAGE_LETTER') {
+    return (
+      <div className="billing-accounting__empty" style={{ padding: '16px 0' }}>
+        Coverage letter visit. The letter terms apply; no Waseel eligibility is required.
       </div>
     );
   }

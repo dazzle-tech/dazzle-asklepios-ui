@@ -7868,7 +7868,8 @@ export type BillingRefundReversalResult = {
 
 export type BillingCoverageType =
   | 'SELF_PAY'
-  | 'INSURANCE';
+  | 'INSURANCE'
+  | 'COVERAGE_LETTER';
 
 export type PrepareDefaultServiceItem = {
   serviceId: number;

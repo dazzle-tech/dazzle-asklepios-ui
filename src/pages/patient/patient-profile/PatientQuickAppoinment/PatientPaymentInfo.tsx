@@ -120,6 +120,7 @@ import {
 } from '@/types/model-types-constructor-new';
 
 import WaseelCoverageDetailsView from '@/components/waseel/WaseelCoverageDetailsView';
+import CoverageLetterPanel from '@/components/coverageLetter/CoverageLetterPanel';
 import { overlayPatientInsuranceWithWaseelCoverage } from '@/utils/waseelCoverageDisplay';
 
 import type {
@@ -327,8 +328,19 @@ const toBillingCoverageType = (
     return 'SELF_PAY';
   }
 
+  if (normalized === 'COVERAGE_LETTER') {
+    return 'COVERAGE_LETTER';
+  }
+
   return null;
 };
+
+/** A payer carries part of the bill: insurance or coverage letter. */
+const isPayerCoverageType = (
+  value: BillingCoverageType | null | undefined
+): boolean =>
+  value === 'INSURANCE' ||
+  value === 'COVERAGE_LETTER';
 
 const toPositiveId = (
   value: unknown
@@ -1122,6 +1134,11 @@ const PatientPaymentInfo =
 
         const savedChoice =
           savedCoverage ===
+            'COVERAGE_LETTER' ||
+          apiCoverage ===
+            'COVERAGE_LETTER'
+            ? 'COVERAGE_LETTER'
+            : savedCoverage ===
             'INSURANCE' ||
           apiCoverage ===
             'INSURANCE' ||
@@ -1139,8 +1156,9 @@ const PatientPaymentInfo =
               : null;
 
         if (
-          savedChoice !==
-          'INSURANCE'
+          !isPayerCoverageType(
+            savedChoice
+          )
         ) {
           if (
             savedChoice ===
@@ -1153,16 +1171,18 @@ const PatientPaymentInfo =
           return;
         }
 
-        const nextCoverageType =
-          'INSURANCE';
+        const nextCoverageType:
+        BillingCoverageType =
+          savedChoice as BillingCoverageType;
 
         coverageHydratedEncounterIdRef.current =
           encounterId;
 
         setFormState(previous => {
           const nextInsuranceId =
-            nextCoverageType ===
-            'INSURANCE'
+            isPayerCoverageType(
+              nextCoverageType
+            )
               ? storedInsuranceId ??
                 previous.patientInsuranceId
               : null;
@@ -1470,6 +1490,15 @@ const PatientPaymentInfo =
         formState.coverageType ===
         'INSURANCE';
 
+      const isCoverageLetter =
+        formState.coverageType ===
+        'COVERAGE_LETTER';
+
+      // A payer carries part of the bill (insurance or coverage letter).
+      const hasPayerCoverage =
+        isInsurance ||
+        isCoverageLetter;
+
       const showCardFields = false;
 
       const showBankReference =
@@ -1721,30 +1750,68 @@ const PatientPaymentInfo =
             const nextCoverage =
               updatedForm.coverageType;
 
-            const pickedInsuranceId =
-              nextCoverage ===
-                'INSURANCE' &&
-              !updatedForm.patientInsuranceId
-                ? patientInsuranceRecordId(
-                    pickDefaultPatientInsurance(
-                      patientInsurances
-                    )
-                  )
-                : null;
+            setFormState(previous => {
+              const carriedInsuranceId =
+                previous.coverageType ===
+                nextCoverage
+                  ? updatedForm.patientInsuranceId
+                  : null;
 
-            setFormState({
-              ...updatedForm,
-              patientInsuranceId:
-                nextCoverage === 'INSURANCE'
-                  ? updatedForm.patientInsuranceId ??
-                    pickedInsuranceId
-                  : null
+              if (
+                nextCoverage ===
+                'INSURANCE'
+              ) {
+                return {
+                  ...updatedForm,
+                  patientInsuranceId:
+                    carriedInsuranceId ??
+                    patientInsuranceRecordId(
+                      pickDefaultPatientInsurance(
+                        patientInsurances
+                      )
+                    )
+                };
+              }
+
+              // Coverage letter: the letter picker fills the first valid letter.
+              return {
+                ...updatedForm,
+                patientInsuranceId:
+                  nextCoverage ===
+                  'COVERAGE_LETTER'
+                    ? carriedInsuranceId
+                    : null
+              };
             });
           },
           [
             encounterId,
             patientInsurances
           ]
+        );
+
+      const handleCoverageLetterChange =
+        useCallback(
+          (patientInsuranceId: number | null) => {
+            setFormState(previous =>
+              previous.coverageType !==
+                'COVERAGE_LETTER' ||
+              String(
+                previous.patientInsuranceId ??
+                  ''
+              ) ===
+                String(
+                  patientInsuranceId ??
+                    ''
+                )
+                ? previous
+                : {
+                    ...previous,
+                    patientInsuranceId
+                  }
+            );
+          },
+          []
         );
 
       // Same as picking "Self Pay" in Coverage Type.
@@ -1831,6 +1898,10 @@ const PatientPaymentInfo =
             'INSURANCE' ||
           apiCoverage ===
             'INSURANCE' ||
+          savedCoverage ===
+            'COVERAGE_LETTER' ||
+          apiCoverage ===
+            'COVERAGE_LETTER' ||
           storedInsuranceId !=
             null ||
           savedCoverage ===
@@ -2456,7 +2527,7 @@ const PatientPaymentInfo =
 
       const uncoveredDefaultServices =
         useMemo(() => {
-          if (!isInsurance) {
+          if (!hasPayerCoverage) {
             return [];
           }
 
@@ -2479,7 +2550,7 @@ const PatientPaymentInfo =
               notCoveredReason: row.notCoveredReason ?? null
             }));
         }, [
-          isInsurance,
+          hasPayerCoverage,
           payableSelectedRows,
           selectedRows,
           activeCurrency
@@ -2491,7 +2562,7 @@ const PatientPaymentInfo =
       // Services the coverage contract holds for pre-authorization: nothing is collected now.
       const preAuthorizationServiceNames =
         useMemo(() => {
-          if (!isInsurance) {
+          if (!hasPayerCoverage) {
             return [];
           }
 
@@ -2504,7 +2575,7 @@ const PatientPaymentInfo =
             .filter(row => row.preAuthorizationRequired)
             .map(row => row.serviceName);
         }, [
-          isInsurance,
+          hasPayerCoverage,
           payableSelectedRows,
           selectedRows
         ]);
@@ -2579,7 +2650,7 @@ const PatientPaymentInfo =
             formState.coverageType,
           patientInsuranceId:
             formState.patientInsuranceId,
-          isInsurance,
+          hasPayerCoverage,
           encounterId,
           patientId,
           facilityId
@@ -2598,7 +2669,7 @@ const PatientPaymentInfo =
             formState.coverageType,
           patientInsuranceId:
             formState.patientInsuranceId,
-          isInsurance,
+          hasPayerCoverage,
           encounterId,
           patientId,
           facilityId
@@ -2708,7 +2779,7 @@ const PatientPaymentInfo =
         }
 
         if (
-          isInsurance &&
+          hasPayerCoverage &&
           !formState.patientInsuranceId
         ) {
           setDisplayReadyEncounterId(
@@ -2763,7 +2834,7 @@ const PatientPaymentInfo =
         patientId,
         loadingEncounterSummary,
         summaryIsCalculated,
-        isInsurance,
+        hasPayerCoverage,
         formState.patientInsuranceId,
         payableSelectedRows,
         selectedRows,
@@ -2792,7 +2863,7 @@ const PatientPaymentInfo =
         }
 
         if (
-          isInsurance &&
+          hasPayerCoverage &&
           !formState.patientInsuranceId
         ) {
           setPricingPreviewLoading(
@@ -2867,7 +2938,7 @@ const PatientPaymentInfo =
                         coverageType:
                           previewContext.coverageType,
                         patientInsuranceId:
-                          previewContext.isInsurance
+                          previewContext.hasPayerCoverage
                             ? toNumber(
                                 previewContext.patientInsuranceId
                               )
@@ -2881,9 +2952,16 @@ const PatientPaymentInfo =
 
                 setPricingPreviewError(null);
 
+                const resultCoverage =
+                  toBillingCoverageType(
+                    result.coverageType
+                  );
+
                 if (
-                  result.coverageType ===
-                    'INSURANCE' &&
+                  resultCoverage != null &&
+                  isPayerCoverageType(
+                    resultCoverage
+                  ) &&
                   toPositiveId(
                     result.patientInsuranceId
                   ) != null
@@ -2896,7 +2974,7 @@ const PatientPaymentInfo =
 
                     if (
                       previous.coverageType ===
-                        'INSURANCE' &&
+                        resultCoverage &&
                       String(
                         previous.patientInsuranceId ??
                           ''
@@ -2912,7 +2990,7 @@ const PatientPaymentInfo =
                     return {
                       ...previous,
                       coverageType:
-                        'INSURANCE',
+                        resultCoverage,
                       patientInsuranceId:
                         nextInsuranceId
                     };
@@ -3056,7 +3134,7 @@ const PatientPaymentInfo =
         encounterId,
         patientId,
         facilityId,
-        isInsurance,
+        hasPayerCoverage,
         formState.patientInsuranceId,
         pricingPreviewInputKey,
         previewDefaultServicesPricing
@@ -3074,13 +3152,13 @@ const PatientPaymentInfo =
                 0
                 ? payableSelectedRows
                 : selectedRows,
-              isInsurance
+              hasPayerCoverage
             ),
           [
             summary,
             payableSelectedRows,
             selectedRows,
-            isInsurance
+            hasPayerCoverage
           ]
         );
 
@@ -3115,14 +3193,14 @@ const PatientPaymentInfo =
                 ? payableSelectedRows
                 : selectedRows,
               activeCurrency,
-              isInsurance
+              hasPayerCoverage
             ),
           [
             summary,
             payableSelectedRows,
             selectedRows,
             activeCurrency,
-            isInsurance
+            hasPayerCoverage
           ]
         );
 
@@ -3327,7 +3405,10 @@ const PatientPaymentInfo =
               formState.coverageType ===
               'INSURANCE'
                 ? 'Insurance'
-                : 'Self Pay',
+                : formState.coverageType ===
+                    'COVERAGE_LETTER'
+                  ? 'Coverage Letter'
+                  : 'Self Pay',
 
             currency: activeCurrency,
 
@@ -3381,7 +3462,7 @@ const PatientPaymentInfo =
               computePreviewBillingTotals(
                 billingSummary,
                 selectedRows,
-                isInsurance
+                hasPayerCoverage
               ),
 
             notes:
@@ -3535,12 +3616,14 @@ const PatientPaymentInfo =
             }
 
             if (
-              isInsurance &&
+              hasPayerCoverage &&
               !formState.patientInsuranceId
             ) {
               reject(
                 'patientInsuranceId',
-                'Patient insurance is required'
+                isCoverageLetter
+                  ? 'Coverage letter is required'
+                  : 'Patient insurance is required'
               );
             }
           }
@@ -3670,7 +3753,7 @@ const PatientPaymentInfo =
                   formState.coverageType,
 
                 patientInsuranceId:
-                  isInsurance
+                  hasPayerCoverage
                     ? formState.patientInsuranceId
                     : null,
 
@@ -3687,7 +3770,7 @@ const PatientPaymentInfo =
                     : null,
 
                 acceptUncoveredAsCash:
-                  isInsurance
+                  hasPayerCoverage
                     ? true
                     : null
               };
@@ -3741,7 +3824,7 @@ const PatientPaymentInfo =
                 formState.coverageType,
 
               patientInsuranceId:
-                isInsurance
+                hasPayerCoverage
                   ? formState.patientInsuranceId
                   : null,
 
@@ -3758,7 +3841,7 @@ const PatientPaymentInfo =
                 null,
 
               acceptUncoveredAsCash:
-                isInsurance
+                hasPayerCoverage
                   ? true
                   : null
             };
@@ -3845,7 +3928,7 @@ const PatientPaymentInfo =
               formState.coverageType,
 
             patientInsuranceId:
-              isInsurance
+              hasPayerCoverage
                 ? formState.patientInsuranceId
                 : null,
 
@@ -3864,7 +3947,7 @@ const PatientPaymentInfo =
                 : null,
 
             acceptUncoveredAsCash:
-              isInsurance
+              hasPayerCoverage
                 ? true
                 : null
           };
@@ -6037,6 +6120,12 @@ const PatientPaymentInfo =
                     'Insurance',
                   value:
                     'INSURANCE'
+                },
+                {
+                  label:
+                    'Coverage Letter',
+                  value:
+                    'COVERAGE_LETTER'
                 }
               ]}
               selectDataLabel="label"
@@ -6053,6 +6142,37 @@ const PatientPaymentInfo =
               }
             />
             </div>
+
+            {isCoverageLetter ? (
+              <CoverageLetterPanel
+                patientId={
+                  patientId
+                }
+                facilityId={
+                  facilityId
+                }
+                value={
+                  formState.patientInsuranceId
+                }
+                onChange={
+                  handleCoverageLetterChange
+                }
+                coverageLetterId={
+                  (
+                    encounterCoverage as {
+                      coverageLetterId?: number | null;
+                    } | null
+                  )?.coverageLetterId ??
+                  null
+                }
+                disabled={
+                  isLocked
+                }
+                vr={
+                  validationResult
+                }
+              />
+            ) : null}
 
             {isInsurance ? (
               <div className="payment-info__field-grid payment-info__field-grid--compact">

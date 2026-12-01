@@ -548,9 +548,11 @@ const coverageTypeRaw = String(
 const coverageTypeLabel =
   coverageTypeRaw === 'INSURANCE'
     ? 'Insured'
-    : coverageTypeRaw === 'SELF_PAY'
-      ? 'Self Pay'
-      : '-';
+    : coverageTypeRaw === 'COVERAGE_LETTER'
+      ? 'Coverage Letter'
+      : coverageTypeRaw === 'SELF_PAY'
+        ? 'Self Pay'
+        : '-';
 
   // Direction handling for RTL/LTR
   const direction = localStorage.getItem('direction') || 'LTR';

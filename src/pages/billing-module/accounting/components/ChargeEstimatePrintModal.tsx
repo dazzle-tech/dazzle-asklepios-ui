@@ -23,6 +23,9 @@ const ChargeEstimateDocument: React.FC<{ estimate: ChargeEstimatePrintData }> = 
   estimate
 }) => {
   const isInsurance = estimate.coverageType === 'INSURANCE';
+  // A payer carries part of the bill (insurance or coverage letter).
+  const hasPayerCoverage = isInsurance || estimate.coverageType === 'COVERAGE_LETTER';
+  const payerShareLabel = isInsurance ? 'Insurance Share' : 'Payer Share';
 
   return (
     <div className="invoice-print invoice-print--unofficial">
@@ -129,7 +132,7 @@ const ChargeEstimateDocument: React.FC<{ estimate: ChargeEstimatePrintData }> = 
               <th>Unit Price</th>
               <th>Net</th>
               <th>Patient Share</th>
-              {isInsurance ? <th>Insurance Share</th> : null}
+              {hasPayerCoverage ? <th>{payerShareLabel}</th> : null}
               <th>Applied</th>
               <th>Remaining</th>
             </tr>
@@ -149,7 +152,7 @@ const ChargeEstimateDocument: React.FC<{ estimate: ChargeEstimatePrintData }> = 
                   <td>{formatMoney(item.unitPrice, estimate.currency)}</td>
                   <td>{formatMoney(item.netAmount, estimate.currency)}</td>
                   <td>{formatMoney(item.patientShare, estimate.currency)}</td>
-                  {isInsurance ? (
+                  {hasPayerCoverage ? (
                     <td>{formatMoney(item.insuranceShare, estimate.currency)}</td>
                   ) : null}
                   <td>{formatMoney(item.appliedAmount, estimate.currency)}</td>
@@ -158,7 +161,7 @@ const ChargeEstimateDocument: React.FC<{ estimate: ChargeEstimatePrintData }> = 
               ))
             ) : (
               <tr>
-                <td colSpan={isInsurance ? 9 : 8}>No services or products found.</td>
+                <td colSpan={hasPayerCoverage ? 9 : 8}>No services or products found.</td>
               </tr>
             )}
           </tbody>
@@ -174,9 +177,9 @@ const ChargeEstimateDocument: React.FC<{ estimate: ChargeEstimatePrintData }> = 
           <span>Patient share</span>
           <span>{formatMoney(estimate.totals.patientShare, estimate.currency)}</span>
         </div>
-        {isInsurance ? (
+        {hasPayerCoverage ? (
           <div className="invoice-print__total-row">
-            <span>Insurance share</span>
+            <span>{isInsurance ? 'Insurance share' : 'Payer share'}</span>
             <span>{formatMoney(estimate.totals.insuranceShare, estimate.currency)}</span>
           </div>
         ) : null}
