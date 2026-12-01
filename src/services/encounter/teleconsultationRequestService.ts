@@ -63,6 +63,7 @@ type SearchParams = {
   status?: TeleconsultationRequestStatus | '';
   priority?: TeleconsultationPriority | '';
   patientName?: string;
+  departmentId?: number | '';
   page: number;
   size: number;
 };
@@ -73,13 +74,14 @@ export const teleconsultationRequestService = createApi({
   tagTypes: ['TeleconsultationRequest'],
   endpoints: builder => ({
     getTeleconsultationRequests: builder.query<PagedResult, SearchParams>({
-      query: ({ facilityId, status, priority, patientName, page, size }) => ({
+      query: ({ facilityId, status, priority, patientName, departmentId, page, size }) => ({
         url: '/api/patient/teleconsultation-requests',
         params: {
           facilityId,
           status: status || undefined,
           priority: priority || undefined,
           patientName: patientName?.trim() || undefined,
+          departmentId: departmentId || undefined,
           page,
           size,
           sort: 'requestedAt,desc'

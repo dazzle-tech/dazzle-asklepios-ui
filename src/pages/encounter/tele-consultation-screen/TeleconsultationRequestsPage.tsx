@@ -11,6 +11,7 @@ import {
   faCheckDouble,
   faClockRotateLeft,
   faEye,
+  faMoneyBillWave,
   faNotesMedical,
   faPhoneSlash,
   faVideo,
@@ -32,14 +33,21 @@ import {
   useSaveTeleconsultationProgressNoteMutation,
   useStartTeleconsultationCallMutation
 } from '@/services/encounter/teleconsultationRequestService';
-import { useGetDepartmentByIdQuery } from '@/services/security/departmentService';
+import {
+  useGetActiveTeleconsultationDepartmentByFacilityListQuery,
+  useGetDepartmentByIdQuery
+} from '@/services/security/departmentService';
 import { useGetEncounterByIdQuery } from '@/services/encounters/patientEncounterService';
 import { useGetPatientByIdQuery } from '@/services/patient/patientService';
+import PatientPaymentInfo, {
+  PatientPaymentInfoHandle
+} from '@/pages/patient/patient-profile/PatientQuickAppoinment/PatientPaymentInfo';
 import { extractApiErrorMessage } from '@/utils/apiErrorMessage';
 import { formatDateWithoutSeconds, formatEnumString } from '@/utils';
+import { newPatientInsurance, newPatientPayments } from '@/types/model-types-constructor-new';
 import dayjs from 'dayjs';
 import { notify } from '@/utils/uiReducerActions';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Col, Form, Panel, Row, Tooltip, Whisper } from 'rsuite';
 import './styles.less';
@@ -47,7 +55,8 @@ import './styles.less';
 const emptyFilters = {
   status: '' as TeleconsultationRequestStatus | '',
   priority: '' as TeleconsultationPriority | '',
-  patientName: ''
+  patientName: '',
+  departmentId: '' as number | ''
 };
 
 const ActionIcon = ({
@@ -161,13 +170,39 @@ const TeleconsultationRequestsPage = () => {
   const [noteError, setNoteError] = useState('');
   const [selected, setSelected] = useState<TeleconsultationRequest | null>(null);
   const [logRequest, setLogRequest] = useState<TeleconsultationRequest | null>(null);
+  const [paymentRequest, setPaymentRequest] = useState<TeleconsultationRequest | null>(null);
+  const [payment, setPayment] = useState({ ...newPatientPayments });
+  const [patientInsurance, setPatientInsurance] = useState({ ...newPatientInsurance });
+  const paymentInfoRef = useRef<PatientPaymentInfoHandle>(null);
 
-  const { data, isFetching } = useGetTeleconsultationRequestsQuery(
+  const { data: teleconsultationDepartments = [] } =
+    useGetActiveTeleconsultationDepartmentByFacilityListQuery(
+      facilityId ? { facilityId } : { facilityId: 0 },
+      { skip: !facilityId }
+    );
+
+  const departmentOptions = [
+    { label: 'All', value: '' as number | '' },
+    ...teleconsultationDepartments
+      .filter(
+        department =>
+          department?.id != null &&
+          department?.isActive !== false &&
+          department?.teleconsultationEnabled
+      )
+      .map(department => ({
+        label: department.name,
+        value: department.id as number
+      }))
+  ];
+
+  const { data, isFetching, refetch } = useGetTeleconsultationRequestsQuery(
     {
       facilityId,
       status: appliedFilters.status,
       priority: appliedFilters.priority,
       patientName: appliedFilters.patientName,
+      departmentId: appliedFilters.departmentId,
       page,
       size
     },
@@ -191,6 +226,11 @@ const TeleconsultationRequestsPage = () => {
     const fresh = data.data.find(row => row.id === selected.id);
     if (fresh && fresh !== selected) setSelected(fresh);
   }, [data, selected]);
+
+  useEffect(() => {
+    setFilters(current => ({ ...current, departmentId: '' }));
+    setAppliedFilters(current => ({ ...current, departmentId: '' }));
+  }, [facilityId]);
 
   const search = () => {
     setPage(0);
@@ -242,7 +282,7 @@ const TeleconsultationRequestsPage = () => {
     {
       key: 'actions',
       title: <Translate>Actions</Translate>,
-      width: 200,
+      width: 230,
       render: (row: TeleconsultationRequest) => (
         <div
           style={{ display: 'flex', alignItems: 'center', gap: 10 }}
@@ -266,6 +306,18 @@ const TeleconsultationRequestsPage = () => {
                 }}
               />
             </>
+          )}
+          {row.visitStatus === 'PENDING_PAYMENT' && row.encounterId && (
+            <ActionIcon
+              tip="Payment"
+              icon={faMoneyBillWave}
+              color="var(--primary-green, #16a34a)"
+              onClick={() => {
+                setPayment({ ...newPatientPayments });
+                setPatientInsurance({ ...newPatientInsurance });
+                setPaymentRequest(row);
+              }}
+            />
           )}
           {row.status === 'ACCEPTED' && row.visitStatus === 'NEW' && (
             <ActionIcon
@@ -392,6 +444,25 @@ const TeleconsultationRequestsPage = () => {
     }
   };
 
+  const { data: paymentPatient, isFetching: paymentPatientLoading } = useGetPatientByIdQuery(
+    { id: paymentRequest?.patientId ?? 0 },
+    { skip: !paymentRequest?.patientId }
+  );
+  const { data: paymentEncounter, isFetching: paymentEncounterLoading } = useGetEncounterByIdQuery(
+    { id: paymentRequest?.encounterId ?? 0 },
+    { skip: !paymentRequest?.encounterId }
+  );
+  const paymentReady = Boolean(paymentPatient && paymentEncounter);
+
+  const closePayment = () => {
+    setPaymentRequest(null);
+    refetch();
+  };
+
+  const savePayment = async () => {
+    await paymentInfoRef.current?.confirm?.();
+  };
+
   const { data: patient } = useGetPatientByIdQuery(
     { id: selected?.patientId ?? 0 },
     { skip: !selected?.patientId }
@@ -468,6 +539,19 @@ const TeleconsultationRequestsPage = () => {
           record={filters}
           setRecord={setFilters}
           searchable={false}
+        />
+        <MyInput
+          column
+          width={220}
+          fieldName="departmentId"
+          fieldLabel="Department"
+          fieldType="select"
+          selectData={departmentOptions}
+          selectDataLabel="label"
+          selectDataValue="value"
+          record={filters}
+          setRecord={setFilters}
+          searchable
         />
         <MyInput
           column
@@ -584,6 +668,39 @@ const TeleconsultationRequestsPage = () => {
           </div>
         </Panel>
       )}
+      <MyModal
+        open={!!paymentRequest}
+        setOpen={open => {
+          if (!open) setPaymentRequest(null);
+        }}
+        title="Add Payment"
+        size="80vw"
+        bodyheight="75vh"
+        actionButtonLabel="Pay"
+        isDisabledActionBtn={!paymentReady}
+        actionButtonFunction={savePayment}
+        content={
+          paymentReady ? (
+            <PatientPaymentInfo
+              ref={paymentInfoRef}
+              localPatient={paymentPatient}
+              localEncounter={paymentEncounter}
+              isReadOnly={false}
+              showInternalButtons={false}
+              payment={payment}
+              setPayment={setPayment}
+              patientInsurance={patientInsurance}
+              setPatientInsurance={setPatientInsurance}
+              onPaymentSaved={() => refetch()}
+              onReceiptClosed={closePayment}
+              onPaymentDeferred={closePayment}
+              onNothingToPay={closePayment}
+            />
+          ) : (
+            <p>{paymentPatientLoading || paymentEncounterLoading ? 'Loading payment...' : 'Encounter is required.'}</p>
+          )
+        }
+      />
       <MyModal
         open={!!logRequest}
         setOpen={open => {
