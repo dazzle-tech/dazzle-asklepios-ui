@@ -98,6 +98,18 @@ const FollowUpSetup: React.FC = () => {
     return row.discountType === 'PERCENTAGE' ? `${row.discountValue} %` : `${row.discountValue} (Fixed)`;
   };
 
+  // e.g. "#1 Free · #2 50% · #3 Full"
+  const formatFees = (row: FollowUpSetupRow) =>
+    (row.visitTiers ?? [])
+      .map(t => {
+        if (t.feeMode === 'FREE') return `#${t.visitNumber} Free`;
+        if (t.feeMode === 'DISCOUNT') {
+          return `#${t.visitNumber} ${t.discountValue}${t.discountType === 'PERCENTAGE' ? '%' : ' off'}`;
+        }
+        return `#${t.visitNumber} Full`;
+      })
+      .join(' · ');
+
   const columns = [
     {
       key: 'billingType',
@@ -117,7 +129,8 @@ const FollowUpSetup: React.FC = () => {
       ...headerSearch('payorId'),
       searchType: 'select' as const,
       searchOptions: [{ label: 'All', value: '' }, ...toFilterOptions(payorOptions)],
-      render: (row: FollowUpSetupRow) => (row.billingType === 'INSURANCE' ? row.payorName ?? '' : '-')
+      render: (row: FollowUpSetupRow) =>
+        row.billingType === 'INSURANCE' ? row.payorName ?? '' : '-'
     },
     {
       key: 'periodDays',
@@ -156,6 +169,13 @@ const FollowUpSetup: React.FC = () => {
       title: 'No. of Follow Ups',
       dataKey: 'maxFollowUps',
       width: 140
+    },
+    {
+      key: 'visitTiers',
+      title: 'Follow Up Fees',
+      dataKey: 'visitTiers',
+      width: 200,
+      render: formatFees
     },
     {
       key: 'isActive',

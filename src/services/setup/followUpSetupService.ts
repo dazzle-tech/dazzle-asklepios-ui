@@ -9,6 +9,29 @@ type PagedResult<T> = { data: T[]; totalCount: number; links?: LinkMap };
 
 export type FollowUpBillingType = 'CASH' | 'INSURANCE';
 export type FollowUpDiscountType = 'PERCENTAGE' | 'FIXED_AMOUNT';
+export type FollowUpFeeMode = 'FULL' | 'FREE' | 'DISCOUNT';
+
+/** One entry of the rule catalog served by the backend (GET /rule-types). */
+export interface FollowUpRuleTypeInfo {
+  ruleType: string;
+  label: string;
+  insuranceOnly: boolean;
+  options: string[];
+  defaultOption: string;
+}
+
+export interface FollowUpRule {
+  ruleType: string;
+  ruleOption: string;
+}
+
+/** Consultation fee of follow up number visitNumber (1 = first follow up). */
+export interface FollowUpVisitTier {
+  visitNumber: number;
+  feeMode: FollowUpFeeMode;
+  discountType?: FollowUpDiscountType | null;
+  discountValue?: number | null;
+}
 
 export interface FollowUpSetup {
   id?: number;
@@ -25,6 +48,8 @@ export interface FollowUpSetup {
   discountValue?: number | null;
   maxFollowUps: number | null;
   isActive?: boolean;
+  rules?: FollowUpRule[];
+  visitTiers?: FollowUpVisitTier[];
   createdBy?: string | null;
   createdDate?: string | null;
   lastModifiedBy?: string | null;
@@ -63,6 +88,11 @@ export const followUpSetupService = createApi({
   baseQuery: BaseQuery,
   tagTypes: ['FollowUpSetup'],
   endpoints: builder => ({
+    // Rule catalog: which rules exist, their options and defaults
+    getFollowUpRuleTypes: builder.query<FollowUpRuleTypeInfo[], void>({
+      query: () => '/api/setup/follow-up-setup/rule-types'
+    }),
+
     // Optional filters are ANDed by the backend; empty ones are left out
     getFollowUpSetups: builder.query<PagedResult<FollowUpSetup>, PagedParams & FollowUpSetupFilters>({
       query: ({ page, size, sort = 'id,desc', billingType, payorId, departmentId, periodDays, isActive }) => ({
@@ -111,6 +141,7 @@ export const followUpSetupService = createApi({
 });
 
 export const {
+  useGetFollowUpRuleTypesQuery,
   useGetFollowUpSetupsQuery,
   useAddFollowUpSetupMutation,
   useUpdateFollowUpSetupMutation,

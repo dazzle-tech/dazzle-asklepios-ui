@@ -98,13 +98,11 @@ import {
 } from '@/services/billing/billingTransactionService';
 
 import { useGetPatientLedgerSummaryQuery } from '@/services/encounters/patientPaymentsService';
-import { useGetEncounterByIdQuery, useGetEncounterCoverageQuery } from '@/services/encounters/patientEncounterService';
 import {
-  isFollowUpEncounterReason,
-  resolveEncounterCreatedDate,
-  resolveFollowUpEncounterId,
-  shouldSkipDefaultServicesForFollowUpReview
-} from '@/utils/followUpReviewDefaultServices';
+  useGetEncounterCoverageQuery,
+  useGetEncounterFollowUpQuery
+} from '@/services/encounters/patientEncounterService';
+import { followUpBillingMessage } from '@/utils/followUpVisitInfo';
 
 import {
   resolvePatientDisplayName,
@@ -739,60 +737,6 @@ const PatientPaymentInfo =
           practitionerResponse
         ]);
 
-      const followUpEncounterId =
-        resolveFollowUpEncounterId(
-          localEncounter
-        );
-
-      const nestedPreviousCreatedDate =
-        resolveEncounterCreatedDate(
-          localEncounter?.followUpEncounter
-        );
-
-      const isFollowUpVisit =
-        isFollowUpEncounterReason(
-          localEncounter
-        );
-
-      const {
-        data: previousFollowUpEncounter,
-        isFetching: isFetchingPreviousFollowUp
-      } =
-        useGetEncounterByIdQuery(
-          {
-            id:
-              followUpEncounterId as number
-          },
-          {
-            skip:
-              !isFollowUpVisit ||
-              !followUpEncounterId ||
-              nestedPreviousCreatedDate !=
-                null
-          }
-        );
-
-      const previousVisitForReview =
-        previousFollowUpEncounter ??
-        localEncounter?.followUpEncounter;
-
-      const skipDefaultServicesForReview =
-        shouldSkipDefaultServicesForFollowUpReview(
-          localEncounter,
-          previousVisitForReview
-        );
-
-      const followUpReviewDecisionPending =
-        isFollowUpVisit &&
-        Boolean(followUpEncounterId) &&
-        resolveEncounterCreatedDate(
-          previousVisitForReview
-        ) == null &&
-        isFetchingPreviousFollowUp;
-
-      const suppressDefaultServices =
-        skipDefaultServicesForReview ||
-        followUpReviewDecisionPending;
 
       const {
         data:
@@ -818,6 +762,29 @@ const PatientPaymentInfo =
       ] =
         useState<BillingFormState>(
           initialFormState
+        );
+
+      // Follow up details of the visit's Follow Up Setup episode for the coverage chosen here: the rules apply
+      // only when it is the coverage of the first visit (null for a visit that is not a follow up)
+      const {
+        data: followUpInfo
+      } =
+        useGetEncounterFollowUpQuery(
+          {
+            id:
+              localEncounter?.id as number,
+            coverageType:
+              formState.coverageType,
+            patientInsuranceId:
+              formState.coverageType ===
+              'INSURANCE'
+                ? formState.patientInsuranceId
+                : null
+          },
+          {
+            skip:
+              !localEncounter?.id
+          }
         );
 
       const coverageHydratedEncounterIdRef =
@@ -1380,7 +1347,6 @@ const PatientPaymentInfo =
           },
           {
             skip:
-              suppressDefaultServices ||
               !departmentId ||
               !encounterSpecialty,
             refetchOnMountOrArgChange:
@@ -1404,7 +1370,6 @@ const PatientPaymentInfo =
           },
           {
             skip:
-              suppressDefaultServices ||
               !departmentId ||
               !encounterSpecialty,
             refetchOnMountOrArgChange:
@@ -2113,7 +2078,6 @@ const PatientPaymentInfo =
 
       useEffect(() => {
         if (
-          suppressDefaultServices ||
           !departmentId ||
           !encounterSpecialty
         ) {
@@ -2122,14 +2086,12 @@ const PatientPaymentInfo =
           );
         }
       }, [
-        suppressDefaultServices,
         departmentId,
         encounterSpecialty
       ]);
 
       useEffect(() => {
         if (
-          suppressDefaultServices ||
           !servicesResponse.data ||
           proceduresResponse.isFetching
         ) {
@@ -2278,7 +2240,6 @@ const PatientPaymentInfo =
           }
         );
       }, [
-        suppressDefaultServices,
         servicesResponse.data,
         proceduresResponse.data,
         proceduresResponse.isFetching
@@ -3149,10 +3110,8 @@ const PatientPaymentInfo =
         displayedPatientDue <= 0;
 
       const defaultServicesLoaded =
-        skipDefaultServicesForReview ||
-        (!followUpReviewDecisionPending &&
-          !isLoadingDefaultItems &&
-          departmentId != null);
+        !isLoadingDefaultItems &&
+        departmentId != null;
 
       const hasNoDefaultServices =
         defaultServicesLoaded &&
@@ -5068,6 +5027,68 @@ const PatientPaymentInfo =
                     )
         },
 
+        // Discount and net come from the pricing preview, so they include the Follow Up Setup consultation fee
+        {
+          key:
+            'discount',
+
+          title:
+            <Translate>
+              Discount
+            </Translate>,
+
+          dataKey:
+            'previewDiscountAmount',
+
+          width:
+            110,
+
+          render:
+            (
+              row:
+                DefaultServiceRow
+            ) =>
+              amountsLoading
+                ? '—'
+                : Number(row.previewDiscountAmount ?? 0) > 0
+                  ? formatMoney(
+                      row.previewDiscountAmount,
+                      activeCurrency
+                    )
+                  : '-'
+        },
+
+        {
+          key:
+            'netAmount',
+
+          title:
+            <Translate>
+              Net
+            </Translate>,
+
+          dataKey:
+            'previewNetAmount',
+
+          width:
+            110,
+
+          render:
+            (
+              row:
+                DefaultServiceRow
+            ) =>
+              amountsLoading
+                ? '—'
+                : row.previewNetAmount ==
+                    null
+                  ? '-'
+                  : formatMoney(
+                      row.previewNetAmount,
+                      activeCurrency
+                    )
+        },
+
         ...(formState.coverageType ===
         'INSURANCE'
           ? [
@@ -6371,9 +6392,11 @@ const PatientPaymentInfo =
                     >
                       Prepared
                     </Tag>
-                  ) : skipDefaultServicesForReview ? (
-                    <Tag size="sm" color="blue">
-                      Follow-up review
+                  ) : followUpInfo ? (
+                    <Tag size="sm" color={followUpInfo.underRules ? 'blue' : 'orange'}>
+                      {followUpInfo.underRules
+                        ? `Follow-up ${followUpInfo.followUpNumber}/${followUpInfo.maxFollowUps}`
+                        : 'Follow-up · regular billing'}
                     </Tag>
                   ) : (
                     <Tag size="sm">
@@ -6384,10 +6407,9 @@ const PatientPaymentInfo =
               </div>
             }
           >
-          {skipDefaultServicesForReview ? (
-            <Message type="info" showIcon>
-              This follow-up is within 14 days of the previous visit, so it is
-              treated as a review and default services are not billed.
+          {followUpInfo ? (
+            <Message type={followUpInfo.underRules ? 'info' : 'warning'} showIcon>
+              {followUpBillingMessage(followUpInfo, activeCurrency)}
             </Message>
           ) : null}
           <div className="payment-info__table-wrapper">
@@ -6399,8 +6421,7 @@ const PatientPaymentInfo =
                 defaultServiceColumns
               }
               loading={
-                isLoadingDefaultItems ||
-                followUpReviewDecisionPending
+                isLoadingDefaultItems
               }
               height={
                 260
