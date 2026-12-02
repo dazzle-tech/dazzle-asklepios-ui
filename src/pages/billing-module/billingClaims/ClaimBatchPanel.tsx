@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Checkbox, DateRangePicker, Form, Tag, Tooltip, Whisper } from 'rsuite';
+import type { TagProps } from 'rsuite';
 
 import MyButton from '@/components/MyButton/MyButton';
 import MyInput from '@/components/MyInput';
@@ -38,6 +39,18 @@ type ClaimBatchPanelProps = {
 const UNAPPROVED_RESULT_LABEL = 'Result not approved';
 const UNAPPROVED_RESULT_MESSAGE =
   'Select is locked because a test result on this invoice is not Result Approved.';
+
+const READY_LABEL = 'Ready';
+const READY_MESSAGE = 'Every test result on this invoice is approved, so it can be added to a statement.';
+const NEW_CLAIM_MESSAGE = 'This invoice has not been claimed before under this claim type.';
+
+const CLAIM_HISTORY_COLORS: Record<string, TagProps['color']> = {
+  NEW: 'blue',
+  REJECTED: 'red',
+  FAILED: 'red',
+  RETURNED_FOR_RESUBMIT: 'orange',
+  CLAIMED_BEFORE: 'violet'
+};
 
 const isSelectableInvoice = (row: PendingClaimInvoiceResponse) => row.selectable !== false;
 
@@ -272,11 +285,19 @@ const ClaimBatchPanel: React.FC<ClaimBatchPanelProps> = ({ onSubmitted }) => {
     },
     {
       key: 'selectionReason',
-      title: 'Selection',
+      title: 'Readiness',
       width: 170,
       render: (row: PendingClaimInvoiceResponse) => {
         if (isSelectableInvoice(row)) {
-          return '-';
+          return (
+            <Whisper trigger="hover" placement="top" speaker={<Tooltip>{READY_MESSAGE}</Tooltip>}>
+              <span>
+                <Tag color="green" size="sm">
+                  {READY_LABEL}
+                </Tag>
+              </span>
+            </Whisper>
+          );
         }
 
         return (
@@ -296,29 +317,25 @@ const ClaimBatchPanel: React.FC<ClaimBatchPanelProps> = ({ onSubmitted }) => {
     },
     {
       key: 'returnedClaim',
-      title: 'Claim',
+      title: 'Claim history',
       width: 130,
-      render: (row: PendingClaimInvoiceResponse) =>
-        row.rejectedClaim ? (
-          <Whisper
-            trigger="hover"
-            placement="top"
-            speaker={
-              <Tooltip>
-                {row.rejectionMessage ||
-                  'This invoice left its statement after rejection and can be grouped again.'}
-              </Tooltip>
-            }
-          >
-            <span>
-              <Tag color="orange" size="sm">
-                Returned
-              </Tag>
-            </span>
+      render: (row: PendingClaimInvoiceResponse) => {
+        if (!row.claimHistory) return '-';
+        const message =
+          row.claimHistoryMessage || (row.claimHistory === 'NEW' ? NEW_CLAIM_MESSAGE : null);
+        const tag = (
+          <Tag color={CLAIM_HISTORY_COLORS[row.claimHistory]} size="sm">
+            {row.claimHistoryLabel ?? row.claimHistory}
+          </Tag>
+        );
+        return message ? (
+          <Whisper trigger="hover" placement="top" speaker={<Tooltip>{message}</Tooltip>}>
+            <span>{tag}</span>
           </Whisper>
         ) : (
-          '-'
-        )
+          tag
+        );
+      }
     },
     {
       key: 'documentNumber',

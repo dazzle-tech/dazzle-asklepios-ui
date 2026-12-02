@@ -323,7 +323,6 @@ const ClaimsWorkspace: React.FC = () => {
         },
         encounterMap,
         patientMap,
-        zatcaActions: claimRows.some(row => row.zatcaLicensed === true),
         canSelect: canReturnClaims,
         selectedIds: selectedClaimIds,
         pageReturnableIds,

@@ -8592,8 +8592,10 @@ export interface PendingClaimInvoiceResponse {
   matchingItemCount?: number | null;
   matchingNetAmount?: number | null;
   selectable?: boolean | null;
-  rejectedClaim?: boolean | null;
-  rejectionMessage?: string | null;
+  /** NEW, REJECTED, FAILED, RETURNED_FOR_RESUBMIT or CLAIMED_BEFORE (decided by the server). */
+  claimHistory?: string | null;
+  claimHistoryLabel?: string | null;
+  claimHistoryMessage?: string | null;
 }
 
 export interface ClaimBatchSubmitResponse {

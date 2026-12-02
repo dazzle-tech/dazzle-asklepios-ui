@@ -23,8 +23,6 @@ type GetClaimColumnsParams = {
   handlers: ClaimRowHandlers;
   encounterMap: Map<number, any>;
   patientMap: Map<string, any>;
-  /** Some claim on the page is in a facility licensed for ZATCA, so its ZATCA actions take room. */
-  zatcaActions?: boolean;
   canSelect?: boolean;
   selectedIds?: number[];
   pageReturnableIds?: number[];
@@ -39,7 +37,6 @@ export const getClaimColumns = ({
   handlers,
   encounterMap,
   patientMap,
-  zatcaActions = false,
   canSelect = false,
   selectedIds = [],
   pageReturnableIds = [],
@@ -280,7 +277,7 @@ export const getClaimColumns = ({
   {
     key: 'actions',
     title: <Translate>Actions</Translate>,
-    width: zatcaActions ? 270 : 160,
+    width: 270,
     render: (row: ClaimTrackingResponse) => (
       <ClaimRowActions row={row} {...handlers} />
     )
