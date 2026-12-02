@@ -8,8 +8,8 @@
   &__card {
     width: 100%;
     max-width: 640px;
-    background: #fff;
-    border: 1px solid #e5e7eb;
+    background: rgba(var(--primary-blue-rgb), 0.03);
+    border: 1px solid rgba(var(--primary-blue-rgb), 0.15);
     border-radius: 8px;
     box-shadow: 0 1px 3px rgba(17, 24, 39, 0.06);
     padding: 28px 28px 20px;
@@ -58,8 +58,8 @@
     text-align: start;
     font-size: 13px;
     color: #4b5563;
-    background: var(--light-gray, #f9fafc);
-    border: 1px solid #e5e7eb;
+    background: #fff;
+    border: 1px dashed rgba(var(--primary-blue-rgb), 0.3);
     border-radius: 6px;
     padding: 12px 14px;
   }
@@ -103,7 +103,7 @@
     align-items: center;
     gap: 10px;
     padding: 12px 14px;
-    border: 1px solid #e5e7eb;
+    border: 1px solid rgba(var(--primary-blue-rgb), 0.15);
     border-radius: 6px;
     background: #fff;
     text-align: start;
@@ -115,6 +115,7 @@
 
     &--to {
       border-color: var(--primary-blue);
+      background: rgba(var(--primary-blue-rgb), 0.08);
 
       .dtp-route__icon {
         color: var(--primary-blue);
@@ -185,7 +186,7 @@
   gap: 10px;
   width: 100%;
   padding: 10px 12px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid rgba(var(--primary-blue-rgb), 0.18);
   border-radius: 6px;
   background: #fff;
   text-align: start;
@@ -195,7 +196,7 @@
   &:hover,
   &:focus-visible {
     border-color: var(--primary-blue);
-    background: var(--one-health-theme-hover);
+    background: rgba(var(--primary-blue-rgb), 0.08);
     outline: none;
 
     .dtp-tile__go {
