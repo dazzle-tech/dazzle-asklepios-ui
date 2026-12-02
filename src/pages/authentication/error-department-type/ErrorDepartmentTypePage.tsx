@@ -148,9 +148,6 @@ const ErrorDepartmentTypePage = () => {
 
   return (
     <div className="dtp">
-      <div className="dtp__blob dtp__blob--one" />
-      <div className="dtp__blob dtp__blob--two" />
-
       <div className="dtp__card">
         <div className="dtp__hero">
           <div className="dtp__hero-icon">
@@ -187,8 +184,8 @@ const ErrorDepartmentTypePage = () => {
               </div>
             </div>
 
-            <div className="dtp-route__path" aria-hidden="true">
-              <span className="dtp-route__dot" />
+            <div className="dtp-route__arrow" aria-hidden="true">
+              <FontAwesomeIcon icon={faArrowRight} />
             </div>
 
             <div className="dtp-route__stop dtp-route__stop--to">
