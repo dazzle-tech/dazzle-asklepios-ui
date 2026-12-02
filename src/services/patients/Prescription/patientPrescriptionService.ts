@@ -3,6 +3,22 @@ import { BaseQuery, onQueryStarted } from '@/newApi';
 import { PatientPrescription } from '@/types/model-types-new';
 import { parseLinkHeader } from '@/utils/paginationHelper';
 
+/** Send status of a submitted prescription at Nahdi (GET /api/patient/nahdi/prescriptions/{id}/sync-status). */
+export type NahdiSyncStatus = {
+  hasUnsentChanges: boolean;
+  lastSentAt?: string | null;
+  lastAttemptStatus?: 'SUCCESS' | 'FAILED' | null;
+  lastAttemptAt?: string | null;
+  orderNumber?: string | null;
+  // Technical reason of the last failure (for IT, shown as a hint).
+  failureReason?: string | null;
+  // What the doctor is told about the last failure.
+  failureMessage?: string | null;
+  // True when the failure is in the prescription data (the doctor can fix it).
+  failureDataError?: boolean;
+  integrationEnabled: boolean;
+};
+
 export interface PatientPrescriptionListParams {
   patientId?: number;
   encounterId?: number;
@@ -142,10 +158,7 @@ export const patientPrescriptionService = createApi({
     }),
 
     // GET /api/patient/nahdi/prescriptions/{id}/sync-status : changes made after the last successful send to Nahdi
-    getNahdiSyncStatus: builder.query<
-      { hasUnsentChanges: boolean; lastSentAt?: string | null; lastAttemptStatus?: 'SUCCESS' | 'FAILED' | null },
-      number
-    >({
+    getNahdiSyncStatus: builder.query<NahdiSyncStatus, number>({
       query: (id) => ({
         url: `/api/patient/nahdi/prescriptions/${id}/sync-status`
       }),
@@ -154,7 +167,13 @@ export const patientPrescriptionService = createApi({
 
     // POST /api/patient/nahdi/prescriptions/{id}/resend : sends the edited submitted prescription to Nahdi again
     resendPrescriptionToNahdi: builder.mutation<
-      { status: 'SUCCESS' | 'FAILED' | 'SKIPPED'; orderNumber?: string | null; message?: string | null },
+      {
+        status: 'SUCCESS' | 'FAILED' | 'SKIPPED';
+        orderNumber?: string | null;
+        // For the doctor when not accepted; `detail` is the technical reason.
+        message?: string | null;
+        detail?: string | null;
+      },
       number
     >({
       query: (id) => ({
@@ -224,6 +243,7 @@ export const {
   useSubmitPatientPrescriptionMutation,
   useResendPrescriptionToNahdiMutation,
   useGetNahdiSyncStatusQuery,
+  useLazyGetNahdiSyncStatusQuery,
   useGetPrescriptionEditAfterSubmitAccessQuery,
   useRefreshNahdiDispensingStatusMutation,
   useCancelPatientPrescriptionMutation,

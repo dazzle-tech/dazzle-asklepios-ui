@@ -35,7 +35,8 @@ const Observations = forwardRef<ObservationsRef, ObservationsProps>((props, ref)
   const [localEncounter, setLocalEncounter] = useState<PatientEncounter>({ ...(encounter as any) });
 console.log(localPatient);
   useEffect(() => {
-    if (localEncounter?.status === 'COMPLETED') {
+    // A discharged visit is closed too: saving observations there rewrote the closed visit.
+    if (localEncounter?.status === 'COMPLETED' || localEncounter?.status === 'DISCHARGED') {
       setIsEncounterStatusClosed(true);
     } else {
       setIsEncounterStatusClosed(false);
@@ -75,7 +76,7 @@ console.log(localPatient);
                 <VitalSigns
                   width="28vw"
                   disabled={isEncounterStatusClosed || readOnly || edit}
-                  patientId={Number(localPatient.id)}
+                  patientId={Number(patient?.id ?? localPatient.id)}
                   encounterId={Number(localEncounter.id)}
                   encounter={localEncounter}
                   showHistoryButton

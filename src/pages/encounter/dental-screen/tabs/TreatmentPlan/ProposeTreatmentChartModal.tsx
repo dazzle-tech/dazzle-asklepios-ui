@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 
-import TreatmentPlanModal from './TreatmentPlanModal';
+import TreatmentPlanModal, { normalizeSurfaces } from './TreatmentPlanModal';
 import PlanActionToolbar from './PlanActionToolbar';
 import {
   isExistingDocumentation,
@@ -87,12 +87,13 @@ const toViewForm = (row: any, tooth: any) => {
     price: row.price ?? null,
     quantity: isExistingDocumentation(row) ? null : row.quantity ?? 1,
     discount: isExistingDocumentation(row) ? null : row.discount ?? 0,
+    discountType: row.discountType ?? 'FIXED',
     status: row.status || 'PENDING',
     anesthesiaUsed: row.anesthesiaUsed ?? '',
     dose: row.dose ?? null,
     unit: row.unit ?? null,
     fillingMaterial: row.fillingMaterial ?? '',
-    surface: isGroupedScope(scope) ? null : row.surface ?? null,
+    surfaces: isGroupedScope(scope) ? [] : normalizeSurfaces(row),
     sessionChoice:
       row.treatmentSessionId != null ? String(row.treatmentSessionId) : 'NEW',
     visitNumber: row.visitNumber ?? null,

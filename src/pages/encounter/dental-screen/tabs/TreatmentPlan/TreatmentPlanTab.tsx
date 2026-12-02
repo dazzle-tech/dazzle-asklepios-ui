@@ -8,7 +8,7 @@ import MyTab from '@/components/MyTab';
 import MyModal from '@/components/MyModal/MyModal';
 import CancellationModal from '@/components/CancellationModal/CancellationModal';
 
-import TreatmentPlanModal from './TreatmentPlanModal';
+import TreatmentPlanModal, { normalizeSurfaces } from './TreatmentPlanModal';
 import TreatmentPlanHeaderModal, {
   toPractitionerOptions
 } from './TreatmentPlanHeaderModal';
@@ -107,6 +107,7 @@ const emptyTreatment = () => ({
   quantity: 1,
   price: 0,
   discount: 0,
+  discountType: 'FIXED' as const,
   visitNumber: null,
   sessionChoice: 'NEW',
   note: '',
@@ -569,12 +570,13 @@ const TreatmentPlanTab = ({
         : row.quantity ?? 1,
       price: row.price ?? 0,
       discount: row.discount ?? 0,
+      discountType: row.discountType ?? 'FIXED',
       status: row.status || 'PENDING',
       anesthesiaUsed: row.anesthesiaUsed ?? '',
       dose: row.dose ?? null,
       unit: row.unit ?? null,
       fillingMaterial: row.fillingMaterial ?? '',
-      surface: row.surface ?? null,
+      surfaces: normalizeSurfaces(row),
       sessionChoice:
         row.treatmentSessionId != null
           ? String(row.treatmentSessionId)
@@ -604,6 +606,7 @@ const TreatmentPlanTab = ({
       price: row.price ?? null,
       quantity: isExistingDocumentation(row) ? null : row.quantity ?? 1,
       discount: isExistingDocumentation(row) ? null : row.discount ?? 0,
+      discountType: row.discountType ?? 'FIXED',
       treatmentScope: scope,
       coveredToothIds: isGroupedScope(scope)
         ? teeth.length
@@ -684,7 +687,7 @@ const TreatmentPlanTab = ({
         : teethForTreatmentScope(originalChart?.teeth, scope);
 
     applyToothSelection(teeth, scope);
-    setForm(previous => ({ ...previous, surface: null }));
+    setForm(previous => ({ ...previous, surfaces: [] }));
   };
 
   const handleSelectedTooth = (tooth: any) => {
@@ -775,7 +778,7 @@ const TreatmentPlanTab = ({
       treatmentScope: scope,
       coveredToothIds: grouped ? coveredIds : null,
       note: treatment.note ?? null,
-      surface: treatment.surface ?? null,
+      surfaces: normalizeSurfaces(treatment),
       insurance: treatment.insurance ?? 0,
       serviceId: treatment.serviceId ?? null,
       procedureId: treatment.procedureId ?? null,
@@ -784,6 +787,7 @@ const TreatmentPlanTab = ({
         ? coveredIds.length || Number(treatment.quantity ?? 1)
         : Number(treatment.quantity ?? 1),
       discount: Number(treatment.discount ?? 0),
+      discountType: treatment.discountType ?? 'FIXED',
       anesthesiaUsed: treatment.anesthesiaUsed?.trim?.() || null,
       dose: normalizeNumber(treatment.dose),
       unit: treatment.unit || null,
@@ -836,7 +840,7 @@ const TreatmentPlanTab = ({
     const missing: string[] = [];
 
     if (!form.procedureId) missing.push('Dental Procedure');
-    if (!form.surface) missing.push('Surface');
+    if (!normalizeSurfaces(form).length) missing.push('Surface');
 
     if (toothCount < 1) {
       missing.push(isGroupedScope(scope) ? 'Treatment Area' : 'Tooth');
@@ -870,7 +874,8 @@ const TreatmentPlanTab = ({
     const financialError = validateTreatmentFinancials(
       form.price,
       form.quantity,
-      form.discount
+      form.discount,
+      form.discountType
     );
     if (financialError) {
       dispatch(
@@ -936,13 +941,14 @@ const TreatmentPlanTab = ({
           cdtCodeId: body.cdtCodeId,
           toothIds: teeth.map((tooth: any) => tooth.id),
           note: body.note,
-          surface: body.surface,
+          surfaces: body.surfaces,
           insurance: body.insurance,
           procedureId: body.procedureId,
           serviceId: body.serviceId,
           price: body.price,
           quantity: body.quantity,
           discount: body.discount,
+          discountType: body.discountType,
           anesthesiaUsed: body.anesthesiaUsed,
           dose: body.dose,
           unit: body.unit,

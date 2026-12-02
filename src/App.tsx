@@ -143,7 +143,7 @@ const ERBedBoard = lazy (() => import ( './pages/encounter/ER-triage-new/ER-bed-
 const QuickVisitNew = lazy (() => import ( './pages/encounter/ER-triage-new/Triage/QuickVisit'));
 const ViewTriageNew = lazy (() => import ( './pages/encounter/ER-triage-new/Triage/ViewTriage'));
 const NeonatesPainAssessment = lazy (() => import ( './pages/encounter/neonates-pain-assessment/NeonatesPainAssessment'));
-const TeleconsultationScreen = lazy (() => import ( './pages/encounter/tele-consultation-screen'));
+const TeleconsultationScreen = lazy (() => import ( './pages/encounter/tele-consultation-screen/TeleconsultationRequestsPage'));
 const StartTeleConsultation = lazy (() => import ( './pages/encounter/tele-consultation-screen/start-tele-consultation'));
 const DepartmentStock = lazy (() => import ( './pages/Inpatient/departmentStock/DepartmentStock'));
 const InpatientList = lazy (() => import ( './pages/Inpatient/inpatientList'));
@@ -184,6 +184,7 @@ const Questionnaire = lazy (() => import ( './pages/questionnaire-setup/Question
 const Rad = lazy (() => import ( './pages/rad-module/RadiologyMain'));
 const Recovery = lazy (() => import ( './pages/recovery'));
 const ResetPassword = lazy (() => import ( './pages/reset-password/ResetPassword'));
+const ForgotPassword = lazy (() => import ( './pages/forgot-password/ForgotPassword'));
 const AccessRoles = lazy (() => import ( './pages/setup/access-roles'));
 const AgeGroupSetup = lazy (() => import ( './pages/setup/age-group'));
 const Allergens = lazy (() => import ( './pages/setup/allergens-setup'));
@@ -194,6 +195,7 @@ const CDTSetup = lazy (() => import ( './pages/setup/cdt-setup'));
 const CPTSetup = lazy (() => import ( './pages/setup/cpt-setup'));
 const DentalActions = lazy (() => import ( './pages/setup/dental-actions-new'));
 const DentalChartSetup = lazy (() => import ( './pages/setup/dental-chart-setup'));
+const VitalSignSetup = lazy (() => import ( './pages/setup/vital-sign-setup'));
 const DentalToothNumberingSetup = lazy (() => import ( './pages/setup/dental-tooth-numbering-setup'));
 const NewDepartments = lazy (() => import ( './pages/setup/departments-setup/Departments-new'));
 const Diagnostics = lazy (() => import ( './pages/setup/diagnostics-tests-definition-new'));
@@ -236,6 +238,7 @@ const Facilities = lazy (() => import ( './pages/system-configurations/facilitie
 const UsersNew = lazy (() => import ( './pages/system-configurations/users-setup-new'));
 const FacilityPatients = lazy (() => import ( './pages/patient/facility-patients/FacilityPatients'));
 const EncounterStatusManagement = lazy(() => import('./pages/patient/encounter-status-management'));
+const DiagnosticWalkIn = lazy(() => import('./pages/diagnostic-walk-in'));
 const PatientsEncounters = lazy (() => import ( './pages/patient/PatientsEncounters/PatientsEncounters'));
 import 'survey-core/survey-core.min.css';
 import 'survey-creator-core/survey-creator-core.min.css';
@@ -837,6 +840,7 @@ const App = () => {
 
               <Route path="facility-patients" element={<FacilityPatients />} />
               <Route path="encounter-status-management" element={<EncounterStatusManagement />} />
+              <Route path="diagnostic-walk-in" element={<DiagnosticWalkIn />} />
               <Route path="patients-encounters-list" element={<PatientsEncounters />} />
               <Route path="patient-complaints" element={<PatientComplaintsPage />} />
               <Route path="price-list" element={<PriceLists />} />
@@ -1000,6 +1004,7 @@ const App = () => {
               <Route path="brand-medications" element={<GenericMedications />} />
               <Route path="dental-actions" element={<DentalActions />} />
               <Route path="dental-chart-setup" element={<DentalChartSetup />} />
+              <Route path="vital-sign-setup" element={<VitalSignSetup />} />
               <Route path="dental-tooth-numbering-setup" element={<DentalToothNumberingSetup />} />
               <Route path="cdt-setup" element={<CDTSetup />} />
               <Route path="icd10-setup" element={<ICD10Setup />} />
@@ -1094,6 +1099,7 @@ const App = () => {
           </Route>
 
           <Route path="reset-password" element={<ResetPassword />} />
+          <Route path="forgot-password" element={<ForgotPassword />} />
           <Route path="create-password" element={<CreatePassword />} />
           <Route path="create-patient-password" element={<CreatePatientPassword />} />
           <Route path="patient-satisfaction-survey" element={<SurveyPage />} />

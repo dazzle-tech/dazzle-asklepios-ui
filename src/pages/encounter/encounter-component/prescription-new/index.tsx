@@ -204,7 +204,11 @@ const Prescription = (props: Props) => {
       } else if (result?.status === 'SKIPPED') {
         dispatch(notify({ msg: result.message || 'Nahdi integration is not enabled', sev: 'warning' }));
       } else {
-        dispatch(notify({ msg: `Nahdi did not accept the prescription: ${result?.message || 'unknown error'}`, sev: 'error' }));
+        // The doctor's message (general for technical errors); the technical reason stays in the Nahdi log.
+        dispatch(notify({
+          msg: result?.message || 'Could not reach the pharmacy system. Try Resend later; if it keeps failing, contact IT.',
+          sev: 'error'
+        }));
       }
     } catch {
       dispatch(notify({ msg: 'Resend to Nahdi failed', sev: 'error' }));
@@ -610,7 +614,7 @@ const Prescription = (props: Props) => {
         encounterId: Number(encounter?.id ?? encounter?.key),
         prescriptionId: currentPrescription?.id
       };
-    }, [patient, encounter]);
+    }, [patient, encounter, currentPrescription?.id]);
 
   const isFormField = (node: EventTarget | null) => {
     if (!(node instanceof Element)) return false;
@@ -708,6 +712,7 @@ const Prescription = (props: Props) => {
       handleResendToNahdi={handleResendToNahdi}
       isResending={isResending}
       hasUnsentChanges={Boolean(nahdiSyncStatus?.hasUnsentChanges)}
+      nahdiSyncStatus={nahdiSyncStatus}
       handleRefreshDispensingStatus={() => refreshDispensingStatus(true)}
       isRefreshingDispensing={isRefreshingDispensing}
     />

@@ -23,10 +23,22 @@ export const departmentService = createApi({
   tagTypes: ['Department'],
   endpoints: builder => ({
     // GET /api/setup/department?page=&size=&sort=
-    getDepartments: builder.query<PagedResult<any>, PagedParams>({
-      query: ({ page, size, sort = 'id,asc', timestamp }) => ({
+    // Optional filters are ANDed by the backend; empty ones are left out
+    getDepartments: builder.query<
+      PagedResult<any>,
+      PagedParams & { isActive?: boolean; facilityId?: number | string; name?: string; type?: string }
+    >({
+      query: ({ page, size, sort = 'id,asc', timestamp, isActive, facilityId, name, type }) => ({
         url: '/api/setup/department',
-        params: { page, size, sort }
+        params: {
+          page,
+          size,
+          sort,
+          isActive,
+          facilityId: facilityId || undefined,
+          name: name?.trim() || undefined,
+          type: type || undefined
+        }
       }),
       transformResponse: (response: any[], meta): PagedResult<any> => {
         const headers = meta?.response?.headers;
@@ -251,6 +263,16 @@ export const departmentService = createApi({
       query: ({ facilityId }) => `/api/setup/department/facility/${facilityId}/active/list`,
     }),
 
+    // GET /api/setup/department/facility/{facilityId}/active-teleconsultation/list
+    getActiveTeleconsultationDepartmentByFacilityList: builder.query<
+      DepartmentResponseVM[],
+      { facilityId: number | string }
+    >({
+      query: ({ facilityId }) =>
+        `/api/setup/department/facility/${facilityId}/active-teleconsultation/list`,
+      providesTags: ['Department']
+    }),
+
     // GET /api/setup/department/bookable-departments
     getBookableDepartmentsForLoggedInUser: builder.query<Department[], void>({
       query: () => '/api/setup/department/bookable-departments',
@@ -380,6 +402,8 @@ export const {
   useToggleDepartmentIsActiveMutation,
   useGetActiveDepartmentByFacilityListQuery,
   useLazyGetActiveDepartmentByFacilityListQuery,
+  useGetActiveTeleconsultationDepartmentByFacilityListQuery,
+  useLazyGetActiveTeleconsultationDepartmentByFacilityListQuery,
   useGetBookableDepartmentsForLoggedInUserQuery,
   useLazyGetBookableDepartmentsForLoggedInUserQuery,
   useGetAllDepartmentsWithoutPaginationQuery,

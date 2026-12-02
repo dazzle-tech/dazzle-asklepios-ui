@@ -68,6 +68,7 @@ export interface Department {
   isActive: boolean;
   hasMedicalSheets: boolean;
   hasNurseMedicalSheets: boolean;
+  teleconsultationEnabled: boolean;
   parallelCapacityValue: number,
   defaultDurationMinutes?: number,
   defaultBufferBeforeMinutes: number,
@@ -98,6 +99,7 @@ export interface DepartmentResponseVM {
   isActive?: boolean | null;
   hasMedicalSheets?: boolean | null;
   hasNurseMedicalSheets?: boolean | null;
+  teleconsultationEnabled?: boolean | null;
   parallelCapacityEnabled?: boolean | null;
   parallelCapacityValue?: number | null;
   defaultDurationMinutes?: number | null;
@@ -132,8 +134,10 @@ export interface Facility {
   timeZone?: string;
   defaultLabDepartmentId?: number | null;
   defaultRadDepartmentId?: number | null;
+  defaultTeleConsultationDepartmentId?: number | null;
   defaultLabDepartmentName?: string | null;
   defaultRadDepartmentName?: string | null;
+  defaultTeleConsultationDepartmentName?: string | null;
   approvingDiagnosticTestSettlePayment?: boolean;
   /** The facility invoices its settled insurance claims to ZATCA. */
   zatcaLicensed?: boolean;
@@ -162,6 +166,7 @@ export interface CreateFacility {
   timeZone?: string;
   defaultLabDepartmentId?: number | null;
   defaultRadDepartmentId?: number | null;
+  defaultTeleConsultationDepartmentId?: number | null;
   approvingDiagnosticTestSettlePayment?: boolean;
   /** The facility invoices its settled insurance claims to ZATCA. */
   zatcaLicensed?: boolean;
@@ -1084,6 +1089,9 @@ export interface Procedure {
   currency?: string | null;
   price?: number | null;
   billingRuleId?: number | null;
+  relatedSurfaces?: string[];
+  /** Dental procedures only: the procedure is for the whole mouth, so no tooth or surface is chosen. */
+  appliesToAllTeeth?: boolean;
 }
 // DiagnosticTest matches the domain entity fields (incl. raw DB strings + transient lists)
 
@@ -2510,16 +2518,7 @@ export interface Payor {
   email?: string;
   contractManagerContact?: string;
 
-  startDate?: Date | string | null;
-  expiryDate?: Date | string | null;
-  renewable: boolean;
 
-  allowPartialCoverage: boolean;
-  acceptCopay: boolean;
-  acceptDeductibles: boolean;
-  allowPackagePricing: boolean;
-  allowDrgBilling: boolean;
-  forcePreApproval: boolean;
 
   // Waseel / NPHIES
   nphiesId?: string;
@@ -5895,6 +5894,7 @@ export interface PatientEncounterDischarge {
   encounterId: number | null;
   dischargeType: string | null;
   dischargeAt: Date | string | null;
+  investigationNotPerformedReason?: string | null;
 }
 export interface SurgicalHistory {
   id?: number;
@@ -6095,10 +6095,18 @@ export type CurrentMedicationForm = CurrentMedication & {
       | 'CANCELLED'
       | 'DISCARDED'
       | 'NEW'
-      | 'SUBMITTED';
+      | 'SUBMITTED'
+      // Doses with mixed statuses
+      | 'PARTIALLY';
 
     submittedDate?: string | Date | null;
     submittedBy?: string | null;
+
+    cancelledBy?: string | null;
+    cancelledDate?: string | null;
+    cancellationReason?: string | null;
+    // True while some dose is still NEW or SUBMITTED
+    hasOpenDoses?: boolean | null;
 
     createdBy?: string | null;
     createdDate?: string | Date | null;
@@ -6146,7 +6154,8 @@ export type DentalToothApprovalStatus =
   | 'CANCELLED';
 
 export interface DentalToothApproval {
-  toothNumber: string;
+  /** Null for a procedure for all teeth (one billing line without a tooth). */
+  toothNumber: string | null;
   status: DentalToothApprovalStatus;
 }
 
@@ -6524,12 +6533,14 @@ export interface MedicationTestValidationDiagnosis {
 export interface MedicationValidationRequestDTO {
   patientId: number;
   encounterId: number;
+  prescriptionId?: number;
   // [k: string]: any;
 }
 
 export interface TestValidationRequestDTO {
   patientId: number;
   encounterId: number;
+  orderNumber?: string;
   // [k: string]: any;
 }
 
@@ -9392,6 +9403,7 @@ export interface ClaimEncounterCopyResponse {
   bloodPressureDiastolic: number | null;
   height: number | null;
   weight: number | null;
+  investigationNotPerformedReason: string | null;
 }
 
 export interface ClaimEncounterDiagnosis {
@@ -9937,6 +9949,12 @@ export interface DentalChartSummaryDTO {
   chartDate?: string | null;
   chartType?: DentalChartType | null;
   status?: DentalChartStatus | null;
+  encounterNumber?: string | null;
+  /** yyyy-MM-dd */
+  encounterDate?: string | null;
+  /** HH:mm:ss */
+  encounterTime?: string | null;
+  encounterType?: string | null;
 }
 
 export interface DentalChartResponseDTO {
@@ -10065,6 +10083,8 @@ export interface PlannedTreatmentDTO {
   price?: number | null;
   quantity?: number | null;
   discount?: number | null;
+  /** FIXED (default/legacy) or PERCENT; `discount` holds the entered value. */
+  discountType?: 'FIXED' | 'PERCENT' | null;
   status?: PlannedTreatmentStatus | null;
   patientServiceAndProductId?: number | null;
   source?: ToothActionOrServiceSource | null;
@@ -10132,6 +10152,7 @@ export interface PlannedTreatmentBatchSaveDTO {
   price?: number | null;
   quantity?: number | null;
   discount?: number | null;
+  discountType?: 'FIXED' | 'PERCENT' | null;
   anesthesiaUsed?: string | null;
   dose?: number | null;
   unit?: string | null;

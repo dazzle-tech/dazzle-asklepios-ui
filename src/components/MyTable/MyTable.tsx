@@ -18,6 +18,8 @@ import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp';
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
 import clsx from 'clsx';
+import dayjs from 'dayjs';
+import { DatePicker } from 'rsuite';
 import './styles.less';
 import { useSelector } from 'react-redux';
 import Translate from '../Translate';
@@ -41,6 +43,12 @@ export interface ColumnConfig {
   /** Plain cell value used in exports when the rendered cell is not text. */
   exportValue?: (rowData: any, rowIndex?: number) => ReactNode;
   searchable?: boolean;
+  /**
+   * 'select' renders a dropdown that applies on change (e.g. a status filter).
+   * 'date' renders the rsuite date picker, applied on change; the value is YYYY-MM-DD ('' when cleared).
+   */
+  searchType?: 'text' | 'select' | 'date';
+  searchOptions?: { label: string; value: string }[];
   searchPlaceholder?: string;
   searchValue?: string;
   onSearchChange?: (value: string) => void;
@@ -101,6 +109,13 @@ const MyTable: React.FC<MyTableProps> = ({
   const isRTL = direction === 'RTL';
 
   const mode = useSelector((state: any) => state.ui.mode);
+  const lang = useSelector((state: any) => state.ui.lang);
+  const translations = useSelector((state: any) => state.ui.translations);
+  // <option> can only hold text, so translate labels here instead of using <Translate>
+  const translateText = (text: string) => {
+    const key = text.normalize('NFD').replace(/\s+/g, '_').toUpperCase();
+    return (lang && translations?.[lang]?.[key]) || text;
+  };
   const auth = useSelector((state: any) => state.auth);
   const currentUserId = useMemo(() => {
     const rawUser = auth?.user;
@@ -124,6 +139,12 @@ const MyTable: React.FC<MyTableProps> = ({
     ...col,
     align: col.align ?? (isRTL ? 'right' : 'left')
   }));
+
+  // With filters in the header, swapping rows for a spinner collapses the column
+  // widths and the header inputs jump. Keep the old rows (dimmed) until data arrives.
+  const hasHeaderFilters = columns.some(col => col.searchable);
+  const keepRowsWhileLoading = !!loading && hasHeaderFilters && data?.length > 0;
+  const showLoadingRow = !!loading && !keepRowsWhileLoading;
 
   const visibleColumns = processedColumns.filter(col => !col.expandable);
   const expandableColumns = processedColumns.filter(col => col.expandable);
@@ -158,6 +179,7 @@ const MyTable: React.FC<MyTableProps> = ({
           <TableExportButton
             columns={columns}
             data={data}
+            totalCount={totalCount}
             fileName={exportFileName}
             disabled={loading || !data?.length}
           />
@@ -166,7 +188,7 @@ const MyTable: React.FC<MyTableProps> = ({
           component={Paper}
           sx={{
             maxHeight: height,
-            height: loading ? loadingHeight ?? height : 'auto',
+            height: showLoadingRow ? loadingHeight ?? height : 'auto',
             overflowY: 'auto'
           }}
           className="my-table-container"
@@ -234,7 +256,49 @@ const MyTable: React.FC<MyTableProps> = ({
                           )}
                           {sortIcon}
                         </Box>
-                        {col.searchable && (
+                        {col.searchable && col.searchType === 'select' && (
+                          <select
+                            className="my-table-header-search-input"
+                            value={col.searchValue ?? ''}
+                            onClick={event => event.stopPropagation()}
+                            onMouseDown={event => event.stopPropagation()}
+                            onChange={event => {
+                              col.onSearchChange?.(event.target.value);
+                              col.onSearchSubmit?.(event.target.value);
+                            }}
+                          >
+                            {(col.searchOptions ?? []).map(option => (
+                              <option key={option.value} value={option.value}>
+                                {translateText(option.label)}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        {col.searchable && col.searchType === 'date' && (
+                          // Same rsuite calendar as MyInput, so it follows the app locale (not the browser's)
+                          <span
+                            className="my-table-header-search-date"
+                            onClick={event => event.stopPropagation()}
+                            onMouseDown={event => event.stopPropagation()}
+                            onKeyDown={event => event.stopPropagation()}
+                          >
+                            <DatePicker
+                              size="xs"
+                              block
+                              oneTap
+                              format="dd-MM-yyyy"
+                              placeholder={col.searchPlaceholder ?? 'Date'}
+                              placement="autoVerticalStart"
+                              value={col.searchValue ? dayjs(col.searchValue).toDate() : null}
+                              onChange={(value: Date | null) => {
+                                const day = value ? dayjs(value).format('YYYY-MM-DD') : '';
+                                col.onSearchChange?.(day);
+                                col.onSearchSubmit?.(day);
+                              }}
+                            />
+                          </span>
+                        )}
+                        {col.searchable && col.searchType !== 'select' && col.searchType !== 'date' && (
                           <input
                             className="my-table-header-search-input"
                             value={col.searchValue ?? ''}
@@ -256,8 +320,12 @@ const MyTable: React.FC<MyTableProps> = ({
                 })}
               </TableRow>
             </TableHead>
-            <TableBody>
-              {loading ? (
+            <TableBody
+              sx={
+                keepRowsWhileLoading ? { opacity: 0.5, pointerEvents: 'none' } : undefined
+              }
+            >
+              {showLoadingRow ? (
                 <TableRow>
                   <TableCell
                     colSpan={visibleColumns.length + (expandableColumns.length > 0 ? 1 : 0)}

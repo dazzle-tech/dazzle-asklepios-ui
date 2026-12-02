@@ -10,7 +10,7 @@ import preAuthorizationMissingFieldsSlice, {
 } from './reducers/preAuthorizationMissingFieldsSlice';
 import refetchReducer from './reducers/refetchEncounterState';
 import refetchPatientSideInfo from './reducers/refetchPatientSide';
-import authReducer from './reducers/authSlice';
+import authReducer, { logout } from './reducers/authSlice';
 import callReducer from './store/callSlice';
 import patientSlice from '@/reducers/patientSlice';
 
@@ -107,6 +107,7 @@ import { cptCodeService } from './services/setup/cptCodeService';
 
 import { dentalActionService } from '@/services/setup/dental-action/dentalActionService';
 import { dentalChartAgeRuleService } from '@/services/setup/dental-chart-age-rule/dentalChartAgeRuleService';
+import { vitalSignRangeService } from '@/services/setup/vital-sign-range/vitalSignRangeService';
 import { dentalToothNumberingService } from '@/services/setup/dental-tooth-numbering/dentalToothNumberingService';
 import { CdtDentalActionService } from '@/services/setup/dental-action/CdtDentalActionService';
 
@@ -230,6 +231,7 @@ import {
   patientComplaintPublicService,
   patientComplaintService
 } from './services/patient-complaints/patientComplaintService';
+import { teleconsultationRequestService } from './services/encounter/teleconsultationRequestService';
 import { surveyResponseService, surveyService } from './services/survey/surveyService';
 import { PolicyDefinitionService } from './services/setup/policyDefinition/policyDefinitionService';
 import { PolicyAssignmentService } from './services/setup/policyAssignment/policyAssignmentService';
@@ -336,6 +338,48 @@ const rtkDispatchLoopGuard: Middleware = () => {
     } finally {
       inCascade = false;
     }
+  };
+};
+
+/**
+ * On logout, resets every RTK Query cache with each api's own resetApiState (state, subscriptions,
+ * timers and polls), so the next login, maybe on another facility which the backend reads from
+ * the token, never sees the previous user's cached data.
+ * Every slice shaped like an RTK Query api state is reset; its reducerPath is its key.
+ *
+ * When the session expires, logout runs while the page stays mounted behind the Session Expired
+ * screen; resetting then would make that page refetch without a token. So the reset waits until
+ * the screen closes ("Go to login", or a fresh login), when that page is gone.
+ */
+const resetApiCachesOnLogout: Middleware = storeApi => {
+  let resetPending = false;
+
+  const resetAll = () => {
+    const state = storeApi.getState() as Record<string, any>;
+    Object.keys(state).forEach(reducerPath => {
+      const slice = state[reducerPath];
+      if (slice && typeof slice === 'object' && 'queries' in slice && 'config' in slice) {
+        storeApi.dispatch({ type: `${reducerPath}/resetApiState` });
+      }
+    });
+  };
+
+  return next => action => {
+    const result = next(action);
+    const backdropOpen = !!(storeApi.getState() as any)?.auth?.sessionExpiredBackdrop;
+
+    if ((action as { type?: string })?.type === logout.type) {
+      if (backdropOpen) {
+        resetPending = true;
+      } else {
+        resetPending = false;
+        resetAll();
+      }
+    } else if (resetPending && !backdropOpen) {
+      resetPending = false;
+      resetAll();
+    }
+    return result;
   };
 };
 
@@ -467,6 +511,7 @@ export const store = configureStore({
     [patientSatisfactionSurveyService.reducerPath]: patientSatisfactionSurveyService.reducer,
     [patientComplaintPublicService.reducerPath]: patientComplaintPublicService.reducer,
     [patientComplaintService.reducerPath]: patientComplaintService.reducer,
+    [teleconsultationRequestService.reducerPath]: teleconsultationRequestService.reducer,
     [surveyService.reducerPath]: surveyService.reducer,
     [surveyResponseService.reducerPath]: surveyResponseService.reducer,
 
@@ -525,6 +570,7 @@ export const store = configureStore({
     [dentalActionService.reducerPath]: dentalActionService.reducer,
     [CdtDentalActionService.reducerPath]: CdtDentalActionService.reducer,
     [dentalChartAgeRuleService.reducerPath]: dentalChartAgeRuleService.reducer,
+    [vitalSignRangeService.reducerPath]: vitalSignRangeService.reducer,
     [dentalToothNumberingService.reducerPath]: dentalToothNumberingService.reducer,
 
     // procedures
@@ -761,6 +807,7 @@ export const store = configureStore({
       serializableCheck: false
     })
       .prepend(rtkDispatchLoopGuard)
+      .prepend(resetApiCachesOnLogout)
       .prepend(patientBillingSidebarRefreshMiddleware.middleware)
       .prepend(preAuthorizationMissingFieldsListener.middleware)
       .concat(
@@ -848,6 +895,7 @@ export const store = configureStore({
         dentalActionService.middleware,
         CdtDentalActionService.middleware,
         dentalChartAgeRuleService.middleware,
+        vitalSignRangeService.middleware,
         dentalToothNumberingService.middleware,
         vaccineService.middleware,
         vaccineBrandsService.middleware,
@@ -954,6 +1002,7 @@ export const store = configureStore({
         patientSatisfactionSurveyService.middleware,
         patientComplaintPublicService.middleware,
         patientComplaintService.middleware,
+        teleconsultationRequestService.middleware,
         surveyService.middleware,
         surveyResponseService.middleware,
         PolicyDefinitionService.middleware,
