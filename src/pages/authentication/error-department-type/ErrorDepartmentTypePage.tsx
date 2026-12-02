@@ -32,6 +32,14 @@ type UserDepartmentOption = {
   isDefault?: boolean;
 };
 
+type PageContext = {
+  from?: string;
+  message?: string;
+  allowedTypes?: string[];
+};
+
+const CONTEXT_KEY = 'errorDepartmentTypeContext';
+
 const ErrorDepartmentTypePage = () => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -39,9 +47,33 @@ const ErrorDepartmentTypePage = () => {
   const authSlice = useAppSelector(s => s.auth);
 
   const selectedDepartment = authSlice.selectedDepartment;
-  const fromPath: string = location.state?.from || '/';
-  const allowedTypes: string[] = location.state?.allowedTypes || [];
-  const validationFailed = location.state?.message === 'Unable to validate current department type.';
+
+  // Route state is lost on some reloads (e.g. right after a department switch),
+  // so keep the last context in sessionStorage and fall back to it.
+  const context = useMemo(() => {
+    const state = (location.state ?? {}) as PageContext;
+    if (state.from) {
+      sessionStorage.setItem(CONTEXT_KEY, JSON.stringify(state));
+      return state;
+    }
+    try {
+      return JSON.parse(sessionStorage.getItem(CONTEXT_KEY) || '{}') as PageContext;
+    } catch {
+      return {} as PageContext;
+    }
+  }, [location.state]);
+
+  const fromPath: string = context.from || '/';
+  const allowedTypes: string[] = useMemo(() => {
+    if (context.allowedTypes?.length) return context.allowedTypes;
+    // Last fallback: the department types of the module that owns the screen.
+    const cleanPath = norm(fromPath.split('?')[0]);
+    const matchedModule = MODULES.find((m: any) =>
+      (m.screens ?? []).some((s: any) => norm(s.navPath) === cleanPath)
+    );
+    return matchedModule?.departmentTypes ?? [];
+  }, [context.allowedTypes, fromPath]);
+  const validationFailed = context.message === 'Unable to validate current department type.';
 
   const userId = authSlice.user?.id;
   const facilityId =
@@ -119,9 +151,10 @@ const ErrorDepartmentTypePage = () => {
         facilityName: ud.facilityName ?? null
       })
     );
-    // Same as the header switcher: reload so every screen reads the new department.
-    navigate(fromPath, { replace: true });
-    setTimeout(() => window.location.reload(), 50);
+    // Load the target screen fresh so every screen reads the new department.
+    // (An in-app navigate first would hit the route guard with the old department
+    // still cached and bounce back here before the reload.)
+    window.location.replace(fromPath);
   };
 
   const isChecking =
