@@ -8687,6 +8687,7 @@ export interface ClaimSettlementInvoiceLine {
   membershipStatus?: string | null;
   releaseReason?: string | null;
   releasedAt?: string | null;
+  claimType?: string | null;
 }
 
 export interface ClaimSettlementGroupDetail {

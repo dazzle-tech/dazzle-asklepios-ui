@@ -27,10 +27,12 @@ import { formatDateWithoutSeconds, formatEnumString } from '@/utils';
 
 import PatientSearchFields from './PatientSearchFields';
 import {
+  ALL_CLAIM_TYPES,
   EMPTY_PATIENT_SEARCH,
-  WASEEL_CLAIM_TYPE_OPTIONS,
+  STATEMENT_CLAIM_TYPE_OPTIONS,
   isProfessionalClaimType,
   subTypeOptionsForClaimType,
+  toClaimTypeParam,
   type PatientSearch
 } from './types';
 import { toPatientSearchParams } from './utils';
@@ -39,7 +41,7 @@ import { TbCopy } from "react-icons/tb";
 
 const PreClaimClinicalAndCodingReview: React.FC = () => {
   const [payerNphiesId, setPayerNphiesId] = useState<string | null>(null);
-  const [claimType, setClaimType] = useState<string | null>('PROFESSIONAL');
+  const [claimType, setClaimType] = useState<string | null>(ALL_CLAIM_TYPES);
   const [claimSubType, setClaimSubType] = useState<string | null>(null);
 
   const [dateRange, setDateRange] = useState<[Date, Date] | null>(
@@ -92,7 +94,7 @@ const PreClaimClinicalAndCodingReview: React.FC = () => {
       payerNphiesId: appliedPayerNphiesId,
       fromDate: appliedFromDate,
       toDate: appliedToDate,
-      claimType: appliedClaimType,
+      claimType: toClaimTypeParam(appliedClaimType),
       claimSubType: appliedClaimSubType,
       encounterDateFrom: appliedEncounterDateFrom,
       encounterDateTo: appliedEncounterDateTo,
@@ -175,7 +177,9 @@ const PreClaimClinicalAndCodingReview: React.FC = () => {
 
     setClaimType(nextType);
 
-    if (!isProfessionalClaimType(nextType)) {
+    if (nextType === ALL_CLAIM_TYPES) {
+      setClaimSubType(null);
+    } else if (!isProfessionalClaimType(nextType)) {
       setClaimSubType('OUTPATIENT');
     }
   };
@@ -210,6 +214,12 @@ const PreClaimClinicalAndCodingReview: React.FC = () => {
   };
 
   const columns = [
+    {
+      key: 'claimType',
+      title: 'Claim type',
+      width: 120,
+      render: (row: PendingClaimInvoiceResponse) => formatEnumString(row.claimType || '') || '-'
+    },
     {
       key: 'documentNumber',
       title: 'Invoice',
@@ -420,7 +430,7 @@ const PreClaimClinicalAndCodingReview: React.FC = () => {
                     fieldLabel="Type"
                     fieldName="claimType"
                     fieldType="select"
-                    selectData={WASEEL_CLAIM_TYPE_OPTIONS}
+                    selectData={STATEMENT_CLAIM_TYPE_OPTIONS}
                     selectDataLabel="label"
                     selectDataValue="value"
                     record={{ claimType }}

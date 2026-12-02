@@ -182,6 +182,13 @@ const SettlementGroupsPanel: React.FC<SettlementGroupsPanelProps> = ({ onSubmitt
       render: (row: ClaimSettlementGroupSummary) => row.payerName || row.payerNphiesId || '-'
     },
     {
+      key: 'claimType',
+      title: 'Claim type',
+      width: 120,
+      render: (row: ClaimSettlementGroupSummary) =>
+        row.claimType ? formatEnumString(row.claimType) : 'All'
+    },
+    {
       key: 'status',
       title: 'Status',
       width: 210,
@@ -273,6 +280,12 @@ const SettlementGroupsPanel: React.FC<SettlementGroupsPanelProps> = ({ onSubmitt
       title: 'Visit type',
       width: 110,
       render: (row: ClaimSettlementInvoiceLine) => formatEnumString(row.visitType || '') || '-'
+    },
+    {
+      key: 'claimType',
+      title: 'Claim type',
+      width: 110,
+      render: (row: ClaimSettlementInvoiceLine) => formatEnumString(row.claimType || '') || '-'
     },
     {
       key: 'membershipStatus',
