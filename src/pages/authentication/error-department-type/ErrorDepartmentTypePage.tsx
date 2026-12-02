@@ -7,11 +7,18 @@ import { useGetActiveUserDepartmentsByUserQuery } from '@/services/security/user
 import { setSelectedDepartment } from '@/reducers/authSlice';
 import React, { useEffect, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import * as errors from '@/images/errors';
 import { MODULES } from '@/config/modules-config';
 import './styles.less';
 import { formatEnumString } from '@/utils';
-import MyButton from '@/components/MyButton/MyButton';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import {
+  faArrowRight,
+  faArrowRightArrowLeft,
+  faDoorOpen,
+  faHouse,
+  faLocationDot,
+  faUserShield
+} from '@fortawesome/free-solid-svg-icons';
 import Translate from '@/components/Translate';
 
 const norm = (s?: string | null) => (s ?? '').toLowerCase().trim().replace(/^\/+/, '');
@@ -131,92 +138,134 @@ const ErrorDepartmentTypePage = () => {
   const currentTypeLabel = formatEnumString(department?.departmentType);
   const loadingOptions = isLoadingUserDepartments || isLoadingFacilityDepartments;
 
-  return (
-    <div className="error-page">
-      <div className="error-page__container">
-        <div className="error-page__image">
-          <img src={errors['Error403Img']} alt="Department type error" />
-        </div>
+  const initials = (name?: string | null) =>
+    (name ?? '?')
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map(w => w[0]?.toUpperCase())
+      .join('') || '?';
 
-        <div className="error-page__title">
-          <Translate>
-            {selectedDepartment?.departmentId
-              ? 'Switch your department to open this screen'
-              : 'Select a department to open this screen'}
-          </Translate>
+  return (
+    <div className="dtp">
+      <div className="dtp__blob dtp__blob--one" />
+      <div className="dtp__blob dtp__blob--two" />
+
+      <div className="dtp__card">
+        <div className="dtp__hero">
+          <div className="dtp__hero-icon">
+            <FontAwesomeIcon icon={faArrowRightArrowLeft} />
+          </div>
+          <div className="dtp__title">
+            <Translate>
+              {selectedDepartment?.departmentId
+                ? 'Switch your department to open this screen'
+                : 'Select a department to open this screen'}
+            </Translate>
+          </div>
+          <div className="dtp__subtitle">
+            <Translate>Each screen opens from the department type it belongs to.</Translate>
+          </div>
         </div>
 
         {validationFailed ? (
-          <div className="error-page__message">
+          <div className="dtp__notice">
             <Translate>Unable to validate current department type.</Translate>
           </div>
         ) : (
-          <div className="dept-compare">
-            <div className="dept-compare__box dept-compare__box--current">
-              <div className="dept-compare__label">
-                <Translate>You are working in</Translate>
+          <div className="dtp-route">
+            <div className="dtp-route__stop dtp-route__stop--from">
+              <span className="dtp-route__icon">
+                <FontAwesomeIcon icon={faLocationDot} />
+              </span>
+              <div>
+                <div className="dtp-route__label">
+                  <Translate>You are here</Translate>
+                </div>
+                <div className="dtp-route__value">{currentDepartmentName || '-'}</div>
+                {currentTypeLabel && <div className="dtp-route__type">{currentTypeLabel}</div>}
               </div>
-              <div className="dept-compare__value">{currentDepartmentName || '-'}</div>
-              {currentTypeLabel && <div className="dept-compare__type">{currentTypeLabel}</div>}
             </div>
 
-            <div className="dept-compare__arrow">&#8594;</div>
+            <div className="dtp-route__path" aria-hidden="true">
+              <span className="dtp-route__dot" />
+            </div>
 
-            <div className="dept-compare__box dept-compare__box--needed">
-              <div className="dept-compare__label">
-                <Translate>This screen needs a department of type</Translate>
+            <div className="dtp-route__stop dtp-route__stop--to">
+              <span className="dtp-route__icon">
+                <FontAwesomeIcon icon={faDoorOpen} />
+              </span>
+              <div>
+                <div className="dtp-route__label">
+                  <Translate>This screen needs</Translate>
+                </div>
+                <div className="dtp-route__value">{allowedLabel || '-'}</div>
               </div>
-              <div className="dept-compare__value">{allowedLabel || '-'}</div>
             </div>
           </div>
         )}
 
         {allowedLabel && (
-          <div className="dept-options">
+          <div className="dtp-options">
             {loadingOptions ? (
-              <div className="dept-options__hint">
+              <div className="dtp-options__hint">
                 <Translate>Loading departments...</Translate>
               </div>
             ) : compatibleDepartments.length > 0 ? (
               <>
-                <div className="dept-options__hint">
-                  <Translate>Switch to one of your departments below to continue:</Translate>
+                <div className="dtp-options__hint">
+                  <Translate>Pick one of your departments to continue</Translate>
                 </div>
-                <div className="dept-options__list">
+                <div className="dtp-options__grid">
                   {compatibleDepartments.map(ud => (
-                    <div
+                    <button
+                      type="button"
                       key={ud.id ?? `${ud.departmentId}-${ud.facilityId}`}
-                      className="dept-options__item"
+                      className="dtp-tile"
+                      onClick={() => switchTo(ud)}
                     >
-                      <div className="dept-options__name">
-                        <Translate>{ud.departmentName ?? 'Unnamed Department'}</Translate>
-                        {ud.isDefault && (
-                          <span className="dept-options__badge">
-                            <Translate>Default</Translate>
-                          </span>
-                        )}
-                      </div>
-                      <MyButton onClick={() => switchTo(ud)}>
-                        <Translate>Switch & continue</Translate>
-                      </MyButton>
-                    </div>
+                      <span className="dtp-tile__avatar">{initials(ud.departmentName)}</span>
+                      <span className="dtp-tile__body">
+                        <span className="dtp-tile__name">
+                          <Translate>{ud.departmentName ?? 'Unnamed Department'}</Translate>
+                        </span>
+                        <span className="dtp-tile__meta">
+                          {allowedLabel}
+                          {ud.isDefault && (
+                            <span className="dtp-tile__badge">
+                              <Translate>Default</Translate>
+                            </span>
+                          )}
+                        </span>
+                      </span>
+                      <span className="dtp-tile__go">
+                        <span className="dtp-tile__go-text">
+                          <Translate>Switch</Translate>
+                        </span>
+                        <FontAwesomeIcon icon={faArrowRight} />
+                      </span>
+                    </button>
                   ))}
                 </div>
               </>
             ) : (
-              <div className="dept-options__empty">
-                <Translate>
-                  You are not assigned to any department of this type. Ask your system administrator
-                  to add one to your account.
-                </Translate>
+              <div className="dtp__empty">
+                <FontAwesomeIcon icon={faUserShield} className="dtp__empty-icon" />
+                <div>
+                  <Translate>
+                    You are not assigned to any department of this type. Ask your system
+                    administrator to add one to your account.
+                  </Translate>
+                </div>
               </div>
             )}
           </div>
         )}
 
-        <MyButton appearance="ghost" onClick={() => navigate('/')}>
+        <button type="button" className="dtp__home" onClick={() => navigate('/')}>
+          <FontAwesomeIcon icon={faHouse} />
           <Translate>Take me home</Translate>
-        </MyButton>
+        </button>
       </div>
     </div>
   );
