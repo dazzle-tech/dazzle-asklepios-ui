@@ -114,7 +114,8 @@ export type SettlementGroupPage = {
 
 export type CreateSettlementGroupRequest = {
   financialDocumentIds: number[];
-  claimType: string;
+  /** Empty means every claim type: one statement line per invoice and claim type. */
+  claimType?: string | null;
   /** Empty means every sub type of the claim type. */
   claimSubType?: string | null;
 };

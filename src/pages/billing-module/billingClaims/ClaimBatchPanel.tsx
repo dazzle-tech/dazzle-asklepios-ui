@@ -17,10 +17,12 @@ import { notify, showSystemLoader, hideSystemLoader } from '@/utils/uiReducerAct
 import { formatDateWithoutSeconds, formatEnumString } from '@/utils';
 import PatientSearchFields from './PatientSearchFields';
 import {
+  ALL_CLAIM_TYPES,
   EMPTY_PATIENT_SEARCH,
-  WASEEL_CLAIM_TYPE_OPTIONS,
+  STATEMENT_CLAIM_TYPE_OPTIONS,
   isProfessionalClaimType,
   subTypeOptionsForClaimType,
+  toClaimTypeParam,
   type PatientSearch
 } from './types';
 import { toIsoDateString, toPatientSearchParams } from './utils';
@@ -52,12 +54,11 @@ const CLAIM_HISTORY_COLORS: Record<string, TagProps['color']> = {
   CLAIMED_BEFORE: 'violet'
 };
 
-const isSelectableInvoice = (row: PendingClaimInvoiceResponse) => row.selectable !== false;
 
 const ClaimBatchPanel: React.FC<ClaimBatchPanelProps> = ({ onSubmitted }) => {
   const dispatch = useAppDispatch();
   const [payerNphiesId, setPayerNphiesId] = useState<string | null>(null);
-  const [claimType, setClaimType] = useState<string | null>('PROFESSIONAL');
+  const [claimType, setClaimType] = useState<string | null>(ALL_CLAIM_TYPES);
   const [claimSubType, setClaimSubType] = useState<string | null>(null);
   const [dateRange, setDateRange] = useState<[Date, Date] | null>(currentMonthToTodayRange);
   const [encounterDateRange, setEncounterDateRange] = useState<[Date, Date] | null>(null);
@@ -84,7 +85,7 @@ const ClaimBatchPanel: React.FC<ClaimBatchPanelProps> = ({ onSubmitted }) => {
       payerNphiesId: appliedPayerNphiesId,
       fromDate: appliedFromDate,
       toDate: appliedToDate,
-      claimType: appliedClaimType,
+      claimType: toClaimTypeParam(appliedClaimType),
       claimSubType: appliedClaimSubType,
       encounterDateFrom: appliedEncounterDateFrom,
       encounterDateTo: appliedEncounterDateTo,
@@ -128,20 +129,40 @@ const ClaimBatchPanel: React.FC<ClaimBatchPanelProps> = ({ onSubmitted }) => {
   const handleClaimTypeChange = (value: { claimType: string | null }) => {
     const nextType = value.claimType;
     setClaimType(nextType);
-    if (!isProfessionalClaimType(nextType)) {
+    if (nextType === ALL_CLAIM_TYPES) {
+      setClaimSubType(null);
+    } else if (!isProfessionalClaimType(nextType)) {
       setClaimSubType('OUTPATIENT');
     }
   };
 
   const rows = pendingInvoicesPage?.content ?? [];
   const totalCount = pendingInvoicesPage?.totalElements ?? 0;
+  // With All, an invoice has a row per claim type and is selected as a whole
+  const lockedInvoiceIds = useMemo(
+    () =>
+      new Set(
+        rows
+          .filter(row => row.selectable === false)
+          .map(row => row.financialDocumentId)
+          .filter((id): id is number => id != null)
+      ),
+    [rows]
+  );
+  const isSelectableInvoice = (row: PendingClaimInvoiceResponse) =>
+    row.selectable !== false &&
+    (row.financialDocumentId == null || !lockedInvoiceIds.has(row.financialDocumentId));
   const selectableInvoiceIds = useMemo(
     () =>
-      rows
-        .filter(isSelectableInvoice)
-        .map(row => row.financialDocumentId)
-        .filter((id): id is number => id != null),
-    [rows]
+      Array.from(
+        new Set(
+          rows
+            .filter(isSelectableInvoice)
+            .map(row => row.financialDocumentId)
+            .filter((id): id is number => id != null)
+        )
+      ),
+    [rows, lockedInvoiceIds]
   );
   const selectedOnPageCount = selectableInvoiceIds.filter(id =>
     selectedInvoiceIds.includes(id)
@@ -209,7 +230,7 @@ const ClaimBatchPanel: React.FC<ClaimBatchPanelProps> = ({ onSubmitted }) => {
       dispatch(showSystemLoader());
       const result = await createSettlementGroup({
         financialDocumentIds: selectedInvoiceIds,
-        claimType: appliedClaimType,
+        claimType: toClaimTypeParam(appliedClaimType),
         claimSubType: appliedClaimSubType
       }).unwrap();
       const settlementNo = result.statement?.settlementNo;
@@ -336,6 +357,12 @@ const ClaimBatchPanel: React.FC<ClaimBatchPanelProps> = ({ onSubmitted }) => {
           tag
         );
       }
+    },
+    {
+      key: 'claimType',
+      title: 'Claim type',
+      width: 120,
+      render: (row: PendingClaimInvoiceResponse) => formatEnumString(row.claimType || '') || '-'
     },
     {
       key: 'documentNumber',
@@ -505,7 +532,7 @@ const ClaimBatchPanel: React.FC<ClaimBatchPanelProps> = ({ onSubmitted }) => {
               fieldLabel="Type"
               fieldName="claimType"
               fieldType="select"
-              selectData={WASEEL_CLAIM_TYPE_OPTIONS}
+              selectData={STATEMENT_CLAIM_TYPE_OPTIONS}
               selectDataLabel="label"
               selectDataValue="value"
               record={{ claimType }}

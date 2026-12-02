@@ -86,6 +86,17 @@ export const WASEEL_CLAIM_SUB_TYPE_OPTIONS = [
   { label: 'Emergency', value: 'EMERGENCY' }
 ];
 
+/** Statement of account for every claim type; the server gets no claim type for it. */
+export const ALL_CLAIM_TYPES = 'ALL';
+
+export const STATEMENT_CLAIM_TYPE_OPTIONS = [
+  { label: 'All', value: ALL_CLAIM_TYPES },
+  ...WASEEL_CLAIM_TYPE_OPTIONS
+];
+
+export const toClaimTypeParam = (claimType?: string | null) =>
+  claimType === ALL_CLAIM_TYPES ? null : claimType ?? null;
+
 export const isProfessionalClaimType = (claimType?: string | null) =>
   String(claimType ?? '').toUpperCase() === 'PROFESSIONAL';
 
