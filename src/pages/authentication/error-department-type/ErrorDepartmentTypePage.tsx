@@ -1,32 +1,68 @@
-import { useAppSelector } from '@/hooks';
-import { useLazyGetDepartmentByIdQuery } from '@/services/security/departmentService';
-import React, { useEffect } from 'react';
+import { useAppDispatch, useAppSelector } from '@/hooks';
+import {
+  useGetActiveDepartmentByFacilityListQuery,
+  useLazyGetDepartmentByIdQuery
+} from '@/services/security/departmentService';
+import { useGetActiveUserDepartmentsByUserQuery } from '@/services/security/userDepartmentsService';
+import { setSelectedDepartment } from '@/reducers/authSlice';
+import React, { useEffect, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import * as errors from '@/images/errors';
 import { MODULES } from '@/config/modules-config';
 import './styles.less';
 import { formatEnumString } from '@/utils';
-import MyButton from '@/components/MyButton/MyButton';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import {
+  faArrowRight,
+  faArrowRightArrowLeft,
+  faDoorOpen,
+  faHouse,
+  faLocationDot,
+  faUserShield
+} from '@fortawesome/free-solid-svg-icons';
+import Translate from '@/components/Translate';
 
 const norm = (s?: string | null) => (s ?? '').toLowerCase().trim().replace(/^\/+/, '');
+
+type UserDepartmentOption = {
+  id?: string | number;
+  departmentId?: string | number | null;
+  facilityId?: string | number | null;
+  departmentName?: string | null;
+  facilityName?: string | null;
+  isDefault?: boolean;
+};
 
 const ErrorDepartmentTypePage = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const authSlice = useAppSelector((s) => s.auth);
+  const dispatch = useAppDispatch();
+  const authSlice = useAppSelector(s => s.auth);
 
-  const code = 403;
   const selectedDepartment = authSlice.selectedDepartment;
-  const fromPath = location.state?.from || '/';
+  const fromPath: string = location.state?.from || '/';
+  const allowedTypes: string[] = location.state?.allowedTypes || [];
+  const validationFailed = location.state?.message === 'Unable to validate current department type.';
 
-  const message =
-    location.state?.message || 'Current Department type is not compatible with this module.';
-  const allowedTypes = location.state?.allowedTypes || [];
+  const userId = authSlice.user?.id;
+  const facilityId =
+    selectedDepartment?.facilityId ?? authSlice?.tenant?.selectedFacility?.id ?? null;
 
   const [
     getDepartmentById,
-    { data: department, isLoading, isFetching, isUninitialized },
+    { data: department, isLoading, isFetching, isUninitialized }
   ] = useLazyGetDepartmentByIdQuery();
+
+  const { data: userDepartments, isLoading: isLoadingUserDepartments } =
+    useGetActiveUserDepartmentsByUserQuery(
+      { userId: userId as number, facilityId: facilityId ?? 'no-facility' },
+      { skip: !userId }
+    );
+
+  const { data: facilityDepartments, isLoading: isLoadingFacilityDepartments } =
+    useGetActiveDepartmentByFacilityListQuery(
+      { facilityId: facilityId as number },
+      { skip: !facilityId }
+    );
 
   useEffect(() => {
     if (selectedDepartment?.departmentId && isUninitialized) {
@@ -51,12 +87,42 @@ const ErrorDepartmentTypePage = () => {
       String(x).toUpperCase()
     );
 
-    const isCompatible = moduleDepartmentTypes.includes(currentDepartmentType);
-
-    if (isCompatible) {
+    if (moduleDepartmentTypes.includes(currentDepartmentType)) {
       navigate(fromPath, { replace: true });
     }
   }, [department?.departmentType, fromPath, navigate]);
+
+  /** The user's own departments in this facility whose type can open the screen. */
+  const compatibleDepartments = useMemo(() => {
+    const allowed = allowedTypes.map(t => String(t).toUpperCase());
+    const typeById = new Map<string, string>();
+    (facilityDepartments ?? []).forEach((d: any) => {
+      if (d?.id != null) typeById.set(String(d.id), String(d.departmentType ?? '').toUpperCase());
+    });
+
+    return ((userDepartments ?? []) as UserDepartmentOption[]).filter(ud => {
+      if (ud.departmentId == null) return false;
+      if (facilityId != null && ud.facilityId != null && String(ud.facilityId) !== String(facilityId)) {
+        return false;
+      }
+      if (String(ud.departmentId) === String(selectedDepartment?.departmentId ?? '')) return false;
+      return allowed.includes(typeById.get(String(ud.departmentId)) ?? '');
+    });
+  }, [allowedTypes, facilityDepartments, userDepartments, facilityId, selectedDepartment?.departmentId]);
+
+  const switchTo = (ud: UserDepartmentOption) => {
+    dispatch(
+      setSelectedDepartment({
+        departmentId: ud.departmentId ?? null,
+        facilityId: ud.facilityId ?? null,
+        departmentName: ud.departmentName ?? null,
+        facilityName: ud.facilityName ?? null
+      })
+    );
+    // Same as the header switcher: reload so every screen reads the new department.
+    navigate(fromPath, { replace: true });
+    setTimeout(() => window.location.reload(), 50);
+  };
 
   const isChecking =
     !!selectedDepartment?.departmentId && (isUninitialized || isLoading || isFetching);
@@ -65,31 +131,138 @@ const ErrorDepartmentTypePage = () => {
     return null;
   }
 
+  const allowedLabel = allowedTypes.length
+    ? allowedTypes.map(formatEnumString).join(' / ')
+    : null;
+  const currentDepartmentName = selectedDepartment?.departmentName;
+  const currentTypeLabel = formatEnumString(department?.departmentType);
+  const loadingOptions = isLoadingUserDepartments || isLoadingFacilityDepartments;
+
+  const initials = (name?: string | null) =>
+    (name ?? '?')
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map(w => w[0]?.toUpperCase())
+      .join('') || '?';
+
   return (
-    <div className="error-page">
-      <div className="error-page__container">
-        <div className="error-page__image">
-          <img src={errors[`Error${code}Img`]} alt="Department type error" />
-        </div>
-
-        <div className="error-page__code">403</div>
-
-        <div className="error-page__title">Department Type Not Compatible</div>
-
-        <div className="error-page__message">{message}</div>
-
-        <div className="error-page__details">
-          <div>
-            <strong>Current Type:</strong> {formatEnumString(department?.departmentType) || 'N/A'}
+    <div className="dtp">
+      <div className="dtp__card">
+        <div className="dtp__hero">
+          <div className="dtp__hero-icon">
+            <FontAwesomeIcon icon={faArrowRightArrowLeft} />
           </div>
-          <div>
-            <strong>Allowed Types:</strong> {allowedTypes.length ? allowedTypes.map(formatEnumString).join(', ') : 'N/A'}
+          <div className="dtp__title">
+            <Translate>
+              {selectedDepartment?.departmentId
+                ? 'Switch your department to open this screen'
+                : 'Select a department to open this screen'}
+            </Translate>
+          </div>
+          <div className="dtp__subtitle">
+            <Translate>Each screen opens from the department type it belongs to.</Translate>
           </div>
         </div>
 
-        <MyButton onClick={() => navigate('/')}>
-          Take me home
-        </MyButton>
+        {validationFailed ? (
+          <div className="dtp__notice">
+            <Translate>Unable to validate current department type.</Translate>
+          </div>
+        ) : (
+          <div className="dtp-route">
+            <div className="dtp-route__stop dtp-route__stop--from">
+              <span className="dtp-route__icon">
+                <FontAwesomeIcon icon={faLocationDot} />
+              </span>
+              <div>
+                <div className="dtp-route__label">
+                  <Translate>You are here</Translate>
+                </div>
+                <div className="dtp-route__value">{currentDepartmentName || '-'}</div>
+                {currentTypeLabel && <div className="dtp-route__type">{currentTypeLabel}</div>}
+              </div>
+            </div>
+
+            <div className="dtp-route__arrow" aria-hidden="true">
+              <FontAwesomeIcon icon={faArrowRight} />
+            </div>
+
+            <div className="dtp-route__stop dtp-route__stop--to">
+              <span className="dtp-route__icon">
+                <FontAwesomeIcon icon={faDoorOpen} />
+              </span>
+              <div>
+                <div className="dtp-route__label">
+                  <Translate>This screen needs</Translate>
+                </div>
+                <div className="dtp-route__value">{allowedLabel || '-'}</div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {allowedLabel && (
+          <div className="dtp-options">
+            {loadingOptions ? (
+              <div className="dtp-options__hint">
+                <Translate>Loading departments...</Translate>
+              </div>
+            ) : compatibleDepartments.length > 0 ? (
+              <>
+                <div className="dtp-options__hint">
+                  <Translate>Pick one of your departments to continue</Translate>
+                </div>
+                <div className="dtp-options__grid">
+                  {compatibleDepartments.map(ud => (
+                    <button
+                      type="button"
+                      key={ud.id ?? `${ud.departmentId}-${ud.facilityId}`}
+                      className="dtp-tile"
+                      onClick={() => switchTo(ud)}
+                    >
+                      <span className="dtp-tile__avatar">{initials(ud.departmentName)}</span>
+                      <span className="dtp-tile__body">
+                        <span className="dtp-tile__name">
+                          <Translate>{ud.departmentName ?? 'Unnamed Department'}</Translate>
+                        </span>
+                        <span className="dtp-tile__meta">
+                          {allowedLabel}
+                          {ud.isDefault && (
+                            <span className="dtp-tile__badge">
+                              <Translate>Default</Translate>
+                            </span>
+                          )}
+                        </span>
+                      </span>
+                      <span className="dtp-tile__go">
+                        <span className="dtp-tile__go-text">
+                          <Translate>Switch</Translate>
+                        </span>
+                        <FontAwesomeIcon icon={faArrowRight} />
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <div className="dtp__empty">
+                <FontAwesomeIcon icon={faUserShield} className="dtp__empty-icon" />
+                <div>
+                  <Translate>
+                    You are not assigned to any department of this type. Ask your system
+                    administrator to add one to your account.
+                  </Translate>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        <button type="button" className="dtp__home" onClick={() => navigate('/')}>
+          <FontAwesomeIcon icon={faHouse} />
+          <Translate>Take me home</Translate>
+        </button>
       </div>
     </div>
   );
