@@ -29,6 +29,7 @@ import { useGetActiveDiagnosticTestsByTypeQuery } from "@/services/setup/diagnos
 import { useGetActiveProceduresByFacilityQuery } from "@/services/setup/procedure/procedureService";
 import { useGetFacilityByIdQuery } from "@/services/security/facilityService";
 import { formatEnumString } from "@/utils";
+import { MONEY_INPUT_DECIMALS } from '@/pages/billing-module/accounting/utils/billingAccountingUtils';
 
 type Props = {
   open: boolean;
@@ -594,6 +595,8 @@ const AddEditPriceListItem = ({ open, setOpen, priceList }: Props) => {
         required
         width={350}
         fieldType="number"
+        allowDecimal
+        maxDecimals={MONEY_INPUT_DECIMALS}
         fieldLabel="Price"
         fieldName="price"
         record={item}

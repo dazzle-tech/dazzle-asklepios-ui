@@ -306,6 +306,14 @@ export const financialDocumentAdjustmentService = createApi({
     'PatientBalance'
   ],
   endpoints: builder => ({
+    /** The insurance company the invoice is issued to, from its NPHIES payer setup. */
+    getInvoicePayerCompany: builder.query<InsurancePayerCompany, number>({
+      query: invoiceId => ({
+        url: `/api/patient/financial-documents/${invoiceId}/payer-company`,
+        method: 'GET'
+      })
+    }),
+
     getInvoiceLineItems: builder.query<InvoiceLineItem[], number>({
       query: invoiceId => ({
         url: `/api/patient/financial-documents/${invoiceId}/items`,
@@ -471,7 +479,21 @@ export const financialDocumentAdjustmentService = createApi({
   })
 });
 
+export type InsurancePayerCompany = {
+  nphiesId?: string | null;
+  name?: string | null;
+  nameAr?: string | null;
+  vatNumber?: string | null;
+  commercialRegistrationNo?: string | null;
+  headOfficeAddress?: string | null;
+  cityName?: string | null;
+  postalCode?: string | null;
+  /** Head office address, city and postal code, phone and email, one per line. */
+  addressLines?: string[] | null;
+};
+
 export const {
+  useLazyGetInvoicePayerCompanyQuery,
   useGetInvoiceLineItemsQuery,
   useLazyGetInvoiceLineItemsQuery,
   useGetInvoicePricingSummaryQuery,

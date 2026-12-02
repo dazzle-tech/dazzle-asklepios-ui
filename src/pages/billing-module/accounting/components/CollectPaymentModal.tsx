@@ -29,6 +29,7 @@ import {
   isWalletPaymentMethod,
   makeRequestId,
   mergeBillingPaymentMethodOptions,
+  MONEY_INPUT_DECIMALS,
   normalizeBillingError,
   resolveBillingPaymentCategory,
   resolvePaymentReceiptNumber,
@@ -151,7 +152,7 @@ const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
   const walletCollectPreview = computeWalletCollectAmounts(
     suggestedAmount,
     walletAvailable,
-    form.amount
+    Number(form.amount)
   );
 
   useEffect(() => {
@@ -173,7 +174,7 @@ const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
     setForm(previous => ({
       ...previous,
       amount: Number(
-        Math.min(suggestedAmount, walletAvailable, previous.amount || suggestedAmount).toFixed(2)
+        Math.min(suggestedAmount, walletAvailable, Number(previous.amount) || suggestedAmount).toFixed(2)
       )
     }));
   }, [open, isWalletMethod, suggestedAmount, walletAvailable]);
@@ -207,12 +208,12 @@ const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
       }
     }
 
-    if (!isWalletMethod && (!form.amount || form.amount <= 0)) {
+    if (!isWalletMethod && !(Number(form.amount) > 0)) {
       dispatch(notify({ msg: 'Enter a payment amount greater than zero.', sev: 'warning' }));
       return;
     }
 
-    if (!isWalletMethod && roundMoney(form.amount) > suggestedAmount) {
+    if (!isWalletMethod && roundMoney(Number(form.amount)) > suggestedAmount) {
       dispatch(
         notify({
           msg: `Amount cannot exceed the selected balance of ${formatMoney(suggestedAmount, currency)}.`,
@@ -451,6 +452,8 @@ const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
               <MyInput
                 column
                 fieldType="number"
+                allowDecimal
+                maxDecimals={MONEY_INPUT_DECIMALS}
                 fieldLabel={isWalletMethod ? 'Amount to apply from wallet' : 'Amount'}
                 fieldName="amount"
                 record={form}
@@ -460,17 +463,12 @@ const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
                     return;
                   }
 
-                  const rawAmount = Number(nextRecord.amount ?? 0);
-                  const cappedAmount = Math.min(
-                    Math.max(0, rawAmount),
-                    suggestedAmount,
-                    walletAvailable
+                  const maxAmount = Math.min(suggestedAmount, walletAvailable);
+                  setForm(
+                    Number(nextRecord.amount ?? 0) > maxAmount
+                      ? { ...nextRecord, amount: Number(maxAmount.toFixed(2)) }
+                      : nextRecord
                   );
-
-                  setForm({
-                    ...nextRecord,
-                    amount: Number(cappedAmount.toFixed(2))
-                  });
                 }}
                 width="100%"
               />

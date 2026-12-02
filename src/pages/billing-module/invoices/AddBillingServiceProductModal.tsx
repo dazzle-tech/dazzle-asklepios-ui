@@ -18,6 +18,7 @@ import type { PatientServiceAndProduct } from '@/types/model-types-new';
 import type { InvoiceLineAdjustmentRequest, InvoiceLineItem } from '@/services/billing/financialDocumentAdjustmentService';
 import { inferInvoiceScopeAdjustments } from './invoiceLinePricingUtils';
 import { uncoveredInsuranceWarningText } from '@/components/UncoveredInsuranceWarning';
+import { MONEY_INPUT_DECIMALS } from '@/pages/billing-module/accounting/utils/billingAccountingUtils';
 
 export type PendingNewServiceLine = InvoiceLineAdjustmentRequest & {
   tempId: string;
@@ -609,6 +610,8 @@ const AddBillingServiceProductModal: React.FC<AddBillingServiceProductModalProps
           fieldName="unitPrice"
           fieldLabel="Unit price (price list)"
           fieldType="number"
+          allowDecimal
+          maxDecimals={MONEY_INPUT_DECIMALS}
           record={record}
           setRecord={setRecord}
           width="100%"
