@@ -159,7 +159,7 @@ const StartTeleConsultation = ({
                 prefixIcon={() => <FontAwesomeIcon icon={faVideo} />}
                 loading={false}
               >
-                Start Call
+                Join Call
               </MyButton>
             </div>
 

@@ -91,7 +91,8 @@ const statusOptions = [
   { label: 'In call', value: 'IN_CALL' },
   { label: 'Completed', value: 'COMPLETED' },
   { label: 'Rejected', value: 'REJECTED' },
-  { label: 'Cancelled', value: 'CANCELLED' }
+  { label: 'Cancelled', value: 'CANCELLED' },
+  { label: 'No show', value: 'NO_SHOW' }
 ];
 
 const priorityOptions = [
@@ -111,7 +112,8 @@ const requestStatusColors: Record<string, string> = {
   IN_CALL: '#0EA5E9',
   COMPLETED: '#45B887',
   REJECTED: '#DC2626',
-  CANCELLED: '#98A2B4'
+  CANCELLED: '#98A2B4',
+  NO_SHOW: '#F97316'
 };
 
 const priorityColors: Record<string, string> = {
