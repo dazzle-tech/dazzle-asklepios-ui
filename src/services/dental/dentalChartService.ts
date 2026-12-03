@@ -7,6 +7,7 @@ import type {
   ChartInventoryUpdateDTO,
   ChartUpdateDTO,
   DentalChartResponseDTO,
+  OralFindingsUpdateDTO,
   ProgressNoteDTO,
   ProgressNoteSaveDTO,
   ToothActionCancelDTO,
@@ -57,6 +58,19 @@ export const dentalChartService = createApi({
       }),
       invalidatesTags: ['DentalChart'],
       onQueryStarted: onQueryStarted,
+      transformResponse: (response: any) => response
+    }),
+
+    // Saves only the visit's intra/extra-oral findings; the open chart is not refetched.
+    updateOralFindings: builder.mutation<
+      DentalChartResponseDTO,
+      { chartId: number; body: OralFindingsUpdateDTO }
+    >({
+      query: ({ chartId, body }) => ({
+        url: `/api/patient/dental/charts/${chartId}/oral-findings`,
+        method: 'PUT',
+        body
+      }),
       transformResponse: (response: any) => response
     }),
 
@@ -172,6 +186,7 @@ export const {
   useGetOrCreateChartForEncounterQuery,
   useGetChartByIdQuery,
   useUpdateChartMutation,
+  useUpdateOralFindingsMutation,
   useSaveChartInventoryMutation,
   useGetChartInventoryHistoryQuery,
   useSaveToothActionMutation,

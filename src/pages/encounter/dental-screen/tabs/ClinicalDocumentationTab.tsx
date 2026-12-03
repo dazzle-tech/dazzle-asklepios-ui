@@ -11,6 +11,7 @@ import PatientPlan from '@/pages/encounter/medical-notes-and-assessments/patient
 import MedicalHistory from '@/pages/encounter/encounter-component/patient-history/MedicalHistory/MedicalHistory';
 import PainAssessment from '@/pages/encounter/encounter-pre-observations-new/observations/PainAssessment';
 import FieldAuditHistoryModal from '@/pages/encounter/encounter-component/s.o.a.p/FieldAuditHistory';
+import OralExaminationSections from './OralExaminationSections';
 
 import { useAppDispatch } from '@/hooks';
 import { notify } from '@/utils/uiReducerActions';
@@ -275,6 +276,8 @@ const ClinicalDocumentationTab: React.FC<ClinicalDocumentationTabProps> = ({
             }
           />
         </div>
+
+        <OralExaminationSections encounterId={encounterIdNumber} disabled={Boolean(edit)} />
 
         <div className="cd-section cd-section--full">
           <SectionContainer

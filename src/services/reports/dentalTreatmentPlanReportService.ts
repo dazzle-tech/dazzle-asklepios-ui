@@ -18,8 +18,24 @@ export const dentalTreatmentPlanReportService = createApi({
         },
         responseHandler: response => response.blob()
       })
+    }),
+    getDentalVisitReportPdf: builder.query<
+      Blob,
+      { encounterId: number; lang?: string; scanIds?: number[]; xrayIds?: number[] }
+    >({
+      query: ({ encounterId, lang = 'en', scanIds = [], xrayIds = [] }) => ({
+        url: `/api/analytics/dental-visit-reports/${encounterId}/pdf`,
+        method: 'GET',
+        params: {
+          lang,
+          ...(scanIds.length ? { scanIds: scanIds.join(',') } : {}),
+          ...(xrayIds.length ? { xrayIds: xrayIds.join(',') } : {})
+        },
+        responseHandler: response => response.blob()
+      })
     })
   })
 });
 
-export const { useLazyGetDentalTreatmentPlanPdfQuery } = dentalTreatmentPlanReportService;
+export const { useLazyGetDentalTreatmentPlanPdfQuery, useLazyGetDentalVisitReportPdfQuery } =
+  dentalTreatmentPlanReportService;
