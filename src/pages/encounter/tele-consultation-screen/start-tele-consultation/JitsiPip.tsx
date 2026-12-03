@@ -1,6 +1,7 @@
 import { Rnd } from 'react-rnd';
 import { JitsiMeeting } from '@jitsi/react-sdk';
 import React, { useRef } from 'react';
+import config from '../../../../../app-config';
 
 export default function FloatingPiPJitsi({
   roomName,
@@ -14,6 +15,8 @@ export default function FloatingPiPJitsi({
   onClose: () => void;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const domain = config.jitsiDomain;
+  const jwt = config.jitsiJwt?.trim() || undefined;
 
   return (
     <Rnd
@@ -41,10 +44,24 @@ export default function FloatingPiPJitsi({
         </div>
         <div style={{ flex: 1 }}>
           <JitsiMeeting
-            domain="meet.jit.si"
+            domain={domain}
             roomName={roomName}
+            jwt={jwt}
             userInfo={{ displayName, email }}
-            configOverwrite={{ prejoinPageEnabled: false }}
+            configOverwrite={{
+              prejoinPageEnabled: false,
+              prejoinConfig: { enabled: false },
+              enableWelcomePage: false,
+              requireDisplayName: false,
+              disableDeepLinking: true,
+              startWithAudioMuted: false,
+              startWithVideoMuted: false
+            }}
+            interfaceConfigOverwrite={{
+              SHOW_JITSI_WATERMARK: false,
+              SHOW_WATERMARK_FOR_GUESTS: false,
+              DISABLE_JOIN_LEAVE_NOTIFICATIONS: true
+            }}
             getIFrameRef={n => {
               if (n) n.style.height = '100%';
             }}

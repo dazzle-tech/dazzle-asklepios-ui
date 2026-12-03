@@ -2,6 +2,11 @@ window.APP_CONFIG = {
  backendBaseURL: "http://localhost:8080",
     // backendBaseURL: "https://asklepiosapi.nereuscloud.de",
 
+  // Public meet.jit.si requires moderator login. Use a no-auth host or your self-hosted Jitsi.
+  // Production: set this to your own Jitsi domain (ENABLE_AUTH=0) or JaaS domain + jwt.
+  jitsiDomain: "meet.ffmuc.net",
+  jitsiJwt: "",
+
   tenantId: "1",
   tenantSecurityToken: "4994",
   stimulsoftProxyUrl: "/proxy",
