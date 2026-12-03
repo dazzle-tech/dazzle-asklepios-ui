@@ -8,7 +8,8 @@ export type TeleconsultationRequestStatus =
   | 'IN_CALL'
   | 'COMPLETED'
   | 'REJECTED'
-  | 'CANCELLED';
+  | 'CANCELLED'
+  | 'NO_SHOW';
 
 export type TeleconsultationPriority = 'NORMAL' | 'URGENT';
 
@@ -23,6 +24,7 @@ export type TeleconsultationRequest = {
   chiefComplaint: string;
   priority: TeleconsultationPriority;
   status: TeleconsultationRequestStatus;
+  appointmentId?: number | null;
   encounterId?: number | null;
   encounterNumber?: string | null;
   visitStatus?: string | null;

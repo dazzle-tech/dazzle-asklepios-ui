@@ -76,10 +76,13 @@ export default function FloatingPiPJitsi({
               prejoinConfig: { enabled: false },
               enableWelcomePage: false,
               requireDisplayName: false,
-              disableDeepLinking: true
+              disableDeepLinking: true,
+              startWithAudioMuted: false,
+              startWithVideoMuted: false
             }}
             interfaceConfigOverwrite={{
               SHOW_JITSI_WATERMARK: false,
+              SHOW_WATERMARK_FOR_GUESTS: false,
               DISABLE_JOIN_LEAVE_NOTIFICATIONS: true
             }}
             onApiReady={api => {

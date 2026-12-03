@@ -118,7 +118,6 @@ const StartTeleConsultation = ({
     () => `asklepios-teleconsultation-${visitId || 'room'}`,
     [visitId]
   );
-  // const meetingUrl = `https://meet.jit.si/${roomName}`;
 
   const dispatch = useDispatch();
   const displayName = sliceauth?.user?.firstName + ' ' + sliceauth?.user?.lastName;
@@ -163,7 +162,7 @@ const StartTeleConsultation = ({
                 prefixIcon={() => <FontAwesomeIcon icon={faVideo} />}
                 loading={false}
               >
-                Start Call
+                Join Call
               </MyButton>
             </div>
 
