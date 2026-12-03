@@ -300,6 +300,15 @@ const defaultNurseMedicalSheetsInfo = (
             </Whisper>
           </div>
         )}
+
+        <MyInput
+          column
+          fieldLabel="Teleconsultation"
+          fieldType="checkbox"
+          fieldName="teleconsultationEnabled"
+          record={department}
+          setRecord={setDepartment}
+        />
       </div>
 
       {department?.appointable && (

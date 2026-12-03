@@ -143,7 +143,7 @@ const ERBedBoard = lazy (() => import ( './pages/encounter/ER-triage-new/ER-bed-
 const QuickVisitNew = lazy (() => import ( './pages/encounter/ER-triage-new/Triage/QuickVisit'));
 const ViewTriageNew = lazy (() => import ( './pages/encounter/ER-triage-new/Triage/ViewTriage'));
 const NeonatesPainAssessment = lazy (() => import ( './pages/encounter/neonates-pain-assessment/NeonatesPainAssessment'));
-const TeleconsultationScreen = lazy (() => import ( './pages/encounter/tele-consultation-screen'));
+const TeleconsultationScreen = lazy (() => import ( './pages/encounter/tele-consultation-screen/TeleconsultationRequestsPage'));
 const StartTeleConsultation = lazy (() => import ( './pages/encounter/tele-consultation-screen/start-tele-consultation'));
 const DepartmentStock = lazy (() => import ( './pages/Inpatient/departmentStock/DepartmentStock'));
 const InpatientList = lazy (() => import ( './pages/Inpatient/inpatientList'));
@@ -239,6 +239,7 @@ const Facilities = lazy (() => import ( './pages/system-configurations/facilitie
 const UsersNew = lazy (() => import ( './pages/system-configurations/users-setup-new'));
 const FacilityPatients = lazy (() => import ( './pages/patient/facility-patients/FacilityPatients'));
 const EncounterStatusManagement = lazy(() => import('./pages/patient/encounter-status-management'));
+const DiagnosticWalkIn = lazy(() => import('./pages/diagnostic-walk-in'));
 const PatientsEncounters = lazy (() => import ( './pages/patient/PatientsEncounters/PatientsEncounters'));
 import 'survey-core/survey-core.min.css';
 import 'survey-creator-core/survey-creator-core.min.css';
@@ -421,6 +422,8 @@ function ParentPermissionGuard() {
         replace
         state={{
           from: path,
+          fromSearch: location.search,
+          fromState: location.state ?? null,
           message: 'Please select a department first.',
           currentType: null,
           allowedTypes: moduleDepartmentTypes
@@ -440,6 +443,8 @@ function ParentPermissionGuard() {
         replace
         state={{
           from: path,
+          fromSearch: location.search,
+          fromState: location.state ?? null,
           message: 'Unable to validate current department type.',
           currentType: null,
           allowedTypes: moduleDepartmentTypes
@@ -464,6 +469,8 @@ function ParentPermissionGuard() {
         replace
         state={{
           from: path,
+          fromSearch: location.search,
+          fromState: location.state ?? null,
           message: 'Current Department type is not compatible with this module.',
           currentType: currentDepartmentType,
           allowedTypes: allowedDepartmentTypes
@@ -840,6 +847,7 @@ const App = () => {
 
               <Route path="facility-patients" element={<FacilityPatients />} />
               <Route path="encounter-status-management" element={<EncounterStatusManagement />} />
+              <Route path="diagnostic-walk-in" element={<DiagnosticWalkIn />} />
               <Route path="patients-encounters-list" element={<PatientsEncounters />} />
               <Route path="patient-complaints" element={<PatientComplaintsPage />} />
               <Route path="price-list" element={<PriceLists />} />

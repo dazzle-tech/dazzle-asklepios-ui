@@ -263,6 +263,16 @@ export const departmentService = createApi({
       query: ({ facilityId }) => `/api/setup/department/facility/${facilityId}/active/list`,
     }),
 
+    // GET /api/setup/department/facility/{facilityId}/active-teleconsultation/list
+    getActiveTeleconsultationDepartmentByFacilityList: builder.query<
+      DepartmentResponseVM[],
+      { facilityId: number | string }
+    >({
+      query: ({ facilityId }) =>
+        `/api/setup/department/facility/${facilityId}/active-teleconsultation/list`,
+      providesTags: ['Department']
+    }),
+
     // GET /api/setup/department/bookable-departments
     getBookableDepartmentsForLoggedInUser: builder.query<Department[], void>({
       query: () => '/api/setup/department/bookable-departments',
@@ -392,6 +402,8 @@ export const {
   useToggleDepartmentIsActiveMutation,
   useGetActiveDepartmentByFacilityListQuery,
   useLazyGetActiveDepartmentByFacilityListQuery,
+  useGetActiveTeleconsultationDepartmentByFacilityListQuery,
+  useLazyGetActiveTeleconsultationDepartmentByFacilityListQuery,
   useGetBookableDepartmentsForLoggedInUserQuery,
   useLazyGetBookableDepartmentsForLoggedInUserQuery,
   useGetAllDepartmentsWithoutPaginationQuery,

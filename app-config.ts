@@ -4,6 +4,10 @@ declare global {
       backendBaseURL?: string;
       tenantId?: string;
       tenantSecurityToken?: string;
+      /** Jitsi Meet host without protocol, e.g. meet.ffmuc.net or your self-hosted domain; avoid meet.jit.si because it forces moderator login. */
+      jitsiDomain?: string;
+      /** Optional JWT for self-hosted / JaaS moderator auth. Leave empty for anonymous hosts. */
+      jitsiJwt?: string;
       stimulsoftLicenseKey?: string;
       stimulsoftDashboardLicenseKey?: string;
       stimulsoftProxyUrl?: string;
@@ -33,6 +37,9 @@ const config = {
     window.APP_CONFIG?.tenantId || '1',
   tenantSecurityToken:
     window.APP_CONFIG?.tenantSecurityToken || '4994',
+  /** Avoid meet.jit.si — it forces moderator login on every new room. */
+  jitsiDomain: window.APP_CONFIG?.jitsiDomain || 'meet.ffmuc.net',
+  jitsiJwt: window.APP_CONFIG?.jitsiJwt || '',
   stimulsoftLicenseKey: window.APP_CONFIG?.stimulsoftLicenseKey || '',
   stimulsoftDashboardLicenseKey:
     window.APP_CONFIG?.stimulsoftDashboardLicenseKey || '',

@@ -461,6 +461,7 @@ export const MODULES: Module[] =
         { name: "Files Merge", code: "FILES_MERGE", description: "", icon: "FaFolderTree", viewOrder: 3, navPath: "merge-patient-files" },
         { name: "Facility Patients", code: "FACILITY_PATIENTS", description: "", icon: "FaFilePen", viewOrder: 4, navPath: "facility-patients" },
         { name: "Encounters List", code: "ENCOUNTERS_LIST", description: "", icon: "FaList", viewOrder: 4, navPath: "patients-encounters-list" },
+        { name: "Lab & Rad Walk-in", code: "DIAGNOSTIC_WALK_IN", description: "Register walk-in patients for lab / radiology tests", icon: "FaFlaskVial", viewOrder: 5, navPath: "diagnostic-walk-in" },
         moduleReportsScreen("PATIENT"),
       ],
     },
@@ -509,12 +510,12 @@ export const MODULES: Module[] =
       ],
     },
     {
-      name: "Telemedicine",
+      name: "Teleconsultation",
       description: "",
       icon: "FaVideo",
       viewOrder: 4,
       screens: [{
-        name: "Tele Consultations Requests",
+        name: "Teleconsultation Requests",
         code: "TELE_CONSULTATIONS_REQUESTS",
         description: "",
         icon: "FaVideo",
