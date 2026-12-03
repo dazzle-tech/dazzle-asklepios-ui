@@ -5,6 +5,32 @@ import { PatientEncounter, PatientEncounterDischarge, PatientEncounterFieldAudit
 
 type Id = number | string;
 
+/**
+ * Follow up details of a visit for the Payment screen (GET /encounter/{id}/follow-up), checked against the
+ * coverage being chosen; null when the visit is not a follow up of a Follow Up Setup episode.
+ */
+export type FollowUpVisitInfo = {
+  encounterId: number;
+  episodeId: number;
+  indexEncounterId: number;
+  indexEncounterNumber?: string | null;
+  indexVisitDate?: string | null;
+  /** Coverage the follow up rules belong to, e.g. "Insurance - Bupa" or "Cash" */
+  firstVisitCoverage: string;
+  /** false = billed as a regular visit; outsideRulesReason says why */
+  underRules: boolean;
+  outsideRulesReason?: string | null;
+  followUpNumber?: number | null;
+  maxFollowUps: number;
+  periodDays: number;
+  periodStart: 'INDEX_VISIT' | 'LAST_VISIT' | string;
+  billingType: 'CASH' | 'INSURANCE' | string;
+  feeMode?: 'FULL' | 'FREE' | 'DISCOUNT' | null;
+  feeDiscountType?: 'PERCENTAGE' | 'FIXED_AMOUNT' | null;
+  feeDiscountValue?: number | null;
+  rules?: { ruleType: string; ruleOption: string }[];
+};
+
 export type DiagnosticCheckoutResultLine = {
   name?: string | null;
   value?: string | null;
@@ -1027,6 +1053,22 @@ export const patientEncounterService = createApi({
       }),
       providesTags: (_res, _err, { id }) => [{ type: 'PatientEncounter', id }]
     }),
+    // 204 (no body) when the visit is not a follow up of a Follow Up Setup episode
+    getEncounterFollowUp: builder.query<
+      FollowUpVisitInfo | null,
+      { id: Id; coverageType?: string | null; patientInsuranceId?: Id | null }
+    >({
+      query: ({ id, coverageType, patientInsuranceId }) => ({
+        url: `/api/patient/encounter/${id}/follow-up`,
+        method: 'GET',
+        params: {
+          coverageType: coverageType || undefined,
+          patientInsuranceId: patientInsuranceId || undefined
+        }
+      }),
+      transformResponse: (response: FollowUpVisitInfo | '' | null) => (response ? response : null),
+      providesTags: (_res, _err, { id }) => [{ type: 'PatientEncounter', id }]
+    }),
     getEncounterByNumber: builder.query<PatientEncounter, { encounterNumber: string }>({
       query: ({ encounterNumber }) => ({
         url: `/api/patient/encounter/by-number/${encodeURIComponent(encounterNumber)}`,
@@ -1248,6 +1290,7 @@ export const {
   useLazyCountTodayEncountersByFacilityQuery,
   useGetPreviousEncountersSameDepartmentQuery,
   useLazyGetPreviousEncountersSameDepartmentQuery,
+  useGetEncounterFollowUpQuery,
 
   useStartEncounterMutation,
   useLazyGetEncounterPreAuthorizationLockQuery,

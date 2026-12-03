@@ -1,0 +1,96 @@
+.follow-up-setup-modal-form {
+  .follow-up-row {
+    display: flex;
+    gap: 1.5vw;
+    margin-bottom: 1vw;
+    box-sizing: border-box;
+
+    > * {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+  }
+
+  .follow-up-hint {
+    margin-bottom: 1vw;
+    color: var(--primary-gray);
+    font-size: 0.85rem;
+  }
+
+  /* ---------- Follow Up Fees step ---------- */
+
+  .follow-up-fees-intro {
+    margin-bottom: 14px;
+    color: var(--primary-gray);
+    font-size: 0.85rem;
+    line-height: 1.5;
+
+    p {
+      margin: 0 0 4px;
+    }
+
+    ul {
+      margin: 0;
+      padding-inline-start: 18px;
+    }
+  }
+
+  .follow-up-fee-card {
+    border: 1px solid var(--rs-border-primary, #e5e5ea);
+    border-radius: 10px;
+    padding: 12px 14px 4px;
+    margin-bottom: 12px;
+    background: var(--rs-bg-card, transparent);
+  }
+
+  .follow-up-fee-card__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+
+  .follow-up-fee-card__title {
+    font-weight: 600;
+    color: var(--primary-blue);
+  }
+
+  .follow-up-fee-card__badge {
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 2px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+
+    &.is-full {
+      background: #f0efec;
+      color: #5c5b57;
+    }
+
+    &.is-free {
+      background: #e5f4e4;
+      color: #1b7a50;
+    }
+
+    &.is-discount {
+      background: #e7f1fb;
+      color: #1d5fa6;
+    }
+  }
+
+  /* One column for the fee alone; three aligned columns when a discount is chosen */
+  .follow-up-fee-card__fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    align-items: start;
+
+    &.has-discount {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .my-input-container {
+      margin-bottom: 8px;
+    }
+  }
+}
