@@ -30,6 +30,13 @@ const numberOrDefault = (value: number | string | undefined, fallback: number): 
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
 };
 
+/** Reject empty values and unresolved envsubst placeholders like ${JITSI_DOMAIN}. */
+const stringOrDefault = (value: string | undefined, fallback: string): string => {
+  const trimmed = value?.trim() ?? '';
+  if (!trimmed || /^\$\{[^}]+\}$/.test(trimmed)) return fallback;
+  return trimmed;
+};
+
 const config = {
   backendBaseURL:
     window.APP_CONFIG?.backendBaseURL || 'http://asklepiosapi.nereuscloud.de',
@@ -38,8 +45,8 @@ const config = {
   tenantSecurityToken:
     window.APP_CONFIG?.tenantSecurityToken || '4994',
   /** Avoid meet.jit.si — it forces moderator login on every new room. */
-  jitsiDomain: window.APP_CONFIG?.jitsiDomain || 'meet.ffmuc.net',
-  jitsiJwt: window.APP_CONFIG?.jitsiJwt || '',
+  jitsiDomain: stringOrDefault(window.APP_CONFIG?.jitsiDomain, 'meet.ffmuc.net'),
+  jitsiJwt: stringOrDefault(window.APP_CONFIG?.jitsiJwt, ''),
   stimulsoftLicenseKey: window.APP_CONFIG?.stimulsoftLicenseKey || '',
   stimulsoftDashboardLicenseKey:
     window.APP_CONFIG?.stimulsoftDashboardLicenseKey || '',
