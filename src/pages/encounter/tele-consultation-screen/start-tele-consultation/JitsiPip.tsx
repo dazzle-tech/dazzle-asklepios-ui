@@ -1,17 +1,26 @@
 import { Rnd } from 'react-rnd';
-import { JitsiMeeting } from '@jitsi/react-sdk';
-import React, { useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import config from '../../../../../app-config';
-import {
-  useMarkTeleconsultationPatientJoinedMutation,
-  useMarkTeleconsultationPatientLeftMutation
-} from '@/services/encounter/teleconsultationRequestService';
+
+const DEFAULT_DOMAIN = 'meet.ffmuc.net';
+
+function resolveDomain(value?: string) {
+  const trimmed = value?.trim() ?? '';
+  if (!trimmed || /^\$\{[^}]+\}$/.test(trimmed)) return DEFAULT_DOMAIN;
+  return trimmed;
+}
+
+function buildMeetingUrl(domain: string, roomName: string, displayName: string, email: string) {
+  const hashParts = ['config.prejoinPageEnabled=false', 'config.prejoinConfig.enabled=false'];
+  if (displayName) hashParts.push(`userInfo.displayName="${encodeURIComponent(displayName)}"`);
+  if (email) hashParts.push(`userInfo.email="${encodeURIComponent(email)}"`);
+  return `https://${domain}/${encodeURIComponent(roomName)}#${hashParts.join('&')}`;
+}
 
 export default function FloatingPiPJitsi({
   roomName,
   displayName,
   email,
-  requestId,
   onClose
 }: {
   roomName: string;
@@ -20,101 +29,82 @@ export default function FloatingPiPJitsi({
   requestId?: number;
   onClose: () => void;
 }) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const remoteParticipantsRef = useRef<Set<string>>(new Set());
-  const domain =
-    !config.jitsiDomain || /^\$\{[^}]+\}$/.test(config.jitsiDomain)
-      ? 'meet.ffmuc.net'
-      : config.jitsiDomain;
-  const jwt =
-    !config.jitsiJwt?.trim() || /^\$\{[^}]+\}$/.test(config.jitsiJwt.trim())
-      ? undefined
-      : config.jitsiJwt.trim();
-  const [markPatientJoined] = useMarkTeleconsultationPatientJoinedMutation();
-  const [markPatientLeft] = useMarkTeleconsultationPatientLeftMutation();
+  const callWindowRef = useRef<Window | null>(null);
+  const domain = resolveDomain(config.jitsiDomain);
+  const meetingUrl = buildMeetingUrl(domain, roomName, displayName, email);
 
-  const reportJoined = () => {
-    if (!requestId) return;
-    markPatientJoined(requestId)
-      .unwrap()
-      .catch(() => undefined);
+  const openCallWindow = () => {
+    if (callWindowRef.current && !callWindowRef.current.closed) {
+      callWindowRef.current.focus();
+      return callWindowRef.current;
+    }
+    // Portrait-ish popup matching the preferred call window size.
+    const width = 480;
+    const height = 720;
+    const left = Math.max(40, Math.round((window.screenAvailWidth - width) / 2 - 220));
+    const top = Math.max(40, Math.round((window.screenAvailHeight - height) / 2));
+    const win = window.open(
+      meetingUrl,
+      `asklepios-jitsi-${roomName}`,
+      `popup=yes,width=${width},height=${height},left=${left},top=${top},noopener,noreferrer`
+    );
+    callWindowRef.current = win;
+    return win;
   };
 
-  const reportLeft = () => {
-    if (!requestId) return;
-    markPatientLeft(requestId)
-      .unwrap()
-      .catch(() => undefined);
+  useEffect(() => {
+    openCallWindow();
+    const timer = window.setInterval(() => {
+      if (callWindowRef.current?.closed) {
+        callWindowRef.current = null;
+      }
+    }, 1000);
+    return () => {
+      window.clearInterval(timer);
+      if (callWindowRef.current && !callWindowRef.current.closed) {
+        callWindowRef.current.close();
+      }
+      callWindowRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [meetingUrl]);
+
+  const handleClose = () => {
+    if (callWindowRef.current && !callWindowRef.current.closed) {
+      callWindowRef.current.close();
+    }
+    callWindowRef.current = null;
+    onClose();
   };
 
   return (
     <Rnd
-      default={{ x: window.innerWidth - 420, y: 100, width: 600, height: 400 }}
+      default={{ x: window.innerWidth - 360, y: 100, width: 320, height: 140 }}
       bounds="window"
-      minWidth={320}
-      minHeight={200}
+      minWidth={280}
+      minHeight={120}
       dragHandleClassName="jitsi-float-header"
       style={{
         zIndex: 1000,
         background: '#111',
+        color: '#fff',
         borderRadius: 8,
         boxShadow: '0 8px 24px rgba(0,0,0,.25)'
       }}
     >
-      <div ref={containerRef} style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+      <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
         <div
           className="jitsi-float-header"
-          style={{ display: 'flex', justifyContent: 'space-between', padding: 6 }}
+          style={{ display: 'flex', justifyContent: 'space-between', padding: 8 }}
         >
           <strong>Call</strong>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button onClick={onClose}>Close</button>
-          </div>
+          <button onClick={handleClose}>Close</button>
         </div>
-        <div style={{ flex: 1 }}>
-          <JitsiMeeting
-            domain={domain}
-            roomName={roomName}
-            jwt={jwt}
-            userInfo={{ displayName, email }}
-            configOverwrite={{
-              prejoinPageEnabled: false,
-              prejoinConfig: { enabled: false },
-              enableWelcomePage: false,
-              requireDisplayName: false,
-              disableDeepLinking: true,
-              startWithAudioMuted: false,
-              startWithVideoMuted: false
-            }}
-            interfaceConfigOverwrite={{
-              SHOW_JITSI_WATERMARK: false,
-              SHOW_WATERMARK_FOR_GUESTS: false,
-              DISABLE_JOIN_LEAVE_NOTIFICATIONS: true
-            }}
-            onApiReady={api => {
-              remoteParticipantsRef.current = new Set();
-
-              api.addEventListener('participantJoined', (participant: { id?: string }) => {
-                const id = participant?.id;
-                if (!id) return;
-                const remotes = remoteParticipantsRef.current;
-                const wasEmpty = remotes.size === 0;
-                remotes.add(id);
-                if (wasEmpty) reportJoined();
-              });
-
-              api.addEventListener('participantLeft', (participant: { id?: string }) => {
-                const id = participant?.id;
-                if (!id) return;
-                const remotes = remoteParticipantsRef.current;
-                remotes.delete(id);
-                if (remotes.size === 0) reportLeft();
-              });
-            }}
-            getIFrameRef={n => {
-              if (n) n.style.height = '100%';
-            }}
-          />
+        <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ fontSize: 13, opacity: 0.9 }}>
+            Meeting opened in a new window ({domain}).
+          </div>
+          <button onClick={openCallWindow}>Reopen call window</button>
         </div>
       </div>
     </Rnd>

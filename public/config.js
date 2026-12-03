@@ -1,11 +1,11 @@
 window.APP_CONFIG = {
- backendBaseURL: "http://localhost:8080",
-    // backendBaseURL: "https://asklepiosapi.nereuscloud.de",
+   backendBaseURL: "http://localhost:8080",
+ //  backendBaseURL: "https://asklepiosapi.nereuscloud.de",
 
-  // Avoid meet.jit.si (moderator login). Prefer a no-auth host or your self-hosted Jitsi.
-  // Production: use your own Jitsi domain (ENABLE_AUTH=0) or a JaaS domain with JWT.
+  // Separate call window (meet.ffmuc.net cannot be iframe-embedded).
   jitsiDomain: "meet.ffmuc.net",
   jitsiJwt: "",
+  jitsiEmbedMode: "window",
 
   tenantId: "1",
   tenantSecurityToken: "4994",

@@ -231,9 +231,9 @@ const TeleconsultationRequestsPage = () => {
     },
     {
       skip: !facilityId,
-      refetchOnMountOrArgChange: true,
-      // Keep patient-in-call highlights fresh while any live calls are open.
-      pollingInterval: 5000
+      refetchOnMountOrArgChange: false,
+      refetchOnFocus: false,
+      refetchOnReconnect: false
     }
   );
 
