@@ -11,8 +11,13 @@ import {
   faFileWaveform,
   faRectangleXmark,
   faEye,
-  faVialCircleCheck
+  faVialCircleCheck,
+  faFilePen,
+  faFolderOpen,
+  faFileCircleCheck,
+  faClockRotateLeft
 } from '@fortawesome/free-solid-svg-icons';
+import useVisitAmendment from '@/pages/patient/encounter-status-management/useVisitAmendment';
 import AdvancedSearchFilters from '@/components/AdvancedSearchFilters';
 import { Badge, Form, Panel, Tooltip, Whisper } from 'rsuite';
 import RefillModalComponent from '@/pages/Inpatient/departmentStock/refill-component';
@@ -79,7 +84,7 @@ import CollectSambleModal from '@/pages/appointments-new/scheduling-screen/compo
 // import '@/pages/patient/patient-emr/emr-tables/modal-view-only.less';
 const PENDING_ENCOUNTER_ACTION_KEY = 'encounter-list.pending-encounter-action';
 
-type EncounterAction = 'goToVisit' | 'viewVisit' | 'diagnosticsResults' | 'preVisitObservations';
+type EncounterAction = 'goToVisit' | 'viewVisit' | 'diagnosticsResults' | 'preVisitObservations' | 'openAmendment';
 
 const toISODate = (d: Date | string | null | undefined) => {
   if (!d) return undefined;
@@ -649,6 +654,13 @@ const EncounterList = () => {
       };
     });
   }, [tableData, patientMap, practitionerMap]);
+
+  // Amend Visit / Open / Finish / History for closed visits, shared with Encounter Status Management
+  const amendment = useVisitAmendment({
+    encounters: normalizedTableData,
+    onOpenEncounter: (row, amendmentOpen) => (amendmentOpen ? handleOpenAmendment(row) : handleViewVisit(row)),
+    onFinished: () => refetchEncounters()
+  });
   const getEncounterId = (row: any) => row?.id ?? null;
 
   /**
@@ -822,6 +834,33 @@ const EncounterList = () => {
       }
     });
   };
+  // Opens a closed visit whose amendment is open, the same way Encounter Status Management does
+  const handleOpenAmendment = async (encounterData: any) => {
+    if (switchToEncounterDepartment(encounterData, 'openAmendment')) return;
+    dispatch(showSystemLoader());
+    const fullPatient = await fetchPatientForEncounter(encounterData);
+    dispatch(hideSystemLoader());
+
+    if (!fullPatient) {
+      dispatch(notify({ msg: 'Failed to load patient data.', sev: 'error' }));
+      return;
+    }
+
+    const encounter = encounterData;
+    dispatch(setEncounter(encounter));
+    dispatch(setPatient(fullPatient));
+
+    navigate('/encounter', {
+      state: {
+        info: 'toEncounter',
+        fromPage: 'EncounterList',
+        patient: fullPatient,
+        encounter,
+        isAmendmentOpen: true
+      }
+    });
+  };
+
   const handleGoToDiagnosticsResults = async (encounterData: any) => {
     if (switchToEncounterDepartment(encounterData, 'diagnosticsResults')) return;
     dispatch(showSystemLoader());
@@ -896,7 +935,8 @@ const EncounterList = () => {
       goToVisit: handleGoToVisit,
       viewVisit: handleViewVisit,
       diagnosticsResults: handleGoToDiagnosticsResults,
-      preVisitObservations: handleGoToPreVisitObservations
+      preVisitObservations: handleGoToPreVisitObservations,
+      openAmendment: handleOpenAmendment
     };
     if (pending.action && actions[pending.action]) {
       setLocalEncounter(pending.encounter);
@@ -1347,6 +1387,48 @@ const EncounterList = () => {
                 </div>
               </Whisper>
             )}
+            {amendment.canAmend(row) && (
+              <Whisper trigger="hover" placement="top" speaker={<Tooltip>Amend Visit</Tooltip>}>
+                <div>
+                  <MyButton size="small" onClick={() => amendment.askAmend(row)}>
+                    <FontAwesomeIcon icon={faFilePen} />
+                  </MyButton>
+                </div>
+              </Whisper>
+            )}
+            {amendment.canOpenAmendment(row) && (
+              <Whisper trigger="hover" placement="top" speaker={<Tooltip>Open Amendment</Tooltip>}>
+                <div>
+                  <MyButton
+                    size="small"
+                    onClick={() => {
+                      setLocalEncounter(row);
+                      handleOpenAmendment(row);
+                    }}
+                  >
+                    <FontAwesomeIcon icon={faFolderOpen} />
+                  </MyButton>
+                </div>
+              </Whisper>
+            )}
+            {amendment.canFinish(row) && (
+              <Whisper trigger="hover" placement="top" speaker={<Tooltip>Finish Amendment</Tooltip>}>
+                <div>
+                  <MyButton size="small" appearance="ghost" onClick={() => amendment.askFinish(row)}>
+                    <FontAwesomeIcon icon={faFileCircleCheck} />
+                  </MyButton>
+                </div>
+              </Whisper>
+            )}
+            {amendment.hasHistory(row) && (
+              <Whisper trigger="hover" placement="top" speaker={<Tooltip>Amendment History</Tooltip>}>
+                <div>
+                  <MyButton size="small" appearance="ghost" onClick={() => amendment.showHistory(row)}>
+                    <FontAwesomeIcon icon={faClockRotateLeft} />
+                  </MyButton>
+                </div>
+              </Whisper>
+            )}
             {canSeePrint && (
               <Whisper trigger="hover" placement="top" speaker={tooltipPrint}>
                 <div>
@@ -1721,6 +1803,7 @@ const EncounterList = () => {
             onPageChange={handlePageChange}
             onRowsPerPageChange={handleRowsPerPageChange}
           />
+          {amendment.modals}
           <MyModal
             open={openRefillModal}
             setOpen={setOpenRefillModal}
