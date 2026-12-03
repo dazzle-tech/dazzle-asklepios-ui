@@ -22,8 +22,14 @@ export default function FloatingPiPJitsi({
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const remoteParticipantsRef = useRef<Set<string>>(new Set());
-  const domain = config.jitsiDomain || 'meet.ffmuc.net';
-  const jwt = config.jitsiJwt?.trim() || undefined;
+  const domain =
+    !config.jitsiDomain || /^\$\{[^}]+\}$/.test(config.jitsiDomain)
+      ? 'meet.ffmuc.net'
+      : config.jitsiDomain;
+  const jwt =
+    !config.jitsiJwt?.trim() || /^\$\{[^}]+\}$/.test(config.jitsiJwt.trim())
+      ? undefined
+      : config.jitsiJwt.trim();
   const [markPatientJoined] = useMarkTeleconsultationPatientJoinedMutation();
   const [markPatientLeft] = useMarkTeleconsultationPatientLeftMutation();
 
