@@ -1,10 +1,10 @@
-import { useAppDispatch, useAppSelector } from '@/hooks';
+import { useAppSelector } from '@/hooks';
 import {
   useGetActiveDepartmentByFacilityListQuery,
   useLazyGetDepartmentByIdQuery
 } from '@/services/security/departmentService';
 import { useGetActiveUserDepartmentsByUserQuery } from '@/services/security/userDepartmentsService';
-import { setSelectedDepartment } from '@/reducers/authSlice';
+import { useSelectDepartment } from '@/components/DepartmentSwitcher/useSelectDepartment';
 import React, { useEffect, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { MODULES } from '@/config/modules-config';
@@ -34,6 +34,8 @@ type UserDepartmentOption = {
 
 type PageContext = {
   from?: string;
+  fromSearch?: string;
+  fromState?: unknown;
   message?: string;
   allowedTypes?: string[];
 };
@@ -43,7 +45,7 @@ const CONTEXT_KEY = 'errorDepartmentTypeContext';
 const ErrorDepartmentTypePage = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const dispatch = useAppDispatch();
+  const selectDepartment = useSelectDepartment();
   const authSlice = useAppSelector(s => s.auth);
 
   const selectedDepartment = authSlice.selectedDepartment;
@@ -53,7 +55,11 @@ const ErrorDepartmentTypePage = () => {
   const context = useMemo(() => {
     const state = (location.state ?? {}) as PageContext;
     if (state.from) {
-      sessionStorage.setItem(CONTEXT_KEY, JSON.stringify(state));
+      try {
+        sessionStorage.setItem(CONTEXT_KEY, JSON.stringify(state));
+      } catch {
+        /* screen state that can't be stored: route state still has it */
+      }
       return state;
     }
     try {
@@ -102,27 +108,23 @@ const ErrorDepartmentTypePage = () => {
     }
   }, [selectedDepartment?.departmentId, isUninitialized, getDepartmentById]);
 
+  // Once the selected department fits (e.g. right after a switch + reload),
+  // go back to the screen with the query and state it was opened with.
   useEffect(() => {
-    if (!fromPath) return;
-    if (!department?.departmentType) return;
-
-    const cleanPath = norm(fromPath.split('?')[0]);
-
-    const matchedModule = MODULES.find((m: any) =>
-      (m.screens ?? []).some((s: any) => norm(s.navPath) === cleanPath)
-    );
-
-    if (!matchedModule?.departmentTypes?.length) return;
+    if (!context.from) return;
+    if (!department?.departmentType || !allowedTypes.length) return;
 
     const currentDepartmentType = String(department.departmentType).toUpperCase();
-    const moduleDepartmentTypes = matchedModule.departmentTypes.map((x: string) =>
-      String(x).toUpperCase()
-    );
+    const fits = allowedTypes.some(t => String(t).toUpperCase() === currentDepartmentType);
 
-    if (moduleDepartmentTypes.includes(currentDepartmentType)) {
-      navigate(fromPath, { replace: true });
+    if (fits) {
+      sessionStorage.removeItem(CONTEXT_KEY);
+      navigate(`${fromPath}${context.fromSearch ?? ''}`, {
+        replace: true,
+        state: context.fromState ?? undefined
+      });
     }
-  }, [department?.departmentType, fromPath, navigate]);
+  }, [department?.departmentType, allowedTypes, context, fromPath, navigate]);
 
   /** The user's own departments in this facility whose type can open the screen. */
   const compatibleDepartments = useMemo(() => {
@@ -142,19 +144,10 @@ const ErrorDepartmentTypePage = () => {
     });
   }, [allowedTypes, facilityDepartments, userDepartments, facilityId, selectedDepartment?.departmentId]);
 
+  // Same action as the header switcher: save the department and reload this page in place.
+  // The reload keeps this page's history state; the effect above then returns to the screen.
   const switchTo = (ud: UserDepartmentOption) => {
-    dispatch(
-      setSelectedDepartment({
-        departmentId: ud.departmentId ?? null,
-        facilityId: ud.facilityId ?? null,
-        departmentName: ud.departmentName ?? null,
-        facilityName: ud.facilityName ?? null
-      })
-    );
-    // Load the target screen fresh so every screen reads the new department.
-    // (An in-app navigate first would hit the route guard with the old department
-    // still cached and bounce back here before the reload.)
-    window.location.replace(fromPath);
+    selectDepartment(ud, { reload: true });
   };
 
   const isChecking =

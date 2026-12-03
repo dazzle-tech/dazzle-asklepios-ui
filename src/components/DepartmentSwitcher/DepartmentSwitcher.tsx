@@ -1,9 +1,9 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { Divider, Popover, Whisper } from 'rsuite';
-import { useAppDispatch, useAppSelector } from '@/hooks';
-import { setSelectedDepartment } from '@/reducers/authSlice';
+import { useAppSelector } from '@/hooks';
 import { useGetActiveUserDepartmentsByUserQuery } from '@/services/security/userDepartmentsService';
 import Translate from '../Translate';
+import { useSelectDepartment } from './useSelectDepartment';
 
 export type SyncedDepartment = {
   departmentId?: string | number | null;
@@ -66,7 +66,7 @@ const DepartmentSwitcher = ({
   beforeSelect
 }: DepartmentSwitcherProps) => {
   const mode = useAppSelector((state: any) => state.ui.mode);
-  const dispatch = useAppDispatch();
+  const applyDepartment = useSelectDepartment();
   const authSlice = useAppSelector(state => state.auth);
 
   const [openedOnce, setOpenedOnce] = useState(false);
@@ -130,14 +130,9 @@ const DepartmentSwitcher = ({
       }
 
       beforeSelect?.(nextDepartment);
-      dispatch(setSelectedDepartment(nextDepartment));
+      applyDepartment(nextDepartment, { reload: reloadOnSelect });
 
-      if (reloadOnSelect) {
-        setTimeout(() => {
-          window.location.reload();
-        }, 50);
-        return;
-      }
+      if (reloadOnSelect) return;
 
       afterSelect?.();
     },
@@ -146,7 +141,7 @@ const DepartmentSwitcher = ({
       selectedDepartment?.facilityId,
       beforeSelect,
       afterSelect,
-      dispatch,
+      applyDepartment,
       reloadOnSelect,
       onClose
     ]
