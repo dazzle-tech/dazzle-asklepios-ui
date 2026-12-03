@@ -147,7 +147,14 @@ const StartTeleConsultation = ({
                         callStartedBy: sliceauth.user?.login
                       }).unwrap();
                     }
-                    dispatch(startCall({ roomName, displayName, email }));
+                    dispatch(
+                      startCall({
+                        roomName,
+                        displayName,
+                        email,
+                        requestId: requestId ? Number(requestId) : undefined
+                      })
+                    );
                   } catch (error) {
                     dispatch(notify({ msg: extractApiErrorMessage(error), sev: 'error' }));
                   }

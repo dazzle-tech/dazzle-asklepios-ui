@@ -2,21 +2,44 @@ import { Rnd } from 'react-rnd';
 import { JitsiMeeting } from '@jitsi/react-sdk';
 import React, { useRef } from 'react';
 import config from '../../../../../app-config';
+import {
+  useMarkTeleconsultationPatientJoinedMutation,
+  useMarkTeleconsultationPatientLeftMutation
+} from '@/services/encounter/teleconsultationRequestService';
 
 export default function FloatingPiPJitsi({
   roomName,
   displayName,
   email,
+  requestId,
   onClose
 }: {
   roomName: string;
   displayName: string;
   email: string;
+  requestId?: number;
   onClose: () => void;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const domain = config.jitsiDomain;
+  const remoteParticipantsRef = useRef<Set<string>>(new Set());
+  const domain = config.jitsiDomain || 'meet.ffmuc.net';
   const jwt = config.jitsiJwt?.trim() || undefined;
+  const [markPatientJoined] = useMarkTeleconsultationPatientJoinedMutation();
+  const [markPatientLeft] = useMarkTeleconsultationPatientLeftMutation();
+
+  const reportJoined = () => {
+    if (!requestId) return;
+    markPatientJoined(requestId)
+      .unwrap()
+      .catch(() => undefined);
+  };
+
+  const reportLeft = () => {
+    if (!requestId) return;
+    markPatientLeft(requestId)
+      .unwrap()
+      .catch(() => undefined);
+  };
 
   return (
     <Rnd
@@ -61,6 +84,26 @@ export default function FloatingPiPJitsi({
               SHOW_JITSI_WATERMARK: false,
               SHOW_WATERMARK_FOR_GUESTS: false,
               DISABLE_JOIN_LEAVE_NOTIFICATIONS: true
+            }}
+            onApiReady={api => {
+              remoteParticipantsRef.current = new Set();
+
+              api.addEventListener('participantJoined', (participant: { id?: string }) => {
+                const id = participant?.id;
+                if (!id) return;
+                const remotes = remoteParticipantsRef.current;
+                const wasEmpty = remotes.size === 0;
+                remotes.add(id);
+                if (wasEmpty) reportJoined();
+              });
+
+              api.addEventListener('participantLeft', (participant: { id?: string }) => {
+                const id = participant?.id;
+                if (!id) return;
+                const remotes = remoteParticipantsRef.current;
+                remotes.delete(id);
+                if (remotes.size === 0) reportLeft();
+              });
             }}
             getIFrameRef={n => {
               if (n) n.style.height = '100%';

@@ -43,6 +43,8 @@ export type TeleconsultationRequest = {
   callStartedBy?: string | null;
   callEndedAt?: string | null;
   callEndedBy?: string | null;
+  patientJoinedAt?: string | null;
+  patientInCall?: boolean;
   completedAt?: string | null;
   completedBy?: string | null;
 };
@@ -147,6 +149,20 @@ export const teleconsultationRequestService = createApi({
       }),
       invalidatesTags: ['TeleconsultationRequest']
     }),
+    markTeleconsultationPatientJoined: builder.mutation<TeleconsultationRequest, number>({
+      query: id => ({
+        url: `/api/patient/teleconsultation-requests/${id}/patient-joined`,
+        method: 'POST'
+      }),
+      invalidatesTags: ['TeleconsultationRequest']
+    }),
+    markTeleconsultationPatientLeft: builder.mutation<TeleconsultationRequest, number>({
+      query: id => ({
+        url: `/api/patient/teleconsultation-requests/${id}/patient-left`,
+        method: 'POST'
+      }),
+      invalidatesTags: ['TeleconsultationRequest']
+    }),
     endTeleconsultationCall: builder.mutation<TeleconsultationRequest, number>({
       query: id => ({
         url: `/api/patient/teleconsultation-requests/${id}/end-call`,
@@ -187,6 +203,8 @@ export const {
   useRejectTeleconsultationRequestMutation,
   useCancelTeleconsultationRequestMutation,
   useStartTeleconsultationCallMutation,
+  useMarkTeleconsultationPatientJoinedMutation,
+  useMarkTeleconsultationPatientLeftMutation,
   useEndTeleconsultationCallMutation,
   useCompleteTeleconsultationRequestMutation,
   useSaveTeleconsultationProgressNoteMutation

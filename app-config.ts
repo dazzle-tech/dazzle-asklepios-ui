@@ -4,7 +4,7 @@ declare global {
       backendBaseURL?: string;
       tenantId?: string;
       tenantSecurityToken?: string;
-      /** Jitsi Meet host without protocol, e.g. meet.ffmuc.net or your self-hosted domain. */
+      /** Jitsi Meet host without protocol, e.g. meet.ffmuc.net or your self-hosted domain; avoid meet.jit.si because it forces moderator login. */
       jitsiDomain?: string;
       /** Optional JWT for self-hosted / JaaS moderator auth. Leave empty for anonymous hosts. */
       jitsiJwt?: string;
