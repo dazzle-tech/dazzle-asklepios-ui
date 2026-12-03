@@ -47,9 +47,6 @@ import { useGetEncounterByIdQuery } from '@/services/encounters/patientEncounter
 import { useGetPatientByIdQuery } from '@/services/patient/patientService';
 import { useEndTeleconsultationCallMutation } from '@/services/encounter/teleconsultationRequestService';
 
-import { JitsiMeeting } from '@jitsi/react-sdk';
-import FloatingPiPJitsi from './JitsiPip';
-import { slice } from 'lodash';
 import { startCall } from '@/store/callSlice';
 import { useDispatch } from 'react-redux';
 
@@ -121,7 +118,6 @@ const StartTeleConsultation = ({
     () => `asklepios-teleconsultation-${visitId || 'room'}`,
     [visitId]
   );
-  // const meetingUrl = `https://meet.jit.si/${roomName}`;
 
   const dispatch = useDispatch();
   const displayName = sliceauth?.user?.firstName + ' ' + sliceauth?.user?.lastName;
