@@ -11,6 +11,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import React, { useMemo, useState } from 'react';
 import { Checkbox, Divider, Form, Row } from 'rsuite';
 
+import AiBadge from '@/components/AiBadge/AiBadge';
 import MyButton from '@/components/MyButton/MyButton';
 import MyInput from '@/components/MyInput';
 import MyModal from '@/components/MyModal/MyModal';
@@ -273,9 +274,7 @@ const DiagnosticsOrderHeader: React.FC<Props> = props => {
                   >
                     Sign &amp; Submit
                   </MyButton>
-                  <span className="mv-submit__badge" aria-hidden="true">
-                    AI
-                  </span>
+                  <AiBadge />
                 </span>
               </AiTooltip>
 
