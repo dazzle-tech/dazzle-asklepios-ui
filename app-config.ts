@@ -4,6 +4,15 @@ declare global {
       backendBaseURL?: string;
       tenantId?: string;
       tenantSecurityToken?: string;
+      /** Jitsi Meet host without protocol, e.g. meet.ffmuc.net or your self-hosted domain. */
+      jitsiDomain?: string;
+      /** Optional JWT for self-hosted / JaaS moderator auth. Leave empty for anonymous hosts. */
+      jitsiJwt?: string;
+      /**
+       * window = popup (needed for public hosts that block iframes, e.g. meet.ffmuc.net).
+       * iframe = embedded PiP (use with your own Jitsi that allows frame-ancestors).
+       */
+      jitsiEmbedMode?: string;
       stimulsoftLicenseKey?: string;
       stimulsoftDashboardLicenseKey?: string;
       stimulsoftProxyUrl?: string;
@@ -26,6 +35,13 @@ const numberOrDefault = (value: number | string | undefined, fallback: number): 
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
 };
 
+/** Reject empty values and unresolved envsubst placeholders like ${JITSI_DOMAIN}. */
+const stringOrDefault = (value: string | undefined, fallback: string): string => {
+  const trimmed = value?.trim() ?? '';
+  if (!trimmed || /^\$\{[^}]+\}$/.test(trimmed)) return fallback;
+  return trimmed;
+};
+
 const config = {
   backendBaseURL:
     window.APP_CONFIG?.backendBaseURL || 'http://asklepiosapi.nereuscloud.de',
@@ -33,6 +49,9 @@ const config = {
     window.APP_CONFIG?.tenantId || '1',
   tenantSecurityToken:
     window.APP_CONFIG?.tenantSecurityToken || '4994',
+  jitsiDomain: stringOrDefault(window.APP_CONFIG?.jitsiDomain, 'meet.ffmuc.net'),
+  jitsiJwt: stringOrDefault(window.APP_CONFIG?.jitsiJwt, ''),
+  jitsiEmbedMode: stringOrDefault(window.APP_CONFIG?.jitsiEmbedMode, 'window'),
   stimulsoftLicenseKey: window.APP_CONFIG?.stimulsoftLicenseKey || '',
   stimulsoftDashboardLicenseKey:
     window.APP_CONFIG?.stimulsoftDashboardLicenseKey || '',

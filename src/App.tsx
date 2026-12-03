@@ -421,6 +421,8 @@ function ParentPermissionGuard() {
         replace
         state={{
           from: path,
+          fromSearch: location.search,
+          fromState: location.state ?? null,
           message: 'Please select a department first.',
           currentType: null,
           allowedTypes: moduleDepartmentTypes
@@ -440,6 +442,8 @@ function ParentPermissionGuard() {
         replace
         state={{
           from: path,
+          fromSearch: location.search,
+          fromState: location.state ?? null,
           message: 'Unable to validate current department type.',
           currentType: null,
           allowedTypes: moduleDepartmentTypes
@@ -464,6 +468,8 @@ function ParentPermissionGuard() {
         replace
         state={{
           from: path,
+          fromSearch: location.search,
+          fromState: location.state ?? null,
           message: 'Current Department type is not compatible with this module.',
           currentType: currentDepartmentType,
           allowedTypes: allowedDepartmentTypes

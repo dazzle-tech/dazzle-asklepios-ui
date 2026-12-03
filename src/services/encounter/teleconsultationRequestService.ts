@@ -8,7 +8,8 @@ export type TeleconsultationRequestStatus =
   | 'IN_CALL'
   | 'COMPLETED'
   | 'REJECTED'
-  | 'CANCELLED';
+  | 'CANCELLED'
+  | 'NO_SHOW';
 
 export type TeleconsultationPriority = 'NORMAL' | 'URGENT';
 
@@ -23,6 +24,7 @@ export type TeleconsultationRequest = {
   chiefComplaint: string;
   priority: TeleconsultationPriority;
   status: TeleconsultationRequestStatus;
+  appointmentId?: number | null;
   encounterId?: number | null;
   encounterNumber?: string | null;
   visitStatus?: string | null;
@@ -41,6 +43,8 @@ export type TeleconsultationRequest = {
   callStartedBy?: string | null;
   callEndedAt?: string | null;
   callEndedBy?: string | null;
+  patientJoinedAt?: string | null;
+  patientInCall?: boolean;
   completedAt?: string | null;
   completedBy?: string | null;
 };
@@ -145,6 +149,20 @@ export const teleconsultationRequestService = createApi({
       }),
       invalidatesTags: ['TeleconsultationRequest']
     }),
+    markTeleconsultationPatientJoined: builder.mutation<TeleconsultationRequest, number>({
+      query: id => ({
+        url: `/api/patient/teleconsultation-requests/${id}/patient-joined`,
+        method: 'POST'
+      }),
+      invalidatesTags: ['TeleconsultationRequest']
+    }),
+    markTeleconsultationPatientLeft: builder.mutation<TeleconsultationRequest, number>({
+      query: id => ({
+        url: `/api/patient/teleconsultation-requests/${id}/patient-left`,
+        method: 'POST'
+      }),
+      invalidatesTags: ['TeleconsultationRequest']
+    }),
     endTeleconsultationCall: builder.mutation<TeleconsultationRequest, number>({
       query: id => ({
         url: `/api/patient/teleconsultation-requests/${id}/end-call`,
@@ -185,6 +203,8 @@ export const {
   useRejectTeleconsultationRequestMutation,
   useCancelTeleconsultationRequestMutation,
   useStartTeleconsultationCallMutation,
+  useMarkTeleconsultationPatientJoinedMutation,
+  useMarkTeleconsultationPatientLeftMutation,
   useEndTeleconsultationCallMutation,
   useCompleteTeleconsultationRequestMutation,
   useSaveTeleconsultationProgressNoteMutation
