@@ -4,6 +4,9 @@ declare global {
       backendBaseURL?: string;
       tenantId?: string;
       tenantSecurityToken?: string;
+      /** Jitsi Meet host without protocol (avoid meet.jit.si — it forces moderator login). */
+      jitsiDomain?: string;
+      jitsiJwt?: string;
       stimulsoftLicenseKey?: string;
       stimulsoftDashboardLicenseKey?: string;
       stimulsoftProxyUrl?: string;
@@ -33,6 +36,8 @@ const config = {
     window.APP_CONFIG?.tenantId || '1',
   tenantSecurityToken:
     window.APP_CONFIG?.tenantSecurityToken || '4994',
+  jitsiDomain: window.APP_CONFIG?.jitsiDomain || 'meet.ffmuc.net',
+  jitsiJwt: window.APP_CONFIG?.jitsiJwt || '',
   stimulsoftLicenseKey: window.APP_CONFIG?.stimulsoftLicenseKey || '',
   stimulsoftDashboardLicenseKey:
     window.APP_CONFIG?.stimulsoftDashboardLicenseKey || '',

@@ -47,9 +47,6 @@ import { useGetEncounterByIdQuery } from '@/services/encounters/patientEncounter
 import { useGetPatientByIdQuery } from '@/services/patient/patientService';
 import { useEndTeleconsultationCallMutation } from '@/services/encounter/teleconsultationRequestService';
 
-import { JitsiMeeting } from '@jitsi/react-sdk';
-import FloatingPiPJitsi from './JitsiPip';
-import { slice } from 'lodash';
 import { startCall } from '@/store/callSlice';
 import { useDispatch } from 'react-redux';
 
@@ -151,7 +148,14 @@ const StartTeleConsultation = ({
                         callStartedBy: sliceauth.user?.login
                       }).unwrap();
                     }
-                    dispatch(startCall({ roomName, displayName, email }));
+                    dispatch(
+                      startCall({
+                        roomName,
+                        displayName,
+                        email,
+                        requestId: requestId ? Number(requestId) : undefined
+                      })
+                    );
                   } catch (error) {
                     dispatch(notify({ msg: extractApiErrorMessage(error), sev: 'error' }));
                   }

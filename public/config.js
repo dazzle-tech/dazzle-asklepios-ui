@@ -2,6 +2,10 @@ window.APP_CONFIG = {
  backendBaseURL: "http://localhost:8080",
     // backendBaseURL: "https://asklepiosapi.nereuscloud.de",
 
+  // Avoid meet.jit.si (moderator login). Prefer self-hosted Jitsi in production.
+  jitsiDomain: "meet.ffmuc.net",
+  jitsiJwt: "",
+
   tenantId: "1",
   tenantSecurityToken: "4994",
   stimulsoftProxyUrl: "/proxy",

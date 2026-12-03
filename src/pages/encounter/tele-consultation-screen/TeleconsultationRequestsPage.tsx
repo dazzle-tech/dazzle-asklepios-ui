@@ -227,7 +227,12 @@ const TeleconsultationRequestsPage = () => {
       page,
       size
     },
-    { skip: !facilityId, refetchOnMountOrArgChange: true }
+    {
+      skip: !facilityId,
+      refetchOnMountOrArgChange: true,
+      // Keep patient-in-call highlights fresh while any live calls are open.
+      pollingInterval: 5000
+    }
   );
 
   const [acceptRequest] = useAcceptTeleconsultationRequestMutation();
@@ -298,6 +303,19 @@ const TeleconsultationRequestsPage = () => {
       title: <Translate>Status</Translate>,
       width: 140,
       render: (row: TeleconsultationRequest) => statusBadge(row.status, requestStatusColors)
+    },
+    {
+      key: 'patientInCall',
+      title: <Translate>Patient in call</Translate>,
+      width: 140,
+      render: (row: TeleconsultationRequest) =>
+        row.patientInCall ? (
+          <MyBadgeStatus color="#16A34A" contant="Joined" />
+        ) : row.status === 'IN_CALL' ? (
+          <MyBadgeStatus color="#F59E0B" contant="Waiting" />
+        ) : (
+          '-'
+        )
     },
     {
       key: 'encounterNumber',
@@ -529,6 +547,8 @@ const TeleconsultationRequestsPage = () => {
     acceptedAt: whenOrDash(selected?.acceptedAt),
     callStartedBy: textOrDash(selected?.callStartedBy),
     callStartedAt: whenOrDash(selected?.callStartedAt),
+    patientInCall: selected?.patientInCall ? 'Joined' : selected?.status === 'IN_CALL' ? 'Waiting' : '-',
+    patientJoinedAt: whenOrDash(selected?.patientJoinedAt),
     callEndedBy: textOrDash(selected?.callEndedBy),
     callEndedAt: whenOrDash(selected?.callEndedAt),
     completedBy: textOrDash(selected?.completedBy),
@@ -624,7 +644,14 @@ const TeleconsultationRequestsPage = () => {
         rowsPerPage={size}
         totalCount={data?.totalCount ?? 0}
         onRowClick={(row: TeleconsultationRequest) => setSelected(row)}
-        rowClassName={(row: TeleconsultationRequest) => (selected?.id === row.id ? 'selected-row' : '')}
+        rowClassName={(row: TeleconsultationRequest) =>
+          [
+            selected?.id === row.id ? 'selected-row' : '',
+            row.patientInCall ? 'patient-in-call-row' : ''
+          ]
+            .filter(Boolean)
+            .join(' ')
+        }
         onPageChange={(_event, newPage) => setPage(newPage)}
         onRowsPerPageChange={event => {
           setSize(parseInt(event.target.value, 10));
@@ -682,6 +709,8 @@ const TeleconsultationRequestsPage = () => {
                     <PreviewField label="Accepted At" name="acceptedAt" record={previewRecord} />
                     <PreviewField label="Call Started By" name="callStartedBy" record={previewRecord} />
                     <PreviewField label="Call Started At" name="callStartedAt" record={previewRecord} />
+                    <PreviewField label="Patient in Call" name="patientInCall" record={previewRecord} />
+                    <PreviewField label="Patient Joined At" name="patientJoinedAt" record={previewRecord} />
                     <PreviewField label="Call Ended By" name="callEndedBy" record={previewRecord} />
                     <PreviewField label="Call Ended At" name="callEndedAt" record={previewRecord} />
                     <PreviewField label="Completed By" name="completedBy" record={previewRecord} />
