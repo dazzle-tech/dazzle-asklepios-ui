@@ -9,6 +9,7 @@ declare global {
       stimulsoftProxyUrl?: string;
       stimulsoftEncryptData?: boolean;
       liveVisitScribeUrl?: string;
+      somalusBaseUrl?: string;
       idleTimeoutMinutes?: number | string;
       idleWarningSeconds?: number | string;
     };
@@ -44,6 +45,8 @@ const config = {
   stimulsoftProxyUrl: window.APP_CONFIG?.stimulsoftProxyUrl || '/proxy',
   stimulsoftEncryptData: window.APP_CONFIG?.stimulsoftEncryptData,
   liveVisitScribeUrl: window.APP_CONFIG?.liveVisitScribeUrl,
+  /** SOMALUS web app that shows the Story (development default only). */
+  somalusBaseUrl: window.APP_CONFIG?.somalusBaseUrl || 'http://localhost:5173',
   /** Minutes without user activity before automatic logout (0 disables). */
   idleTimeoutMinutes: numberOrDefault(window.APP_CONFIG?.idleTimeoutMinutes, 10),
   /** Seconds before logout to show the "still there?" warning. */

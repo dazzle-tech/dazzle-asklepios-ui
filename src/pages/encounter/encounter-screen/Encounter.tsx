@@ -36,6 +36,7 @@ import {
   faUserPlus
 } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { openInSomalus, prepareStory, PreparedStory, StoryError } from './storyWorkflow';
 import React, { useEffect, useMemo, useState } from 'react';
 import { FaSearch } from 'react-icons/fa';
 import { FaArrowLeft } from 'react-icons/fa6';
@@ -368,6 +369,60 @@ const handleGoBack = () => {
       sourceEncounterId: encounterId ?? null
     };
   }, [patientToSend, encounterId]);
+
+  // Story: export -> AI service -> prepared JSON (all on the server), then open SOMALUS with it.
+  const [storyStatus, setStoryStatus] = useState<'idle' | 'processing' | 'ready'>('idle');
+  const [preparedStory, setPreparedStory] = useState<PreparedStory | null>(null);
+
+  // A prepared Story belongs to one encounter: never keep it when the encounter changes.
+  useEffect(() => {
+    setPreparedStory(null);
+    setStoryStatus('idle');
+  }, [encounterId]);
+
+  const handleStory = async () => {
+    if (storyStatus === 'processing') return;
+
+    if (preparedStory) {
+      if (openInSomalus(preparedStory)) {
+        setPreparedStory(null);
+        setStoryStatus('idle');
+      } else {
+        dispatch(notify({ msg: 'The browser blocked the SOMALUS window. Allow pop-ups for this site and click Open Story again.', sev: 'warn' }));
+      }
+      return;
+    }
+
+    const patientId = (patientToSend as any)?.id ?? (patientToSend as any)?.key;
+    if (!encounterId || !Number.isFinite(Number(encounterId))) {
+      dispatch(notify({ msg: 'Story failed (encounter): no encounter is open.', sev: 'error' }));
+      return;
+    }
+    if (patientId == null || String(patientId).trim() === '') {
+      dispatch(notify({ msg: 'Story failed (patient): the patient of this encounter is not loaded.', sev: 'error' }));
+      return;
+    }
+
+    setStoryStatus('processing');
+    try {
+      const story = await prepareStory(Number(encounterId));
+      if (openInSomalus(story)) {
+        setStoryStatus('idle');
+        dispatch(notify({ msg: 'Story prepared and opened in SOMALUS.', sev: 'success' }));
+      } else {
+        // Pop-up blocked after the wait: keep the result in memory only, and open it on the next click.
+        setPreparedStory(story);
+        setStoryStatus('ready');
+        dispatch(notify({ msg: 'Story is ready. Click Open Story to view it in SOMALUS.', sev: 'info' }));
+      }
+    } catch (e) {
+      setPreparedStory(null);
+      setStoryStatus('idle');
+      const stage = e instanceof StoryError ? e.stage : 'story';
+      const msg = e instanceof Error ? e.message : 'Unknown error.';
+      dispatch(notify({ msg: `Story failed (${stage}): ${msg} You can try again.`, sev: 'error' }));
+    }
+  };
 
   const completeEncounterNow = async () => {
     try {
@@ -964,6 +1019,15 @@ const handleGoBack = () => {
                   </div>
 
                   <div className="encounter-toolbar-actions-trailing">
+                    <MyButton
+                      size="small"
+                      loading={storyStatus === 'processing'}
+                      prefixIcon={() => <FontAwesomeIcon icon={faClockRotateLeft} />}
+                      onClick={handleStory}
+                    >
+                      {storyStatus === 'processing' ? 'Processing Story...' : storyStatus === 'ready' ? 'Open Story' : 'Story'}
+                    </MyButton>
+
                     <VisitReportPrintButton
                       row={localEncounter}
                       systemColor={true}
