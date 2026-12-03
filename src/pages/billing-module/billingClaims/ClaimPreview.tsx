@@ -11,7 +11,6 @@ import {
   formatMoney as formatBillingMoney
 } from '@/pages/billing-module/accounting/utils/billingAccountingUtils';
 import { useGetEncounterBillingSummaryQuery } from '@/services/billing/billingTransactionService';
-import { useGetClaimEncounterCareQuery } from '@/services/waseel-integration/claimService';
 import type {
   ClaimTrackingItemResponse,
   ClaimTrackingResponse,
@@ -20,7 +19,6 @@ import type {
 import { calculateAgeFormat, formatDate, formatDateWithoutSeconds, formatEnumString } from '@/utils';
 
 import ClaimErrorsPanel from './ClaimErrorsPanel';
-import ClaimSettlementHistory from './ClaimSettlementHistory';
 import { formatMoney, getClaimItems, getStatusColor } from './utils';
 
 type ClaimPreviewProps = {
@@ -142,7 +140,6 @@ const ClaimPreview: React.FC<ClaimPreviewProps> = ({ claim, patient, encounter, 
       ),
     [lineViews]
   );
-  const { data: encounterCare } = useGetClaimEncounterCareQuery(Number(claim.id), { skip: claim.id == null });
   const encounterNo = encounter?.encounterNumber || '-';
   const encounterDate =
     encounter?.encounterDate ?? encounter?.startDate ?? encounter?.visitDate ?? null;
@@ -152,9 +149,6 @@ const ClaimPreview: React.FC<ClaimPreviewProps> = ({ claim, patient, encounter, 
   const patientAge = patientDob ? calculateAgeFormat(patientDob) : '-';
   const patientGender = formatEnumString(patient?.sexAtBirth ?? '') || patient?.sexAtBirth || '-';
   const title = claim.claimReference || claim.provClaimNo || `Claim #${claim.id}`;
-  /** The provider claim number is the claim reference unless the invoice had none; show both only then. */
-  const separateProvClaimNo =
-    !!claim.provClaimNo && !!claim.claimReference && claim.provClaimNo !== claim.claimReference;
 
   const itemColumns = useMemo<ColumnConfig[]>(
     () => [
@@ -245,11 +239,10 @@ const ClaimPreview: React.FC<ClaimPreviewProps> = ({ claim, patient, encounter, 
             title="Claim Information"
             content={
               <DetailGrid>
-                <DetailField label="Claim Reference" value={claim.claimReference || claim.provClaimNo} />
-                {separateProvClaimNo && <DetailField label="Provider Claim No" value={claim.provClaimNo} />}
+                <DetailField label="Claim Reference" value={claim.claimReference} />
+                <DetailField label="Provider Claim No" value={claim.provClaimNo} />
                 <DetailField label="Total Net" value={formatMoney(claim.totalNet)} />
                 <DetailField label="Upload Name" value={claim.uploadName} />
-                <DetailField label="Upload ID (Waseel)" value={claim.uploadId} />
                 <DetailField
                   label="Type"
                   value={formatEnumString(claim.claimType ?? '') || claim.claimType}
@@ -280,8 +273,6 @@ const ClaimPreview: React.FC<ClaimPreviewProps> = ({ claim, patient, encounter, 
                 />
                 <DetailField label="Encounter Type" value={enumLabel(encounterType)} />
                 <DetailField label="Encounter Status" value={enumLabel(encounterStatus)} />
-                <DetailField label="Clinic" value={encounterCare?.clinicName} />
-                <DetailField label="Doctor" value={encounterCare?.doctorName} />
               </DetailGrid>
             }
           />
@@ -305,20 +296,12 @@ const ClaimPreview: React.FC<ClaimPreviewProps> = ({ claim, patient, encounter, 
               <DetailGrid>
                 <DetailField label="Outcome" value={claim.outcome} />
                 <DetailField
-                  label="Created in HIS"
-                  value={
-                    claim.createdDate
-                      ? `${formatDateWithoutSeconds(claim.createdDate)} by ${claim.createdBy || '-'}`
-                      : '-'
-                  }
+                  label="Submitted At"
+                  value={claim.submittedAt ? formatDateWithoutSeconds(claim.submittedAt) : '-'}
                 />
                 <DetailField
-                  label="Sent to Waseel"
-                  value={
-                    claim.submittedAt
-                      ? `${formatDateWithoutSeconds(claim.submittedAt)} by ${claim.createdBy || '-'}`
-                      : 'Not sent'
-                  }
+                  label="Created"
+                  value={claim.createdDate ? formatDateWithoutSeconds(claim.createdDate) : '-'}
                 />
                 <DetailField label="Status Description" value={claim.statusDescription} wide />
                 <DetailField label="Message" value={claim.message} wide />
@@ -348,8 +331,6 @@ const ClaimPreview: React.FC<ClaimPreviewProps> = ({ claim, patient, encounter, 
             }
           />
         </div>
-
-        <ClaimSettlementHistory financialDocumentId={claim.financialDocumentId} />
         </div>
       }
     />

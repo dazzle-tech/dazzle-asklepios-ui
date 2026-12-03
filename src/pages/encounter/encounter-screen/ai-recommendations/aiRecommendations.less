@@ -82,9 +82,9 @@
   max-width: var(--ai-fab);
   padding: 0;
   border-radius: 999px;
-  background: var(--primary-blue) !important;
+  background: linear-gradient(135deg, var(--ai-blue), var(--ai-indigo)) !important;
   color: #fff !important;
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--primary-blue) 35%, transparent);
+  box-shadow: 0 4px 14px rgba(29, 111, 216, 0.35);
   transition: max-width 0.22s ease;
 
   &:hover,
@@ -136,6 +136,24 @@
   &:focus-visible &__txt {
     opacity: 1;
     transform: none;
+  }
+
+  &__badge {
+    position: absolute;
+    top: -3px;
+    inset-inline-end: -3px;
+    z-index: 2;
+    width: 16px;
+    height: 16px;
+    display: grid;
+    place-items: center;
+    border-radius: 999px;
+    border: 1.5px solid var(--ai-indigo);
+    background: #fff;
+    color: var(--ai-indigo);
+    font-size: 8px;
+    font-weight: 700;
+    line-height: 1;
   }
 
   &__dot {

@@ -378,11 +378,6 @@ const Departments = () => {
       render: rowData => <p>{rowData?.appointable ? 'Yes' : 'No'}</p>
     },
     {
-      key: 'teleconsultationEnabled',
-      title: <Translate key="TELECONSULTATION">Teleconsultation</Translate>,
-      render: rowData => <p>{rowData?.teleconsultationEnabled ? 'Yes' : 'No'}</p>
-    },
-    {
       key: 'encounterType',
       title: <Translate key="ENCOUNTER_TYPE">Encounter Type</Translate>,
       flexGrow: 4,

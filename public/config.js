@@ -1,11 +1,6 @@
 window.APP_CONFIG = {
-   backendBaseURL: "http://localhost:8080",
- //  backendBaseURL: "https://asklepiosapi.nereuscloud.de",
-
-  // Separate call window (meet.ffmuc.net cannot be iframe-embedded).
-  jitsiDomain: "meet.ffmuc.net",
-  jitsiJwt: "",
-  jitsiEmbedMode: "window",
+ backendBaseURL: "http://localhost:8080",
+    // backendBaseURL: "https://asklepiosapi.nereuscloud.de",
 
   tenantId: "1",
   tenantSecurityToken: "4994",

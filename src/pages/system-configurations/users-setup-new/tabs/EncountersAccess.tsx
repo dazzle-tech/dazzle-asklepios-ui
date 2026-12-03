@@ -24,7 +24,6 @@ type EncountersAccessRecord = {
   canCancelServiceBeforeInvoice: boolean;
   canEditSubmittedPrescription: boolean;
   canCollectZeroPayment: boolean;
-  canSettleClaimAccount: boolean;
 };
 
 const EncountersAccess = ({ user }: EncountersAccessProps) => {
@@ -39,7 +38,6 @@ const EncountersAccess = ({ user }: EncountersAccessProps) => {
     canCancelServiceBeforeInvoice: false,
     canEditSubmittedPrescription: false,
     canCollectZeroPayment: false,
-    canSettleClaimAccount: false,
   });
 
   const {
@@ -73,7 +71,6 @@ const EncountersAccess = ({ user }: EncountersAccessProps) => {
         canCancelServiceBeforeInvoice: false,
         canEditSubmittedPrescription: false,
         canCollectZeroPayment: false,
-        canSettleClaimAccount: false,
       });
       return;
     }
@@ -93,8 +90,6 @@ const EncountersAccess = ({ user }: EncountersAccessProps) => {
           encountersAccess.canEditSubmittedPrescription ?? false,
         canCollectZeroPayment:
           encountersAccess.canCollectZeroPayment ?? false,
-        canSettleClaimAccount:
-          encountersAccess.canSettleClaimAccount ?? false,
       });
     }
   }, [userId, encountersAccess]);
@@ -211,16 +206,6 @@ const EncountersAccess = ({ user }: EncountersAccessProps) => {
         fieldType="checkbox"
         fieldName="canCollectZeroPayment"
         fieldLabel="Can Collect Zero Now"
-        record={record}
-        setRecord={setRecord}
-        disabled={isLoadingAccess}
-      />
-
-      {/* Settle a claim account after the Waseel decision; the unapproved part becomes patient debt. */}
-      <MyInput
-        fieldType="checkbox"
-        fieldName="canSettleClaimAccount"
-        fieldLabel="Can Settle Claim Account"
         record={record}
         setRecord={setRecord}
         disabled={isLoadingAccess}

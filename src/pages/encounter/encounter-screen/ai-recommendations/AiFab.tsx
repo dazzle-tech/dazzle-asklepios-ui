@@ -1,6 +1,5 @@
 import React, { forwardRef } from 'react';
 import { FaRegLightbulb } from 'react-icons/fa';
-import AiBadge from '@/components/AiBadge/AiBadge';
 import Translate from '@/components/Translate';
 import AiTooltip from '@/components/AiTooltip/AiTooltip';
 
@@ -48,7 +47,9 @@ const AiFab = forwardRef<HTMLButtonElement, Props>(
               </small>
             </span>
           </span>
-          <AiBadge offset={-3} />
+          <span className="ai-fab__badge" aria-hidden="true">
+            AI
+          </span>
           <span className="ai-fab__dot" aria-hidden="true" />
         </button>
       </div>

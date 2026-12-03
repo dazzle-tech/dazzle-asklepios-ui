@@ -32,7 +32,6 @@ export interface ApUser {
   canCancelServiceBeforeInvoice: boolean;
   canEditSubmittedPrescription: boolean;
   canCollectZeroPayment: boolean;
-  canSettleClaimAccount: boolean;
 }
 
 
@@ -68,7 +67,6 @@ export interface Department {
   isActive: boolean;
   hasMedicalSheets: boolean;
   hasNurseMedicalSheets: boolean;
-  teleconsultationEnabled: boolean;
   parallelCapacityValue: number,
   defaultDurationMinutes?: number,
   defaultBufferBeforeMinutes: number,
@@ -99,7 +97,6 @@ export interface DepartmentResponseVM {
   isActive?: boolean | null;
   hasMedicalSheets?: boolean | null;
   hasNurseMedicalSheets?: boolean | null;
-  teleconsultationEnabled?: boolean | null;
   parallelCapacityEnabled?: boolean | null;
   parallelCapacityValue?: number | null;
   defaultDurationMinutes?: number | null;
@@ -134,13 +131,9 @@ export interface Facility {
   timeZone?: string;
   defaultLabDepartmentId?: number | null;
   defaultRadDepartmentId?: number | null;
-  defaultTeleConsultationDepartmentId?: number | null;
   defaultLabDepartmentName?: string | null;
   defaultRadDepartmentName?: string | null;
-  defaultTeleConsultationDepartmentName?: string | null;
   approvingDiagnosticTestSettlePayment?: boolean;
-  /** The facility invoices its settled insurance claims to ZATCA. */
-  zatcaLicensed?: boolean;
   countryId?: number | null;
   countryName?: string | null;
   districtId?: number | null;
@@ -166,10 +159,7 @@ export interface CreateFacility {
   timeZone?: string;
   defaultLabDepartmentId?: number | null;
   defaultRadDepartmentId?: number | null;
-  defaultTeleConsultationDepartmentId?: number | null;
   approvingDiagnosticTestSettlePayment?: boolean;
-  /** The facility invoices its settled insurance claims to ZATCA. */
-  zatcaLicensed?: boolean;
   countryId?: number | null;
   districtId?: number | null;
   streetAddress?: string | null;
@@ -1090,8 +1080,6 @@ export interface Procedure {
   price?: number | null;
   billingRuleId?: number | null;
   relatedSurfaces?: string[];
-  /** Dental procedures only: the procedure is for the whole mouth, so no tooth or surface is chosen. */
-  appliesToAllTeeth?: boolean;
 }
 // DiagnosticTest matches the domain entity fields (incl. raw DB strings + transient lists)
 
@@ -6154,8 +6142,7 @@ export type DentalToothApprovalStatus =
   | 'CANCELLED';
 
 export interface DentalToothApproval {
-  /** Null for a procedure for all teeth (one billing line without a tooth). */
-  toothNumber: string | null;
+  toothNumber: string;
   status: DentalToothApprovalStatus;
 }
 
@@ -6545,7 +6532,7 @@ export interface MedicationValidationRequestDTO {
 export interface TestValidationRequestDTO {
   patientId: number;
   encounterId: number;
-  orderNumber?: string;
+  orderNumber?: number;
   // [k: string]: any;
 }
 
@@ -8322,16 +8309,9 @@ export interface ClaimTrackingResponse {
   uploadId?: number | null;
   provClaimNo?: string | null;
   claimReference?: string | null;
-  settlementNo?: string | null;
   preAuthRefNo?: string | null;
   approvalResponseId?: number | null;
   totalNet?: number | null;
-  approvedAmount?: number | null;
-  waseelStatus?: string | null;
-  /** The Waseel status as Waseel writes it. */
-  waseelStatusLabel?: string | null;
-  /** Why the claim was rejected or found invalid (Waseel disposition). */
-  insuranceStatusReason?: string | null;
   status?: ClaimStatus | string | null;
   outcome?: string | null;
   message?: string | null;
@@ -8342,222 +8322,9 @@ export interface ClaimTrackingResponse {
   lastModifiedBy?: string | null;
   canResubmit?: boolean | null;
   canRefreshUpload?: boolean | null;
-  canReturnForResubmit?: boolean | null;
-  /** Null while the payer has not decided the claim. */
-  accountStatus?: ClaimAccountStatus | null;
-  accountStatusLabel?: string | null;
-  canOpenSettlement?: boolean | null;
-  /** The claim's facility holds a ZATCA license; the ZATCA actions are shown only then. */
-  zatcaLicensed?: boolean | null;
-  canViewZatcaInvoice?: boolean | null;
-  canSendToZatca?: boolean | null;
-  settledAt?: string | Date | null;
-  settledBy?: string | null;
-  settledPatientDebt?: number | null;
-  settledHospitalWriteOff?: number | null;
-  zatcaStatus?: ZatcaSubmissionStatus | null;
   items?: ClaimTrackingItemResponse[] | null;
   validationErrors?: ClaimValidationError[] | null;
   statusDescription?: string | null;
-}
-
-export type ClaimShortfallResponsibility = 'PATIENT' | 'HOSPITAL';
-
-export type ClaimAccountStatus =
-  | 'NEEDS_SETTLEMENT'
-  | 'PARTIALLY_SETTLED'
-  | 'READY_FOR_ZATCA'
-  | 'SENT_TO_ZATCA'
-  | 'ZATCA_ACCEPTED'
-  | 'ZATCA_FAILED';
-
-export type ZatcaSubmissionStatus = 'QUEUED' | 'PROCESSED' | 'CLEARED' | 'REPORTED' | 'REJECTED' | 'FAILED';
-
-/** Invoice line as sent to the ZATCA EAPI. */
-export interface ZatcaInvoiceLine {
-  taxCategory?: string | null;
-  taxTotal?: number | null;
-  lineTotal?: number | null;
-  itemDescription?: string | null;
-  itemCode?: string | null;
-  quantity?: number | null;
-  price?: number | null;
-  discountPercent?: number | null;
-  taxPercentage?: number | null;
-}
-
-/** Body of POST /api/Zatca on the EAPI. */
-export interface ZatcaInvoice {
-  eInvoiceType?: number | null;
-  docDate?: string | null;
-  docNum?: string | null;
-  docTotal?: number | null;
-  docType?: string | null;
-  taxSum?: number | null;
-  precedingDocNums?: string | null;
-  discountPercent?: number | null;
-  paymentTerms?: string | null;
-  customerInfo?: {
-    cardName?: string | null;
-    federalTaxID?: string | null;
-  } | null;
-  invoiceLine?: ZatcaInvoiceLine[] | null;
-  reasonCode?: { taxReasonCode?: string | null; taxReason?: string | null } | null;
-}
-
-export interface ZatcaSubmissionResponse {
-  id?: number | null;
-  docNum?: string | null;
-  status?: ZatcaSubmissionStatus | null;
-  uuid?: string | null;
-  icv?: string | null;
-  invoiceHash?: string | null;
-  signedStatus?: string | null;
-  qrCode?: string | null;
-  errorMessage?: string | null;
-  createdDate?: string | Date | null;
-  createdBy?: string | null;
-}
-
-/** Invoice header for display, read from the EAPI body by the server. */
-export interface ZatcaInvoiceSummary {
-  invoiceNumber?: string | null;
-  invoiceDate?: string | null;
-  customerName?: string | null;
-  customerVatNumber?: string | null;
-  totalBeforeVat?: number | null;
-  vatTotal?: number | null;
-  totalWithVat?: number | null;
-  paymentTerms?: string | null;
-  vatExemptionReason?: string | null;
-  /** VAT categories of the invoice lines: the code sent to ZATCA and the name to show. */
-  vatCategories?: { code: string; label: string }[] | null;
-}
-
-/** The tax setup that priced one invoice line of the visit; empty names when none applied. */
-export interface ZatcaInvoiceLineTax {
-  itemCode?: string | null;
-  taxId?: number | null;
-  taxCode?: string | null;
-  taxName?: string | null;
-}
-
-export interface ZatcaClaimInvoiceResponse {
-  invoice?: ZatcaInvoice | null;
-  summary?: ZatcaInvoiceSummary | null;
-  latestSubmission?: ZatcaSubmissionResponse | null;
-  canSend?: boolean | null;
-  blockedReason?: string | null;
-  /** In the order of invoice.invoiceLine. */
-  lineTaxes?: ZatcaInvoiceLineTax[] | null;
-}
-
-/** A Waseel status for filters: the value to send and Waseel's text to show. */
-export interface WaseelClaimStatusOption {
-  value: string;
-  label: string;
-}
-
-export interface ClaimShortfallLineResponse {
-  claimItemId?: number | null;
-  sequence?: number | null;
-  itemCode?: string | null;
-  itemDescription?: string | null;
-  waseelStatus?: string | null;
-  waseelStatusLabel?: string | null;
-  claimedAmount?: number | null;
-  approvedAmount?: number | null;
-  shortfallAmount?: number | null;
-  reason?: string | null;
-  /** The user must choose who carries the shortfall. */
-  choiceRequired?: boolean | null;
-  responsibility?: ClaimShortfallResponsibility | null;
-  /** Open and can be settled now. */
-  settleable?: boolean | null;
-  /** Why the open item cannot be settled now. */
-  blockedReason?: string | null;
-  settledAt?: string | Date | null;
-  settledBy?: string | null;
-}
-
-/** The clinic and doctor of the claimed visit. */
-export interface ClaimEncounterCareResponse {
-  clinicName?: string | null;
-  doctorName?: string | null;
-}
-
-/** Why one claim item settles the way it does; every amount and step comes from the server. */
-export interface ClaimItemDecisionDetailResponse {
-  claimItemId?: number | null;
-  sequence?: number | null;
-  itemCode?: string | null;
-  itemDescription?: string | null;
-  waseelStatus?: string | null;
-  waseelStatusLabel?: string | null;
-  invoiceLine?: {
-    insuranceShare?: number | null;
-    shareBeforeVat?: number | null;
-    vat?: number | null;
-    vatRate?: number | null;
-  } | null;
-  /** Waseel's adjudication of the item; amounts without VAT except tax. */
-  payerDecision?: {
-    submitted?: number | null;
-    eligible?: number | null;
-    benefit?: number | null;
-    tax?: number | null;
-    copay?: number | null;
-    deductible?: number | null;
-    discount?: number | null;
-    rejected?: number | null;
-    patientShare?: number | null;
-    approvedQuantity?: number | null;
-    reasons?: { code?: string | null; description?: string | null }[] | null;
-  } | null;
-  claimedAmount?: number | null;
-  approvedVat?: number | null;
-  approvedAmount?: number | null;
-  shortfallAmount?: number | null;
-  explanation?: string[] | null;
-  responseLogId?: number | null;
-  responseSource?: string | null;
-  responseDate?: string | Date | null;
-  waseelItemJson?: string | null;
-}
-
-/** The items to settle now; responsibility is required for an item with a difference. */
-export interface ClaimAccountSettlementRequest {
-  items: { claimItemId: number; responsibility?: ClaimShortfallResponsibility | null }[];
-}
-
-export interface ClaimAccountSettlementResponse {
-  claimId?: number | null;
-  waseelStatus?: string | null;
-  claimShare?: number | null;
-  patientInsuranceBalance?: number | null;
-  visitInsuranceBalance?: number | null;
-  approvedAmount?: number | null;
-  shortfallAmount?: number | null;
-  patientDebtAmount?: number | null;
-  hospitalWriteOffAmount?: number | null;
-  lines?: ClaimShortfallLineResponse[] | null;
-  settledAt?: string | Date | null;
-  settledBy?: string | null;
-  settlementResponseLogId?: number | null;
-  canSettle?: boolean | null;
-  blockedReason?: string | null;
-}
-
-export interface ClaimWaseelResponseLogResponse {
-  id?: number | null;
-  source?: string | null;
-  waseelStatus?: string | null;
-  waseelStatusLabel?: string | null;
-  claimStatus?: string | null;
-  approvedAmount?: number | null;
-  responseJson?: string | null;
-  createdDate?: string | Date | null;
-  createdBy?: string | null;
 }
 
 export interface ClaimSubmissionResponse {
@@ -8597,10 +8364,8 @@ export interface PendingClaimInvoiceResponse {
   matchingItemCount?: number | null;
   matchingNetAmount?: number | null;
   selectable?: boolean | null;
-  /** NEW, REJECTED, FAILED, RETURNED_FOR_RESUBMIT or CLAIMED_BEFORE (decided by the server). */
-  claimHistory?: string | null;
-  claimHistoryLabel?: string | null;
-  claimHistoryMessage?: string | null;
+  rejectedClaim?: boolean | null;
+  rejectionMessage?: string | null;
 }
 
 export interface ClaimBatchSubmitResponse {
@@ -8655,70 +8420,6 @@ export interface ClaimSettlementRowResponse {
   invoiceNumber?: string | null;
   visitNumber?: string | null;
   visitType?: string | null;
-}
-
-export interface ClaimSettlementGroupSummary {
-  id: number;
-  settlementNo: string;
-  status?: string | null;
-  payorId?: number | null;
-  payerNphiesId?: string | null;
-  payerName?: string | null;
-  claimType?: string | null;
-  claimSubType?: string | null;
-  invoiceCount?: number | null;
-  releasedCount?: number | null;
-  unlinkedCount?: number | null;
-  totalInvoiceAmount?: number | null;
-  totalClaimAmount?: number | null;
-  createdDate?: string | null;
-  createdBy?: string | null;
-  submittable?: boolean | null;
-}
-
-export interface ClaimSettlementInvoiceLine {
-  financialDocumentId?: number | null;
-  invoiceNumber?: string | null;
-  patientId?: number | null;
-  patientName?: string | null;
-  medicalRecordNumber?: string | null;
-  visitNumber?: string | null;
-  visitType?: string | null;
-  claimId?: number | null;
-  claimStatus?: string | null;
-  claimReference?: string | null;
-  claimShare?: number | null;
-  patientShare?: number | null;
-  membershipStatus?: string | null;
-  releaseReason?: string | null;
-  releasedAt?: string | null;
-  claimType?: string | null;
-}
-
-export interface ClaimSettlementGroupDetail {
-  statement: ClaimSettlementGroupSummary;
-  invoices?: ClaimSettlementInvoiceLine[] | null;
-}
-
-export interface ClaimSettlementLogEntry {
-  id: number;
-  settlementId?: number | null;
-  settlementNo?: string | null;
-  financialDocumentId?: number | null;
-  claimRequestId?: number | null;
-  action?: 'ADDED' | 'CLAIM_LINKED' | 'RELEASED' | 'RESTORED' | null;
-  claimStatus?: string | null;
-  note?: string | null;
-  createdDate?: string | null;
-  createdBy?: string | null;
-}
-
-export interface ClaimSettlementSubmitResult {
-  statement: ClaimSettlementGroupSummary;
-  submittedCount?: number | null;
-  releasedThisSubmit?: number | null;
-  message?: string | null;
-  claims?: ClaimSubmissionResponse[] | null;
 }
 
 export interface InsurancePayerReceivablesSummaryResponse {
@@ -9957,12 +9658,6 @@ export interface DentalChartSummaryDTO {
   chartDate?: string | null;
   chartType?: DentalChartType | null;
   status?: DentalChartStatus | null;
-  encounterNumber?: string | null;
-  /** yyyy-MM-dd */
-  encounterDate?: string | null;
-  /** HH:mm:ss */
-  encounterTime?: string | null;
-  encounterType?: string | null;
 }
 
 export interface DentalChartResponseDTO {

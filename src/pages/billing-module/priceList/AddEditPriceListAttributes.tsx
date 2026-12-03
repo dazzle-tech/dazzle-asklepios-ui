@@ -25,7 +25,6 @@ import { notify } from "@/utils/uiReducerActions";
 import DeletionConfirmationModal from "@/components/DeletionConfirmationModal";
 import { constants } from "crypto";
 import { useGetFacilityByIdQuery } from "@/services/security/facilityService";
-import { MONEY_INPUT_DECIMALS } from '@/pages/billing-module/accounting/utils/billingAccountingUtils';
 
 const AddEditPriceListAttributes = ({
     open,
@@ -366,8 +365,6 @@ const AddEditPriceListAttributes = ({
                                 fieldLabel="Price"
                                 fieldName="price"
                                 fieldType="number"
-                                allowDecimal
-                                maxDecimals={MONEY_INPUT_DECIMALS}
                                 record={attributeRec}
                                 setRecord={setAttributeRec}
                             />

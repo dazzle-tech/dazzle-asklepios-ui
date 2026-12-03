@@ -20,7 +20,6 @@ import {
   isCreditCardPaymentMethod,
   makeRequestId,
   mergeBillingPaymentMethodOptions,
-  MONEY_INPUT_DECIMALS,
   normalizeBillingError,
   resolveBillingPaymentCategory,
   resolvePaymentReceiptNumber
@@ -110,7 +109,7 @@ const WalletDepositModal: React.FC<WalletDepositModalProps> = ({
       return;
     }
 
-    if (!(Number(form.amount) > 0)) {
+    if (!form.amount || form.amount <= 0) {
       dispatch(notify({ msg: 'Enter a deposit amount greater than zero.', sev: 'warning' }));
       return;
     }
@@ -123,7 +122,7 @@ const WalletDepositModal: React.FC<WalletDepositModalProps> = ({
 
     const creditCardCollect = await collectCreditCardAmountOrSkip(
       form.paymentMethodCode,
-      Number(form.amount),
+      form.amount,
       {
         currency,
         patientId,
@@ -272,8 +271,6 @@ const WalletDepositModal: React.FC<WalletDepositModalProps> = ({
             <MyInput
               column
               fieldType="number"
-              allowDecimal
-              maxDecimals={MONEY_INPUT_DECIMALS}
               fieldLabel="Amount"
               fieldName="amount"
               record={form}

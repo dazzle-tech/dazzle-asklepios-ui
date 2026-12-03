@@ -1,13 +1,16 @@
 // ProgressNotesSimple.tsx
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useAppDispatch } from '@/hooks';
 import PlusIcon from '@rsuite/icons/Plus';
 import MyButton from '@/components/MyButton/MyButton';
 import MyTable from '@/components/MyTable';
 import AddProgressNotes from '../../encounter-component/progress-notes/AddProgressNotes';
-import { useFindByEncounterNotCancelledQuery } from '@/services/patients/progressNoteService';
-import { newProgressNote } from '@/types/model-types-constructor-new';
-import { ProgressNote as ProgressNoteModel } from '@/types/model-types-new';
+import { useGetProgressNotesListQuery } from '@/services/encounterService';
+import { newApProgressNotes } from '@/types/model-types-constructor';
+import { ApProgressNotes } from '@/types/model-types';
+import { initialListRequest, ListRequest } from '@/types/types';
 import { formatDateWithoutSeconds } from '@/utils';
+import { useLocation } from 'react-router-dom';
 
 const NURSE_ROLE_KEY = '157153858530600';
 const PHYSICIAN_ROLE_KEY = '157153854130600';
@@ -21,25 +24,30 @@ const ProgressNote: React.FC<ProgressNoteProps> = ({ patient, encounter }) => {
 
 
   const [openAddModal, setOpenAddModal] = useState(false);
-  const [progressNotes, setProgressNotes] = useState<ProgressNoteModel>({ ...newProgressNote });
-  const [page, setPage] = useState(0);
-  const [rowsPerPage, setRowsPerPage] = useState(10);
-  const encounterId = encounter?.id;
+  const [progressNotes, setProgressNotes] = useState<ApProgressNotes>({ ...newApProgressNotes });
 
-  const { data: progressNotesResponse, refetch, isFetching } = useFindByEncounterNotCancelledQuery(
-    { encounterId: Number(encounterId), page, size: rowsPerPage },
-    { skip: !encounterId }
+  // Initialize list request
+  const [progressNotesListRequest, setProgressNotesListRequest] = useState<ListRequest>({
+    ...initialListRequest,
+    filters: [
+      { fieldName: 'deleted_at', operator: 'isNull', value: undefined },
+      { fieldName: 'patient_key', operator: 'match', value: patient?.key },
+      { fieldName: 'encounter_key', operator: 'match', value: encounter?.key }
+    ]
+  });
+
+  // Fetch list
+  const skipQuery = !patient || !encounter;
+  const { data: progressNotesResponse, refetch, isLoading } = useGetProgressNotesListQuery(
+    progressNotesListRequest,
+    { skip: skipQuery }
   );
   // Selected row highlight
   const isSelected = (rowData: any) =>
-    rowData && progressNotes && progressNotes.id === rowData.id ? 'selected-row' : '';
+    rowData && progressNotes && progressNotes.key === rowData.key ? 'selected-row' : '';
 
   const handleAddNewProgressNotes = () => {
-    setProgressNotes({
-      ...newProgressNote,
-      patientId: patient?.id,
-      encounterId: encounter?.id
-    });
+    setProgressNotes({ ...newApProgressNotes });
     setOpenAddModal(true);
   };
 
@@ -50,7 +58,7 @@ const ProgressNote: React.FC<ProgressNoteProps> = ({ patient, encounter }) => {
         key: 'progressNotes',
         title: 'Progress Notes',
         dataKey: 'progressNotes',
-        render: (rowData: any) => <div className="progress-notes-text">{rowData?.noteText}</div>
+        render: (rowData: any) => <div className="progress-notes-text">{rowData?.progressNotes}</div>
       },
       {
         key: 'jobRoleLkey',
@@ -63,11 +71,11 @@ const ProgressNote: React.FC<ProgressNoteProps> = ({ patient, encounter }) => {
         key: 'createdAt',
         title: 'CREATED AT/BY',
         render: (row: any) =>
-          row?.createdDate ? (
+          row?.createdAt ? (
             <>
-              {row?.createdBy}
+              {row?.createdByUser?.fullName}
               <br />
-              <span className="date-table-style">{formatDateWithoutSeconds(row.createdDate)}</span>
+              <span className="date-table-style">{formatDateWithoutSeconds(row.createdAt)}</span>
             </>
           ) : (
             ' '
@@ -77,7 +85,23 @@ const ProgressNote: React.FC<ProgressNoteProps> = ({ patient, encounter }) => {
     []
   );
 
-  const totalCount = progressNotesResponse?.totalCount ?? 0;
+  // Pagination values
+  const pageIndex = (progressNotesListRequest.pageNumber ?? 1) - 1;
+  const rowsPerPage = progressNotesListRequest.pageSize;
+  const totalCount = progressNotesResponse?.extraNumeric ?? 0;
+
+  useEffect(() => {
+    if (patient && encounter) {
+      setProgressNotesListRequest({
+        ...initialListRequest,
+        filters: [
+          { fieldName: 'deleted_at', operator: 'isNull', value: undefined },
+          { fieldName: 'patient_key', operator: 'match', value: patient.key },
+          { fieldName: 'encounter_key', operator: 'match', value: encounter.key }
+        ]
+      });
+    }
+  }, [patient, encounter]);
 
 
         // Direction handling for RTL/LTR
@@ -90,7 +114,7 @@ const ProgressNote: React.FC<ProgressNoteProps> = ({ patient, encounter }) => {
       <AddProgressNotes
         open={openAddModal}
         setOpen={setOpenAddModal}
-        progressNote={progressNotes}
+        progressNotesObj={progressNotes}
         patient={patient}
         encounter={encounter}
         refetch={refetch}
@@ -106,20 +130,15 @@ const ProgressNote: React.FC<ProgressNoteProps> = ({ patient, encounter }) => {
       </div>
 
       <MyTable
-        data={progressNotesResponse?.data ?? []}
+        data={progressNotesResponse?.object ?? []}
         columns={columns}
         height={600}
-        loading={isFetching}
+        loading={isLoading}
         onRowClick={rowData => setProgressNotes({ ...rowData })}
         rowClassName={isSelected}
-        page={page}
+        page={pageIndex}
         rowsPerPage={rowsPerPage}
         totalCount={totalCount}
-        onPageChange={(_event, newPage) => setPage(newPage)}
-        onRowsPerPageChange={event => {
-          setRowsPerPage(parseInt(event.target.value, 10));
-          setPage(0);
-        }}
       />
     </div>
   );

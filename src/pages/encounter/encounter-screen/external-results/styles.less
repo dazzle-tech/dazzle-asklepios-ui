@@ -5,6 +5,26 @@
 .scan-ai-btn {
   position: relative;
   display: inline-flex;
+
+  &__badge {
+    position: absolute;
+    // Kept close to the button so the parent toolbar does not clip the circle
+    top: -5px;
+    inset-inline-end: -5px;
+    z-index: 1;
+    width: 16px;
+    height: 16px;
+    display: grid;
+    place-items: center;
+    border-radius: 999px;
+    font-size: 7px;
+    font-weight: 700;
+    line-height: 1;
+    pointer-events: none;
+    color: var(--primary-blue);
+    background: var(--rs-bg-card);
+    border: 1.5px solid var(--primary-blue);
+  }
 }
 
 .scan-ai-icon {

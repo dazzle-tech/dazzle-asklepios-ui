@@ -1,15 +1,24 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { skipToken } from '@reduxjs/toolkit/query';
-import { Message } from 'rsuite';
+import { Form, Message } from 'rsuite';
 import MyButton from '@/components/MyButton/MyButton';
+import MyInput from '@/components/MyInput';
+import MyModal from '@/components/MyModal/MyModal';
 import MyTable from '@/components/MyTable';
 import SectionContainer from '@/components/SectionsoContainer';
 import Translate from '@/components/Translate';
 import { useAppDispatch, useAppSelector } from '@/hooks';
 import { setSelectedDepartment } from '@/reducers/authSlice';
-import { useGetEncountersByPatientQuery } from '@/services/encounters/patientEncounterService';
+import {
+  useGetAmendmentSummariesQuery,
+  useGetEncountersByPatientQuery,
+  useFinishAmendmentMutation,
+  useStartAmendmentMutation,
+  type EncounterAmendmentSummary
+} from '@/services/encounters/patientEncounterService';
 import { useGetDepartmentByIdQuery, useLazyGetDepartmentByIdQuery } from '@/services/security/departmentService';
 import { useLazyGetActiveUserDepartmentsByUserQuery } from '@/services/security/userDepartmentsService';
+import { useEnumOptions } from '@/services/enumsApi';
 import { useGetPractitionerByIdQuery } from '@/services/setup/practitioner/PractitionerService';
 import type { Patient, PatientEncounter } from '@/types/model-types-new';
 import { formatDateWithoutSeconds, formatEnumString } from '@/utils';
@@ -19,8 +28,9 @@ import {
 } from '@/utils/encounterStatusHelpers';
 import { notify } from '@/utils/uiReducerActions';
 import { useNavigate } from 'react-router-dom';
-import useVisitAmendment from './useVisitAmendment';
+import AmendmentHistoryModal from './AmendmentHistoryModal';
 
+const AMENDABLE_STATUSES = new Set(['COMPLETED', 'DISCHARGED']);
 export const PENDING_ENCOUNTER_OPEN_KEY = 'encounter-status-management.pending-open';
 
 const DepartmentName = ({ id }: { id?: number }) => {
@@ -46,19 +56,44 @@ const PatientVisits = ({ patient }: { patient: Patient }) => {
   const [fetchActiveDepartments] = useLazyGetActiveUserDepartmentsByUserQuery();
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(15);
+  const [amendTarget, setAmendTarget] = useState<PatientEncounter | null>(null);
+  const [finishTarget, setFinishTarget] = useState<{
+    encounterId: number;
+    sessionId: number;
+    sessionNumber?: number | null;
+    typeOfReopen?: string | null;
+    reason?: string | null;
+  } | null>(null);
+  const [reasonForm, setReasonForm] = useState<{ typeOfReopen: string; reason: string }>({
+    typeOfReopen: '',
+    reason: ''
+  });
+  const typeOfReopenOptions = useEnumOptions('TypeOfReopen');
+  const [historyEncounterId, setHistoryEncounterId] = useState<number | null>(null);
   const patientId = patient.id;
   const { currentData, isFetching, isError, refetch } = useGetEncountersByPatientQuery(
     { patientId: patientId ?? 0, page, size: rowsPerPage, sort: 'createdDate,desc' },
     { skip: patientId == null, refetchOnMountOrArgChange: true }
   );
-  const amendment = useVisitAmendment({
-    encounters: currentData?.data ?? [],
-    onOpenEncounter: (row, amendmentOpen) => openEncounter(row, amendmentOpen),
-    onFinished: () => refetch()
+  const encounterIds = useMemo(
+    () => (currentData?.data ?? []).map(row => Number(row.id)).filter(id => Number.isFinite(id)),
+    [currentData]
+  );
+  const { currentData: summaries } = useGetAmendmentSummariesQuery(encounterIds, {
+    skip: encounterIds.length === 0
   });
-  const { summaryByEncounter } = amendment;
+  const summaryByEncounter = useMemo(() => {
+    const map = new Map<number, EncounterAmendmentSummary>();
+    (summaries ?? []).forEach(summary => map.set(Number(summary.encounterId), summary));
+    return map;
+  }, [summaries]);
+  const [startAmendment, { isLoading: isStartingAmendment }] = useStartAmendmentMutation();
+  const [finishAmendment, { isLoading: isFinishingAmendment }] = useFinishAmendmentMutation();
+
   const openEncounter = async (row: PatientEncounter, amendmentOpen: boolean) => {
-    const encounter = row;
+    const encounter = amendmentOpen
+      ? { ...row, status: 'ONGOING', treatmentStatus: 'ONGOING' }
+      : row;
     const navigationState = {
       info: 'toEncounter',
       fromPage: 'Encounter_Status_Management',
@@ -142,6 +177,55 @@ const PatientVisits = ({ patient }: { patient: Patient }) => {
     }, 50);
   };
 
+  const confirmAmendment = async () => {
+    if (amendTarget?.id == null) return;
+    const typeOfReopen = String(reasonForm.typeOfReopen ?? '').trim();
+    const reason = String(reasonForm.reason ?? '').trim();
+    if (!typeOfReopen) {
+      dispatch(notify({ msg: 'A type of reopen is required to amend a visit.', sev: 'warning' }));
+      return;
+    }
+    if (!reason) {
+      dispatch(notify({ msg: 'A reason is required to amend a visit.', sev: 'warning' }));
+      return;
+    }
+    try {
+      await startAmendment({ encounterId: amendTarget.id, typeOfReopen, reason }).unwrap();
+      dispatch(notify({ msg: 'Visit amendment started', sev: 'success' }));
+      const target = amendTarget;
+      setAmendTarget(null);
+      setReasonForm({ typeOfReopen: '', reason: '' });
+      openEncounter(target, true);
+    } catch (error: any) {
+      dispatch(
+        notify({
+          msg: error?.data?.detail || error?.data?.message || 'Unable to start the visit amendment',
+          sev: 'warning'
+        })
+      );
+    }
+  };
+
+  const confirmFinish = async () => {
+    if (finishTarget == null) return;
+    try {
+      await finishAmendment({
+        encounterId: finishTarget.encounterId,
+        sessionId: finishTarget.sessionId
+      }).unwrap();
+      dispatch(notify({ msg: 'Visit amendment finished', sev: 'success' }));
+      setFinishTarget(null);
+      refetch();
+    } catch (error: any) {
+      dispatch(
+        notify({
+          msg: error?.data?.detail || error?.data?.message || 'Unable to finish the visit amendment',
+          sev: 'warning'
+        })
+      );
+    }
+  };
+
   const columns = [
     {
       key: 'encounterNumber',
@@ -223,7 +307,10 @@ const PatientVisits = ({ patient }: { patient: Patient }) => {
       key: 'actions',
       title: <Translate>Actions</Translate>,
       render: (row: PatientEncounter) => {
-        const amendmentOpen = amendment.canOpenAmendment(row);
+        const summary = summaryByEncounter.get(Number(row.id));
+        const amendmentOpen = Boolean(summary?.amendmentOpen);
+        const canAmend =
+          !amendmentOpen && AMENDABLE_STATUSES.has(getEncounterTreatmentStatus(row));
         return (
           <div className="admin-visit-actions">
             <MyButton size="small" appearance="ghost" onClick={() => openEncounter(row, false)}>
@@ -234,18 +321,40 @@ const PatientVisits = ({ patient }: { patient: Patient }) => {
                 <Translate>Open Amendment</Translate>
               </MyButton>
             )}
-            {amendment.canFinish(row) && (
-              <MyButton size="small" appearance="ghost" onClick={() => amendment.askFinish(row)}>
+            {amendmentOpen && summary?.openSessionId != null && (
+              <MyButton
+                size="small"
+                appearance="ghost"
+                onClick={() =>
+                  setFinishTarget({
+                    encounterId: Number(row.id),
+                    sessionId: Number(summary.openSessionId),
+                    sessionNumber: summary.latestSessionNumber,
+                    typeOfReopen: summary.latestTypeOfReopen,
+                    reason: summary.latestReason
+                  })
+                }
+              >
                 <Translate>Finish Amendment</Translate>
               </MyButton>
             )}
-            {amendment.canAmend(row) && (
-              <MyButton size="small" onClick={() => amendment.askAmend(row)}>
+            {canAmend && (
+              <MyButton
+                size="small"
+                onClick={() => {
+                  setReasonForm({ typeOfReopen: '', reason: '' });
+                  setAmendTarget(row);
+                }}
+              >
                 <Translate>Amend Visit</Translate>
               </MyButton>
             )}
-            {amendment.hasHistory(row) && (
-              <MyButton size="small" appearance="ghost" onClick={() => amendment.showHistory(row)}>
+            {(summary?.amendmentCount ?? 0) > 0 && (
+              <MyButton
+                size="small"
+                appearance="ghost"
+                onClick={() => setHistoryEncounterId(Number(row.id))}
+              >
                 <Translate>Amendment History</Translate>
               </MyButton>
             )}
@@ -282,7 +391,82 @@ const PatientVisits = ({ patient }: { patient: Patient }) => {
             }}
             dontTranslateData
           />
-          {amendment.modals}
+          <MyModal
+            open={amendTarget != null}
+            setOpen={open => {
+              if (!open) {
+                setAmendTarget(null);
+                setReasonForm({ typeOfReopen: '', reason: '' });
+              }
+            }}
+            title={<Translate>Amend Visit</Translate>}
+            size="36vw"
+            bodyheight="auto"
+            actionButtonLabel="Confirm"
+            actionButtonLoading={isStartingAmendment}
+            isDisabledActionBtn={
+              !String(reasonForm.typeOfReopen ?? '').trim() || !String(reasonForm.reason ?? '').trim()
+            }
+            actionButtonFunction={confirmAmendment}
+            content={
+              <Form fluid>
+                <MyInput
+                  width="100%"
+                  fieldType="select"
+                  fieldLabel="Type Of Reopen"
+                  fieldName="typeOfReopen"
+                  selectData={typeOfReopenOptions}
+                  record={reasonForm}
+                  setRecord={setReasonForm}
+                  required
+                />
+                <MyInput
+                  width="100%"
+                  fieldType="textarea"
+                  fieldLabel="Reason"
+                  fieldName="reason"
+                  height={120}
+                  record={reasonForm}
+                  setRecord={setReasonForm}
+                  required
+                />
+              </Form>
+            }
+          />
+          <AmendmentHistoryModal
+            open={historyEncounterId != null}
+            encounterId={historyEncounterId}
+            onClose={() => setHistoryEncounterId(null)}
+          />
+          <MyModal
+            open={finishTarget != null}
+            setOpen={open => {
+              if (!open) setFinishTarget(null);
+            }}
+            title={<Translate>Finish Amendment</Translate>}
+            size="36vw"
+            bodyheight="auto"
+            actionButtonLabel="Finish Amendment"
+            actionButtonLoading={isFinishingAmendment}
+            actionButtonFunction={confirmFinish}
+            content={
+              <div>
+                <p>
+                  <Translate>Are you sure you want to finish this amendment?</Translate>
+                </p>
+                <p>
+                  <Translate>Amendment</Translate> #{finishTarget?.sessionNumber ?? '-'}
+                </p>
+                <p>
+                  <Translate>Type Of Reopen</Translate>:{' '}
+                  {finishTarget?.typeOfReopen ? formatEnumString(finishTarget.typeOfReopen) : '-'}
+                </p>
+                <p>
+                  <Translate>Reason</Translate>: {finishTarget?.reason || '-'}
+                </p>
+              </div>
+            }
+          />
         </>
       }
     />

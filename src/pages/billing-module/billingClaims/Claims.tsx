@@ -7,11 +7,10 @@ import { setDivContent, setPageCode } from '@/reducers/divSlice';
 import SettlementReportPanel from '@/pages/billing-module/settlementReport/SettlementReport';
 
 import ClaimsWorkspace from './ClaimsWorkspace';
-import ClaimBatchPanel from './ClaimBatchPanel';
 import './styles.less';
 import PreClaimClinicalAndCodingReview from './Pre-ClaimClinicalAndCodingReview';
 
-type ClaimsTab = 'statement' | 'claims' | 'settlement' | 'preClaimClinicalAndCodingReview';
+type ClaimsTab = 'claims' | 'settlement' | 'preClaimClinicalAndCodingReview';
 
 const ClaimsScreen: React.FC = () => {
   const dispatch = useAppDispatch();
@@ -20,15 +19,11 @@ const ClaimsScreen: React.FC = () => {
   const getInitialTab = (): ClaimsTab => {
     const tab = searchParams.get('tab');
 
-    if (
-      tab === 'claims' ||
-      tab === 'settlement' ||
-      tab === 'preClaimClinicalAndCodingReview'
-    ) {
+    if (tab === 'settlement' || tab === 'preClaimClinicalAndCodingReview') {
       return tab;
     }
 
-    return 'statement';
+    return 'claims';
   };
 
   const [activeTab, setActiveTab] = useState<ClaimsTab>(getInitialTab);
@@ -41,7 +36,7 @@ const ClaimsScreen: React.FC = () => {
   const handleTabChange = (tab: ClaimsTab) => {
     setActiveTab(tab);
 
-    if (tab === 'statement') {
+    if (tab === 'claims') {
       setSearchParams({}, { replace: true });
       return;
     }
@@ -60,13 +55,6 @@ const ClaimsScreen: React.FC = () => {
         </div>
 
         <nav className="bc-tabs" aria-label="Claims sections">
-          <button
-            type="button"
-            className={`bc-tab${activeTab === 'statement' ? ' bc-tab--active' : ''}`}
-            onClick={() => handleTabChange('statement')}
-          >
-            Statement
-          </button>
           <button
             type="button"
             className={`bc-tab${activeTab === 'claims' ? ' bc-tab--active' : ''}`}
@@ -90,14 +78,6 @@ const ClaimsScreen: React.FC = () => {
           </button>
         </nav>
       </header>
-
-      {activeTab === 'statement' && (
-        <div className="bc-body">
-          <main className="bc-main">
-            <ClaimBatchPanel />
-          </main>
-        </div>
-      )}
 
       {activeTab === 'claims' && <ClaimsWorkspace />}
 

@@ -30,8 +30,6 @@ const Dental = () => {
   const { patient, encounter } = location.state || {};
   const dispatch = useAppDispatch();
 
-  const encounterId = encounter?.id;
-
   const [originalChart, setOriginalChart] = useState({ ...newApDentalChart });
   const [currentChart, setCurrentChart] = useState({ ...newApDentalChart });
   const [previousCharts, setPreviousCharts] = useState([]);
@@ -40,32 +38,17 @@ const Dental = () => {
   const [treatmentPlanTrigger, setTreatmentPlanTrigger] = useState(-1);
 
   // Fetch (or create) the dental chart for this encounter
-  const dentalChartResponse = useGetOrCreateChartForEncounterQuery(encounterId, {
-    skip: !encounterId
+  const dentalChartResponse = useGetOrCreateChartForEncounterQuery(encounter?.id, {
+    skip: !encounter?.id
   });
 
-  // This screen can stay mounted while the route's encounter changes, so all chart state is
-  // encounter-scoped: reset it whenever the active encounter changes so nothing from the
-  // previous encounter (chart, previewed history chart, selected tooth) can leak into the new one.
   useEffect(() => {
-    setOriginalChart({ ...newApDentalChart });
-    setCurrentChart({ ...newApDentalChart });
-    setPreviousCharts([]);
-    setSelectedPreviousChartId(null);
-    setSelectedTooth({ ...newApDentalChartTooth });
-    setTreatmentPlanTrigger(-1);
-  }, [encounterId]);
-
-  // Use currentData (data for the CURRENT argument only). `data` keeps the last successful
-  // result while a new encounter is loading, which would show the old encounter's chart.
-  const loadedChart = dentalChartResponse.currentData;
-  useEffect(() => {
-    if (loadedChart && String(loadedChart.encounterId) === String(encounterId)) {
-      setOriginalChart(loadedChart);
-      setCurrentChart(loadedChart);
-      setPreviousCharts(loadedChart.historyCharts ?? []);
+    if (dentalChartResponse && dentalChartResponse.isSuccess && dentalChartResponse.data) {
+      setOriginalChart(dentalChartResponse.data);
+      setCurrentChart(dentalChartResponse.data);
+      setPreviousCharts(dentalChartResponse.data.historyCharts ?? []);
     }
-  }, [loadedChart, encounterId]);
+  }, [dentalChartResponse]);
 
   const cancelPreviousChartView = () => {
     setCurrentChart(originalChart);

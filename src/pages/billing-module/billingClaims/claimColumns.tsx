@@ -8,15 +8,7 @@ import type { ClaimTrackingResponse } from '@/types/model-types-new';
 import { calculateAgeFormat, formatDateWithoutSeconds, formatEnumString } from '@/utils';
 
 import ClaimRowActions from './ClaimRowActions';
-import {
-  canReturnClaimForResubmit,
-  formatMoney,
-  formatPatientName,
-  getClaimItems,
-  getStatusColor,
-  getAccountStatusColor,
-  getWaseelStatusColor
-} from './utils';
+import { canReturnClaimForResubmit, formatMoney, getClaimItems, getStatusColor } from './utils';
 import type { ClaimRowHandlers } from './types';
 
 type GetClaimColumnsParams = {
@@ -101,12 +93,6 @@ export const getClaimColumns = ({
     )
   },
   {
-    key: 'settlementNo',
-    title: <Translate>Statement</Translate>,
-    flexGrow: 2,
-    render: (row: ClaimTrackingResponse) => row.settlementNo || '-'
-  },
-  {
     key: 'uploadName',
     title: <Translate>Upload Name</Translate>,
     flexGrow: 3,
@@ -122,16 +108,24 @@ export const getClaimColumns = ({
   {
     key: 'patientId',
     title: <Translate>Patient</Translate>,
-    flexGrow: 3,
+    flexGrow: 4,
     fullText: true,
     render: (row: ClaimTrackingResponse) => {
       const patient = patientMap.get(String(row.patientId));
+      const firstName = String(patient?.firstName ?? '').trim();
+      const secondName = String(patient?.secondName ?? '').trim();
+      const thirdName = String(patient?.thirdName ?? '').trim();
+      const lastName = String(patient?.lastName ?? '').trim();
+      const fullName =
+        [firstName, secondName, thirdName, lastName].filter(Boolean).join(' ') || '-';
+      const mrn = patient?.medicalRecordNumber ?? '-';
       const dob = patient?.dateOfBirth ?? null;
       const age = dob ? calculateAgeFormat(dob) : '-';
       const gender = formatEnumString(patient?.sexAtBirth) || patient?.sexAtBirth || '-';
 
       const speaker = (
         <Tooltip>
+          <div>MRN: {mrn}</div>
           <div>Age: {age}</div>
           <div>Gender: {gender}</div>
           <div>Patient ID: {row.patientId ?? '-'}</div>
@@ -140,17 +134,12 @@ export const getClaimColumns = ({
 
       return (
         <Whisper trigger="hover" placement="top" speaker={speaker}>
-          <div className="bc-cell-patient">{formatPatientName(patient)}</div>
+          <div className="bc-cell-patient">
+            {mrn !== '-' ? `${fullName} — ${mrn}` : fullName}
+          </div>
         </Whisper>
       );
     }
-  },
-  {
-    key: 'medicalRecordNumber',
-    title: <Translate>MRN</Translate>,
-    flexGrow: 2,
-    render: (row: ClaimTrackingResponse) =>
-      patientMap.get(String(row.patientId))?.medicalRecordNumber || '-'
   },
   {
     key: 'encounterId',
@@ -188,23 +177,15 @@ export const getClaimColumns = ({
   },
   {
     key: 'totalNet',
-    title: <Translate>Claim Share</Translate>,
+    title: <Translate>Total Net</Translate>,
     flexGrow: 2,
     render: (row: ClaimTrackingResponse) => (
       <span className="bc-cell-money">{formatMoney(row.totalNet)}</span>
     )
   },
   {
-    key: 'approvedAmount',
-    title: <Translate>Claim Approved From Insurance</Translate>,
-    flexGrow: 2,
-    render: (row: ClaimTrackingResponse) => (
-      <span className="bc-cell-money">{formatMoney(row.approvedAmount)}</span>
-    )
-  },
-  {
     key: 'status',
-    title: <Translate>HIS Claim Status</Translate>,
+    title: <Translate>Status</Translate>,
     flexGrow: 2,
     render: (row: ClaimTrackingResponse) => (
       <MyBadgeStatus
@@ -212,60 +193,6 @@ export const getClaimColumns = ({
         color={getStatusColor(row.status)}
       />
     )
-  },
-  {
-    key: 'waseelStatus',
-    title: <Translate>Insurance Status</Translate>,
-    flexGrow: 2,
-    render: (row: ClaimTrackingResponse) => {
-      if (!row.waseelStatus) return '-';
-      const badge = (
-        <MyBadgeStatus
-          contant={row.waseelStatusLabel ?? row.waseelStatus}
-          color={getWaseelStatusColor(row.waseelStatus)}
-        />
-      );
-      return row.insuranceStatusReason ? (
-        <Whisper trigger="hover" placement="top" speaker={<Tooltip>{row.insuranceStatusReason}</Tooltip>}>
-          <span>{badge}</span>
-        </Whisper>
-      ) : (
-        badge
-      );
-    }
-  },
-  {
-    key: 'accountStatus',
-    title: <Translate>Account</Translate>,
-    flexGrow: 2,
-    render: (row: ClaimTrackingResponse) => {
-      if (!row.accountStatus) return '-';
-      const badge = (
-        <MyBadgeStatus
-          contant={row.accountStatusLabel ?? row.accountStatus}
-          color={getAccountStatusColor(row.accountStatus)}
-        />
-      );
-      return row.settledAt ? (
-        <Whisper
-          placement="top"
-          trigger="hover"
-          speaker={
-            <Tooltip>
-              <div>
-                Settled by {row.settledBy ?? '-'} on {formatDateWithoutSeconds(row.settledAt)}
-              </div>
-              <div>Patient debt: {formatMoney(row.settledPatientDebt)}</div>
-              <div>Hospital write-off: {formatMoney(row.settledHospitalWriteOff)}</div>
-            </Tooltip>
-          }
-        >
-          <span>{badge}</span>
-        </Whisper>
-      ) : (
-        badge
-      );
-    }
   },
   {
     key: 'submittedAt',
@@ -277,7 +204,7 @@ export const getClaimColumns = ({
   {
     key: 'actions',
     title: <Translate>Actions</Translate>,
-    width: 270,
+    width: 96,
     render: (row: ClaimTrackingResponse) => (
       <ClaimRowActions row={row} {...handlers} />
     )

@@ -16,20 +16,17 @@ type ToothApprovalListProps = {
   approvals: DentalToothApproval[];
 };
 
-/**
- * Each tooth of a dental procedure with its insurance state (one billing line per tooth).
- * A procedure for all teeth has one state without a tooth.
- */
+/** Each tooth of a dental procedure with its insurance state (one billing line per tooth). */
 const ToothApprovalList: React.FC<ToothApprovalListProps> = ({ approvals }) => (
   <div className="tooth-approval-list">
     {approvals.map(({ toothNumber, status }) => {
       const label = STATUS_LABELS[status];
       return (
         <span
-          key={toothNumber ?? 'all-teeth'}
+          key={toothNumber}
           className={`tooth-approval-list__tooth tooth-approval-list__tooth--${status.toLowerCase()}`}
         >
-          <strong>{toothNumber ? formatStoredToothNumber(toothNumber) : <Translate>All teeth</Translate>}</strong>
+          <strong>{formatStoredToothNumber(toothNumber)}</strong>
           {label && (
             <span className="tooth-approval-list__status">
               <Translate>{label}</Translate>

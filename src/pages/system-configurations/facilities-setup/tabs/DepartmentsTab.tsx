@@ -287,7 +287,6 @@ const DepartmentsTab: React.FC<DepartmentsTabProps> = ({ facility, width }) => {
       isActive: department?.isActive ?? true,
       hasMedicalSheets: Boolean(department?.hasMedicalSheets),
       hasNurseMedicalSheets: Boolean(department?.hasNurseMedicalSheets),
-      teleconsultationEnabled: Boolean(department?.teleconsultationEnabled),
       parallelCapacityValue: department.parallelCapacityValue ?? 1,
       defaultDurationMinutes: department?.defaultDurationMinutes,
       defaultBufferBeforeMinutes: department?.defaultBufferBeforeMinutes ?? 0,
@@ -361,7 +360,6 @@ const DepartmentsTab: React.FC<DepartmentsTabProps> = ({ facility, width }) => {
     setLoad(true)
     updateDepartment({
       ...department,
-      teleconsultationEnabled: Boolean(department?.teleconsultationEnabled),
       encounterType: department?.encounterType || undefined,
       workingDays: buildWorkingDaysPayload(department?.workingDays),
     })
@@ -615,13 +613,6 @@ const DepartmentsTab: React.FC<DepartmentsTabProps> = ({ facility, width }) => {
       key: 'appointable',
       title: <Translate key="APPOINTABLE">Appointable</Translate>,
       render: (rowData: Department) => <Translate>{rowData?.appointable ? 'Yes' : 'No'}</Translate>,
-    },
-    {
-      key: 'teleconsultationEnabled',
-      title: <Translate key="TELECONSULTATION">Teleconsultation</Translate>,
-      render: (rowData: Department) => (
-        <Translate>{rowData?.teleconsultationEnabled ? 'Yes' : 'No'}</Translate>
-      ),
     },
     {
       key: 'encounterType',

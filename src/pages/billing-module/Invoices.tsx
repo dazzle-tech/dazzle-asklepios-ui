@@ -66,7 +66,6 @@ import {
 
   useGetInvoiceLineItemsQuery,
   useLazyGetInvoiceLineItemsQuery,
-  useLazyGetInvoicePayerCompanyQuery,
   useGetInvoicePricingSummaryQuery,
   useLazyGetInvoicePricingSummaryQuery,
 
@@ -136,7 +135,6 @@ import { useLazyGetPatientServicesAndProductsByEncounterQuery } from '@/services
 import { useLazyGetEncounterByIdQuery } from '@/services/encounters/patientEncounterService';
 import { useLazyGetPractitionerByIdQuery } from '@/services/setup/practitioner/PractitionerService';
 import { useLazyGetInsurancesByPatientQuery } from '@/services/patients/patientInsurancesService';
-import { useLazyGetPatientNationalityQuery } from '@/services/patient/patientService';
 import { useGetFacilityByIdQuery } from '@/services/security/facilityService';
 
 import { FINANCIAL_DOCUMENT_NUMBERING_ERROR_MAP } from '@/pages/setup/financial-document-numbering/financialDocumentNumberingErrorHandler';
@@ -574,25 +572,6 @@ const Invoices: React.FC<InvoicesProps> = ({
   );
 
   const [fetchInvoiceLineItemsForPrint] = useLazyGetInvoiceLineItemsQuery();
-  const [fetchPayerCompanyForPrint] = useLazyGetInvoicePayerCompanyQuery();
-  const [fetchNationalityForPrint] = useLazyGetPatientNationalityQuery();
-  /** The patient's nationality for the credit invoice print; empty when it cannot be read. */
-  const loadNationalityForPrint = async (patientId?: number | null) => {
-    if (patientId == null) return null;
-    try {
-      return (await fetchNationalityForPrint(patientId).unwrap())?.nationality ?? null;
-    } catch {
-      return null;
-    }
-  };
-  /** The insurance company block of the credit invoice print; empty when it cannot be read. */
-  const loadPayerCompanyForPrint = async (invoiceId: number) => {
-    try {
-      return await fetchPayerCompanyForPrint(invoiceId).unwrap();
-    } catch {
-      return null;
-    }
-  };
   const [fetchInvoicePricingSummaryForPrint] = useLazyGetInvoicePricingSummaryQuery();
   const [fetchEncounterDetailsForPrint] = useLazyGetEncounterInvoiceDetailsQuery();
   const [fetchBillingSummaryForPrint] = useLazyGetEncounterBillingSummaryQuery();
@@ -1519,19 +1498,9 @@ const Invoices: React.FC<InvoicesProps> = ({
           ? (billingSummary?.items ?? [])
           : [];
 
-      const [payerCompany, patientNationality] = await Promise.all([
-        loadPayerCompanyForPrint(invoice.id),
-        loadNationalityForPrint(invoice.patientId)
-      ]);
-      if (creditPrintRequestRef.current !== requestId) {
-        return;
-      }
-
       setCreditPrintModal({
         open: true,
         data: buildInsuranceCreditPrintData({
-          payerCompany,
-          patientNationality,
           invoice: {
             ...invoice,
             documentNumber: resolveInvoiceDisplayNumber(invoice)
@@ -1666,19 +1635,9 @@ const Invoices: React.FC<InvoicesProps> = ({
         return;
       }
 
-      const [payerCompany, patientNationality] = await Promise.all([
-        loadPayerCompanyForPrint(invoice.id),
-        loadNationalityForPrint(invoice.patientId)
-      ]);
-      if (creditPrintRequestRef.current !== requestId) {
-        return;
-      }
-
       setCreditPrintModal({
         open: true,
         data: buildInsuranceCreditPrintData({
-          payerCompany,
-          patientNationality,
           invoice: {
             ...invoice,
             documentNumber: resolveInvoiceDisplayNumber(invoice)

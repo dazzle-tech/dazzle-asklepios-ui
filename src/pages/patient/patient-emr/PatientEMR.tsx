@@ -60,8 +60,6 @@ import DentalProcedures from './emr-tables/DentalProcedures';
 import NephrologyAssessmentEmr from './emr-tables/NephrologyAssessmentEmr';
 import DialysisSessionEmr from './emr-tables/DialysisSessionEmr';
 import PatientTimelineModal from '@/components/PatientTimelineModal/PatientTimelineModal';
-import AiTooltip from '@/components/AiTooltip/AiTooltip';
-import AiBadge from '@/components/AiBadge/AiBadge';
 
 const { getHeight } = DOMHelper;
 
@@ -279,26 +277,17 @@ const PatientEMR: React.FC<PatientEMRProps> = ({
             />
           </div> */}
 
-            {/* The AI hover card covers the whole tile, not only the badge */}
-            <AiTooltip
-              title="AI patient timeline"
-              body="Opens a chronological AI patient story as readable event cards. Timeline loads automatically — verify against the source chart."
-              chips={['Story scan', 'Importance', 'Source trace']}
-              foot="Assistive only — not a medical device."
-            >
-              <div className="animation-emr-card-patient-emr ptl-tile">
-                <AiBadge size="md" offset={-7} />
-                <EMRCard
-                  number={0}
-                  footerText="Timeline"
-                  icon={faClockRotateLeft}
-                  backgroundColor="var(--primary-blue)"
-                  width={170}
-                  height={100}
-                  onClick={() => setTimelineModalOpen(true)}
-                />
-              </div>
-            </AiTooltip>
+             <div className="animation-emr-card-patient-emr">
+              <EMRCard
+                number={0}
+                footerText="Timeline"
+                icon={faClockRotateLeft}
+                backgroundColor="var(--card-purple)"
+                width={170}
+                height={100}
+                onClick={() => setTimelineModalOpen(true)}
+              />
+            </div>
 
             <div className="animation-emr-card-patient-emr">
               <EMRCard
@@ -934,12 +923,6 @@ const PatientEMR: React.FC<PatientEMRProps> = ({
         open={timelineModalOpen}
         setOpen={setTimelineModalOpen}
         patientId={localPatient?.id ?? null}
-        patientLabel={[
-          [localPatient?.firstName, localPatient?.lastName].filter(Boolean).join(' '),
-          localPatient?.medicalRecordNumber ? `#${localPatient.medicalRecordNumber}` : ''
-        ]
-          .filter(Boolean)
-          .join(' · ')}
       />
     </div>
   );

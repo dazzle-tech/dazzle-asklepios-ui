@@ -321,14 +321,6 @@ export const newPatientService = createApi({
           : ['Patient']
     }),
 
-    /** Nationality from the patient's profile, otherwise from the issuing country of the identity document. */
-    getPatientNationality: builder.query<{ nationality?: string | null; source?: string | null }, number>({
-      query: patientId => ({
-        url: `/api/patient/patients/${patientId}/nationality`,
-        method: 'GET'
-      })
-    }),
-
     getBulkPatientBasicInfo: builder.mutation<PatientBasicInformationResponseVM[], number[]>({
       query: body => ({
         url: '/api/patient/bulk/basic-info',
@@ -421,7 +413,6 @@ export const newPatientService = createApi({
 });
 
 export const {
-  useLazyGetPatientNationalityQuery,
   useGetPatientByIdQuery,
   useGetPatientsByIdsQuery,
   // list

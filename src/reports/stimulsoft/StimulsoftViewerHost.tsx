@@ -140,11 +140,6 @@ const StimulsoftViewerHost = ({
           };
         }
 
-        // Excel export writes date cells (Text Format Date + Excel Value) as real dates, not text
-        if (Stimulsoft.StiOptions?.Export?.Excel) {
-          Stimulsoft.StiOptions.Export.Excel.AllowExportDateTime = true;
-        }
-
         container.innerHTML = '';
         viewer.report = report;
         viewer.renderHtml(container);

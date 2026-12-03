@@ -17,6 +17,7 @@ const PatientHistorySummaryModal: React.FC<Props> = ({
   setOpen,
   patient,
   encounter,
+  edit,
   handleSave,
   lang = 'en'
 }) => {
@@ -38,7 +39,11 @@ const PatientHistorySummaryModal: React.FC<Props> = ({
       hideActionBtn={true}
       content={() => (
         (<div dir={dir}>
-            <PatientHistorySummary patientId={patient?.id} encounterId={encounter?.id} /> </div>
+            <PatientHistorySummary
+              patient={patient}
+              encounter={encounter}
+              edit={edit}
+            /> </div>
           )
       )}
     />

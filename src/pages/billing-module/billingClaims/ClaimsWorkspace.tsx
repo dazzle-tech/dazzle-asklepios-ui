@@ -6,38 +6,24 @@ import { useAppSelector } from '@/hooks';
 import {
   useGetClaimTrackingQuery,
   useRefreshClaimStatusMutation,
+  useRefreshClaimUploadSummaryMutation,
   useReturnClaimsForResubmitMutation,
-  useSyncClaimTrackingMutation,
   type ClaimTrackingQuery
 } from '@/services/waseel-integration/claimService';
 import { useLazyGetEncountersByIdsQuery } from '@/services/encounters/patientEncounterService';
 import { useLazyGetUserByLoginQuery } from '@/services/userService';
 import { useGetBulkPatientBasicInfoMutation } from '@/services/patient/patientService';
-import { useGetAllActivePayorsQuery } from '@/services/setup/payer/PayorService';
-import { useGetAllNphiesPayersQuery } from '@/services/setup/payer/NphiesPayerSetupService';
-import type { ClaimTrackingResponse } from '@/types/model-types-new';
+import type { ClaimTrackingResponse, WaseelClaimUploadResponse } from '@/types/model-types-new';
 import { useAppDispatch } from '@/hooks';
 import { notify, showSystemLoader, hideSystemLoader } from '@/utils/uiReducerActions';
 
-import ClaimExportButton from './ClaimExportButton';
 import ClaimFilters from './ClaimFilters';
 import ClaimPreview from './ClaimPreview';
-import ClaimSettlementLogModal from './ClaimSettlementLogModal';
-import ClaimAccountSettlementModal from './ClaimAccountSettlementModal';
-import ZatcaInvoiceModal from './ZatcaInvoiceModal';
-import ZatcaInvoicePrintModal from './ZatcaInvoicePrintModal';
-import SettlementGroupsPanel from './SettlementGroupsPanel';
+import ClaimBatchPanel from './ClaimBatchPanel';
+import ClaimUploadSummaryModal from './ClaimUploadSummaryModal';
 import { getClaimColumns } from './claimColumns';
-import {
-  canReturnClaimForResubmit,
-  formatPayorOptionLabel,
-  formatPatientName,
-  resolveLocalPayorId,
-  toClaimTrackingFilterParams,
-  type ClaimTrackingFilterParams,
-  type PayorOption
-} from './utils';
-import { createInitialFilters, type ExtraFilterKey, type Filters } from './types';
+import { canReturnClaimForResubmit } from './utils';
+import { initialFilters, type Filters } from './types';
 
 const ClaimsWorkspace: React.FC = () => {
   const dispatch = useAppDispatch();
@@ -52,78 +38,43 @@ const ClaimsWorkspace: React.FC = () => {
 
   const canReturnClaims = Boolean(userByLogin?.canReturnClaimForResubmit);
 
-  const [filters, setFilters] = useState<Filters>(createInitialFilters);
-  const [appliedFilters, setAppliedFilters] = useState<ClaimTrackingFilterParams | null>(null);
-  const [searchToken, setSearchToken] = useState(0);
+  const [filters, setFilters] = useState<Filters>({ ...initialFilters });
+  const [appliedSearch, setAppliedSearch] = useState<{
+    field: keyof Filters | null;
+    value: string;
+    token: number;
+  }>({ field: null, value: '', token: 0 });
   const [filtersKey, setFiltersKey] = useState(0);
-  const [selectedFilter, setSelectedFilter] = useState<ExtraFilterKey | null>(null);
+  const [selectedFilter, setSelectedFilter] = useState<string | null>(null);
 
   const [selectedRow, setSelectedRow] = useState<ClaimTrackingResponse | null>(null);
   const [openPreview, setOpenPreview] = useState(false);
-  const [logClaim, setLogClaim] = useState<ClaimTrackingResponse | null>(null);
-  const [settlementClaim, setSettlementClaim] = useState<ClaimTrackingResponse | null>(null);
-  const [zatcaInvoice, setZatcaInvoice] = useState<{
-    claim: ClaimTrackingResponse;
-    mode: 'view' | 'send';
-  } | null>(null);
-  const [printClaim, setPrintClaim] = useState<ClaimTrackingResponse | null>(null);
+  const [uploadSummary, setUploadSummary] = useState<WaseelClaimUploadResponse | null>(null);
+  const [openUploadSummary, setOpenUploadSummary] = useState(false);
 
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [selectedClaimIds, setSelectedClaimIds] = useState<number[]>([]);
 
-  const trackingQuery = useMemo<ClaimTrackingQuery>(
-    () => ({
-      ...appliedFilters,
-      latestPerEncounter: true,
+  const trackingQuery = useMemo<ClaimTrackingQuery>(() => {
+    const query: ClaimTrackingQuery = {
       page,
       size: rowsPerPage,
       sort: 'id,desc',
-      timestamp: searchToken
-    }),
-    [appliedFilters, page, rowsPerPage, searchToken]
-  );
-
-  const {
-    data,
-    refetch: refetchClaims,
-    isLoading,
-    isFetching
-  } = useGetClaimTrackingQuery(trackingQuery, { skip: appliedFilters == null });
-
-  /** The registry loads only after a payor search, so there is nothing to refetch before that. */
-  const refetch = useCallback(() => {
-    if (appliedFilters != null) {
-      refetchClaims();
+      timestamp: appliedSearch.token
+    };
+    if (appliedSearch.field && appliedSearch.value) {
+      query[appliedSearch.field] = appliedSearch.value;
     }
-  }, [appliedFilters, refetchClaims]);
+    return query;
+  }, [appliedSearch, page, rowsPerPage]);
 
-  const { data: nphiesPayerListResponse, isFetching: payorsLoading } = useGetAllNphiesPayersQuery({
-    page: 0,
-    size: 2000,
-    sort: 'nameEn,asc'
-  });
-  const { data: localPayorListResponse } = useGetAllActivePayorsQuery({
-    page: 0,
-    size: 2000,
-    sort: 'id,asc'
-  });
-
-  const payorOptions = useMemo<PayorOption[]>(
-    () =>
-      (nphiesPayerListResponse?.data ?? [])
-        .filter(payer => payer?.nphiesId && payer.isActive !== false)
-        .map(payer => ({
-          nphiesId: String(payer.nphiesId).trim(),
-          label: formatPayorOptionLabel(payer.nameEn, payer.nphiesId)
-        })),
-    [nphiesPayerListResponse]
-  );
+  const { data, refetch, isLoading, isFetching } = useGetClaimTrackingQuery(trackingQuery);
 
   const [returnClaimsForResubmit, { isLoading: returningClaims }] =
     useReturnClaimsForResubmitMutation();
+  const [refreshUploadSummary] = useRefreshClaimUploadSummaryMutation();
   const [refreshClaimStatus] = useRefreshClaimStatusMutation();
-  const [syncClaimTracking] = useSyncClaimTrackingMutation();
 
   const [getEncountersByIds, { data: encountersData }] = useLazyGetEncountersByIdsQuery();
   const patientBulkIdsRef = useRef<string[]>([]);
@@ -207,34 +158,26 @@ const ClaimsWorkspace: React.FC = () => {
     setSelectedRow(null);
   }, []);
 
-  /**
-   * Refreshes one claim from Waseel (upload result and insurance decision). When Waseel did not accept the
-   * claim, its preview opens on the errors Waseel returned; otherwise a short message gives the new statuses.
-   */
-  const handleRefreshFromWaseel = useCallback(
+  const handleRefreshUpload = useCallback(
     async (row: ClaimTrackingResponse) => {
-      if (row.id == null) return;
+      if (!row.uploadId) {
+        dispatch(notify({ msg: 'Upload ID is not available yet', sev: 'warning' }));
+        return;
+      }
       try {
         dispatch(showSystemLoader());
-        const refreshed = await refreshClaimStatus(row.id).unwrap();
-        refetch();
-        if (refreshed.validationErrors?.length) {
+        const summary = await refreshUploadSummary(row.uploadId).unwrap();
+        setUploadSummary(summary);
+        setOpenUploadSummary(true);
+        if (row.id) {
+          const refreshed = await refreshClaimStatus(row.id).unwrap();
           setSelectedRow(refreshed);
-          setOpenPreview(true);
-          return;
         }
-        dispatch(
-          notify({
-            msg: `Updated from Waseel · HIS claim status: ${refreshed.status ?? '-'} · Insurance status: ${
-              refreshed.waseelStatusLabel ?? '-'
-            }`,
-            sev: 'success'
-          })
-        );
+        refetch();
       } catch (error: any) {
         dispatch(
           notify({
-            msg: error?.data?.detail || error?.data?.message || 'Failed to refresh the claim from Waseel',
+            msg: error?.data?.detail || error?.data?.message || 'Failed to refresh upload summary',
             sev: 'error'
           })
         );
@@ -242,7 +185,7 @@ const ClaimsWorkspace: React.FC = () => {
         dispatch(hideSystemLoader());
       }
     },
-    [dispatch, refetch, refreshClaimStatus]
+    [dispatch, refetch, refreshClaimStatus, refreshUploadSummary]
   );
 
   const pageReturnableIds = useMemo(
@@ -312,15 +255,7 @@ const ClaimsWorkspace: React.FC = () => {
   const columns = useMemo(
     () =>
       getClaimColumns({
-        handlers: {
-          onPreview: handlePreview,
-          onRefreshFromWaseel: handleRefreshFromWaseel,
-          onShowLog: setLogClaim,
-          onSettleAccount: setSettlementClaim,
-          onViewZatcaInvoice: claim => setZatcaInvoice({ claim, mode: 'view' }),
-          onSendToZatca: claim => setZatcaInvoice({ claim, mode: 'send' }),
-          onPrintInvoice: setPrintClaim
-        },
+        handlers: { onPreview: handlePreview, onRefreshUpload: handleRefreshUpload },
         encounterMap,
         patientMap,
         canSelect: canReturnClaims,
@@ -333,83 +268,30 @@ const ClaimsWorkspace: React.FC = () => {
       canReturnClaims,
       encounterMap,
       handlePreview,
-      handleRefreshFromWaseel,
+      handleRefreshUpload,
       pageReturnableIds,
       patientMap,
-      claimRows,
       selectedClaimIds,
       toggleClaim,
       togglePageClaims
     ]
   );
 
-  const onSelectedFilterChange = (value: ExtraFilterKey | null) => {
-    if (selectedFilter && selectedFilter !== value) {
-      setFilters(current => ({ ...current, [selectedFilter]: null }));
-    }
-    setSelectedFilter(value);
-  };
-
-  /** Registry search for the filters, or null (with a warning) when no payor is chosen. */
-  const buildSearchParams = (next: Filters, nextSelectedFilter: ExtraFilterKey | null) => {
-    const payerNphiesId = next.payerNphiesId?.trim();
-    if (!payerNphiesId) {
-      dispatch(notify({ msg: 'Select a payor before searching claims.', sev: 'warning' }));
-      return null;
-    }
-    const payorId = resolveLocalPayorId(payerNphiesId, localPayorListResponse?.data);
-    return toClaimTrackingFilterParams(next, nextSelectedFilter, payorId);
-  };
-
-  const showParams = (params: ClaimTrackingFilterParams) => {
-    setAppliedFilters(params);
-    setSearchToken(Date.now());
+  const onSearch = () => {
+    const field = selectedFilter as keyof Filters | null;
+    const value = field ? String(filters[field] ?? '').trim() : '';
+    setAppliedSearch({
+      field: field && value ? field : null,
+      value,
+      token: Date.now()
+    });
     setSelectedClaimIds([]);
     setPage(0);
   };
 
-  const applyFilters = (next: Filters, nextSelectedFilter: ExtraFilterKey | null) => {
-    const params = buildSearchParams(next, nextSelectedFilter);
-    if (params) {
-      showParams(params);
-    }
-  };
-
-  /**
-   * Refreshes the matching open claims from Waseel first, then loads the registry.
-   * When Waseel cannot be reached the registry still loads with the stored statuses.
-   */
-  const onSearch = async () => {
-    const params = buildSearchParams(filters, selectedFilter);
-    if (!params) return;
-    const {
-      status: _status,
-      waseelStatus: _waseelStatus,
-      latestPerEncounter: _latest,
-      ...syncFilters
-    } = params;
-    try {
-      dispatch(showSystemLoader());
-      await syncClaimTracking(syncFilters).unwrap();
-    } catch {
-      dispatch(
-        notify({ msg: 'Could not refresh from Waseel. Showing the last saved statuses.', sev: 'warning' })
-      );
-    } finally {
-      dispatch(hideSystemLoader());
-    }
-    showParams(params);
-  };
-
-  /** Back to the defaults. The chosen payor stays so the registry keeps showing its claims. */
   const onReset = () => {
-    const defaults = { ...createInitialFilters(), payerNphiesId: filters.payerNphiesId };
-    setFilters(defaults);
-    if (defaults.payerNphiesId) {
-      applyFilters(defaults, null);
-    } else {
-      setAppliedFilters(null);
-    }
+    setFilters({ ...initialFilters });
+    setAppliedSearch({ field: null, value: '', token: Date.now() });
     setSelectedFilter(null);
     setFiltersKey(key => key + 1);
     setSelectedClaimIds([]);
@@ -443,8 +325,8 @@ const ClaimsWorkspace: React.FC = () => {
         <button
           type="button"
           className="bc-toolbar__refresh"
-          disabled={tableLoading || appliedFilters == null}
-          onClick={refetch}
+          disabled={tableLoading}
+          onClick={() => refetch()}
         >
           <FaArrowsRotate size={13} />
           Refresh
@@ -453,51 +335,42 @@ const ClaimsWorkspace: React.FC = () => {
 
       <div className="bc-body">
         <main className="bc-main">
-          <SettlementGroupsPanel onSubmitted={() => refetch()} />
+          <ClaimBatchPanel onSubmitted={() => refetch()} />
 
           <div className="bc-card">
             <div className="bc-card__head">
               <div>
                 <h2 className="bc-card__head-title">Claims registry</h2>
                 <div className="bc-card__head-meta">
-                  {appliedFilters == null
-                    ? 'Select a payor and search to load claims'
-                    : tableLoading
-                      ? 'Loading…'
-                      : `${claimRows.length} on this page · ${totalCount} matching`}
+                  {tableLoading
+                    ? 'Loading…'
+                    : `${claimRows.length} on this page · ${totalCount} matching`}
                 </div>
               </div>
-              <div className="bc-card__head-actions">
-                <ClaimExportButton filters={appliedFilters} />
-                {canReturnClaims && (
-                  <button
-                    type="button"
-                    className="bc-return-btn"
-                    disabled={!selectedClaimIds.length || returningClaims}
-                    onClick={() => {
-                      void handleReturnForResubmit();
-                    }}
-                  >
-                    <FaArrowRotateLeft size={13} />
-                    <span>{returningClaims ? 'Returning…' : 'Return for resubmit'}</span>
-                    <span className="bc-return-btn__count">{selectedClaimIds.length}</span>
-                  </button>
-                )}
-              </div>
+              {canReturnClaims && (
+                <button
+                  type="button"
+                  className="bc-return-btn"
+                  disabled={!selectedClaimIds.length || returningClaims}
+                  onClick={() => {
+                    void handleReturnForResubmit();
+                  }}
+                >
+                  <FaArrowRotateLeft size={13} />
+                  <span>{returningClaims ? 'Returning…' : 'Return for resubmit'}</span>
+                  <span className="bc-return-btn__count">{selectedClaimIds.length}</span>
+                </button>
+              )}
             </div>
 
             <div className="bc-filters">
               <ClaimFilters
                 filtersKey={filtersKey}
-                payorOptions={payorOptions}
-                payorsLoading={payorsLoading}
                 filters={filters}
                 selectedFilter={selectedFilter}
                 onFiltersChange={setFilters}
-                onSelectedFilterChange={onSelectedFilterChange}
-                onSearch={() => {
-                  void onSearch();
-                }}
+                onSelectedFilterChange={setSelectedFilter}
+                onSearch={onSearch}
                 onReset={onReset}
               />
             </div>
@@ -540,40 +413,14 @@ const ClaimsWorkspace: React.FC = () => {
         />
       )}
 
-      {logClaim && <ClaimSettlementLogModal claim={logClaim} onClose={() => setLogClaim(null)} />}
-
-      {settlementClaim && (
-        <ClaimAccountSettlementModal
-          claim={settlementClaim}
-          onClose={() => setSettlementClaim(null)}
-          onSettled={() => {
-            setSettlementClaim(null);
-            refetch();
-          }}
-        />
-      )}
-
-      {zatcaInvoice && (
-        <ZatcaInvoiceModal
-          claim={zatcaInvoice.claim}
-          mode={zatcaInvoice.mode}
-          onClose={() => setZatcaInvoice(null)}
-          onSent={() => {
-            setZatcaInvoice(null);
-            refetch();
-          }}
-        />
-      )}
-
-      {printClaim && (
-        <ZatcaInvoicePrintModal
-          claim={printClaim}
-          patientName={formatPatientName(patientMap.get(String(printClaim.patientId)))}
-          medicalRecordNumber={patientMap.get(String(printClaim.patientId))?.medicalRecordNumber}
-          encounterNumber={encounterMap.get(Number(printClaim.encounterId))?.encounterNumber}
-          onClose={() => setPrintClaim(null)}
-        />
-      )}
+      <ClaimUploadSummaryModal
+        open={openUploadSummary}
+        summary={uploadSummary}
+        onClose={() => {
+          setOpenUploadSummary(false);
+          setUploadSummary(null);
+        }}
+      />
     </>
   );
 };
