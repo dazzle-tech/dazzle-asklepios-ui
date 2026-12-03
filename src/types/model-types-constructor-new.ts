@@ -60,6 +60,7 @@ export const newDepartment: modelTypes.Department = {
   isActive: true,
   hasMedicalSheets: false,
   hasNurseMedicalSheets: false,
+  teleconsultationEnabled: false,
   parallelCapacityValue: 1,
   defaultDurationMinutes: undefined,
   defaultBufferBeforeMinutes: 0,
@@ -94,6 +95,7 @@ export const newFacility: modelTypes.Facility = {
   timeZone: '',
   defaultLabDepartmentId: null,
   defaultRadDepartmentId: null,
+  defaultTeleConsultationDepartmentId: null,
   countryId: null,
   districtId: null,
   streetAddress: null,
@@ -117,6 +119,7 @@ export const newCreateFacility: modelTypes.CreateFacility = {
   timeZone: '',
   defaultLabDepartmentId: null,
   defaultRadDepartmentId: null,
+  defaultTeleConsultationDepartmentId: null,
   countryId: null,
   districtId: null,
   streetAddress: null,
@@ -347,6 +350,7 @@ export const newProcedure: modelTypes.Procedure = {
   price: null,
   billingRuleId: null,
   relatedSurfaces: [],
+  appliesToAllTeeth: false,
 };
 
 // ------------------- Allergen -------------------

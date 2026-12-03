@@ -156,6 +156,7 @@ const AddEditProcedure: React.FC<AddEditProcedureProps> = ({
           preparationInstructions: 'Preparation Instructions',
           recoveryNotes: 'Recovery Notes',
           relatedSurfaces: 'Related Surfaces',
+          appliesToAllTeeth: 'Applies to All Teeth',
           currency: 'Currency',
           price: 'Price'
         };
@@ -355,6 +356,19 @@ const AddEditProcedure: React.FC<AddEditProcedureProps> = ({
             </div>
 
             {procedure?.categoryType === 'DENTAL_PROCEDURE' && (
+              <Form className="container-of-appointable">
+                <MyInput
+                  fieldLabel="Applies to All Teeth"
+                  fieldType="checkbox"
+                  fieldName="appliesToAllTeeth"
+                  record={procedure}
+                  setRecord={setProcedure}
+                />
+              </Form>
+            )}
+
+            {/* A procedure for all teeth has no tooth, so no surface either. */}
+            {procedure?.categoryType === 'DENTAL_PROCEDURE' && !procedure?.appliesToAllTeeth && (
               <div className="container-of-two-fields-service">
                 <div className="container-of-field-service">
                   <MyInput

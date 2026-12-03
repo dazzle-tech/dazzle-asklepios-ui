@@ -399,6 +399,10 @@ const SOAP = props => {
                 .filter(Boolean)
                 .join(' · ')}
             />
+            {/* AI history summary right under the ambient scribe */}
+            <div style={{ marginBottom: '16px' }}>
+              <PatientHistorySummary patientId={patient?.id} encounterId={localEncounter?.id} />
+            </div>
             <div style={{ marginBottom: '16px' }}>
               <SectionContainer
                 collapsible
@@ -518,20 +522,8 @@ const SOAP = props => {
           <div style={{ marginBottom: '16px' }}>
             <EncounterAssessmentSection patient={patient} encounterId={localEncounter?.id} disabled={edit} />
           </div>
-          <div className="last-section-clinical-visit">
-            <div className="half-width-section">
-              <div style={{ marginBottom: '16px' }}>
-                <PatientPlan patient={patient} localEncounter={localEncounter} disabled={edit} />
-              </div>
-            </div>
-            <div className="half-width-section">
-              <PatientHistorySummary
-
-                patientId={patient?.id}
-                encounterId={localEncounter?.id}
-                edit={edit}
-              />
-            </div>
+          <div style={{ marginBottom: '16px' }}>
+            <PatientPlan patient={patient} localEncounter={localEncounter} disabled={edit} />
           </div>
         </div>
       </>

@@ -7,7 +7,7 @@ import React from 'react';
 export default function CallOverlay() {
   const dispatch = useDispatch();
   const call = useSelector((s: any) => s?.call ?? {});
-  const { inCall, roomName, displayName, email } = call;
+  const { inCall, roomName, displayName, email, requestId } = call;
 
   if (!inCall || !roomName) return null;
 
@@ -16,6 +16,7 @@ export default function CallOverlay() {
       roomName={roomName}
       displayName={displayName}
       email={email ?? ''}
+      requestId={requestId}
       onClose={() => dispatch(endCall())}
     />,
     document.body

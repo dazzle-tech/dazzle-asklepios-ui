@@ -26,7 +26,8 @@ import {
   buildWalletRefundReceipt,
   formatMoney,
   makeRequestId,
-  mergeBillingPaymentMethodOptions
+  mergeBillingPaymentMethodOptions,
+  MONEY_INPUT_DECIMALS
 } from '../utils/billingAccountingUtils';
 
 const REFUND_REASONS = [
@@ -185,10 +186,11 @@ const WalletRefundModal: React.FC<WalletRefundModalProps> = ({
   };
 
   const handleFormChange = (next: typeof form) => {
-    setForm({
-      ...next,
-      amount: clampAmount(next.amount, available)
-    });
+    setForm(
+      Number(next.amount) > available
+        ? { ...next, amount: clampAmount(next.amount, available) }
+        : next
+    );
   };
 
   const handleSubmit = async () => {
@@ -391,6 +393,8 @@ const WalletRefundModal: React.FC<WalletRefundModalProps> = ({
                 <MyInput
                   column
                   fieldType="number"
+                  allowDecimal
+                  maxDecimals={MONEY_INPUT_DECIMALS}
                   fieldLabel="Refund amount"
                   fieldName="amount"
                   record={form}

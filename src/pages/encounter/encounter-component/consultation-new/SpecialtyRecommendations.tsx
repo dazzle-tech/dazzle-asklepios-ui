@@ -1,5 +1,6 @@
 import React from 'react';
 import { LuSparkles } from 'react-icons/lu';
+import AiBadge from '@/components/AiBadge/AiBadge';
 import MyButton from '@/components/MyButton/MyButton';
 import Translate from '@/components/Translate';
 import AiTooltip from '@/components/AiTooltip/AiTooltip';
@@ -33,9 +34,7 @@ export const SpecialtyAiButton: React.FC<ButtonProps> = ({ disabled, phase, onCl
       aria-label="AI specialty recommendations"
     >
       <MyButton appearance="ghost" prefixIcon={SparkIcon} disabled={disabled || phase === 'loading'} onClick={onClick} />
-      <span className="sr-ai-btn__badge" aria-hidden="true">
-        AI
-      </span>
+      <AiBadge size="md" offset={-8} />
       <span className="sr-ai-btn__ready" aria-hidden="true" />
     </span>
   </AiTooltip>

@@ -24,6 +24,7 @@ import {
   isWalletPaymentMethod,
   makeRequestId,
   mergeBillingPaymentMethodOptions,
+  MONEY_INPUT_DECIMALS,
   roundMoney
 } from '@/pages/billing-module/accounting/utils/billingAccountingUtils';
 import { resolveInvoiceDisplayNumber } from './invoiceDisplayUtils';
@@ -504,6 +505,7 @@ console.log("Resolved Patient ID:", resolvedPatientId);
               column
               fieldType="number"
               allowDecimal
+              maxDecimals={MONEY_INPUT_DECIMALS}
               fieldLabel="Amount"
               fieldName="amount"
               record={form}

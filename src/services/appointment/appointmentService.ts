@@ -90,6 +90,28 @@ const parseJsonAppointmentResponse = (response: string): AppointmentFromTemplate
   }
 };
 
+export type DiagnosticWalkInDTO = {
+  facilityId: number;
+  patientId: number;
+  practitionerId: number;
+  testIds: number[];
+  priority?: 'NORMAL' | 'URGENT';
+  isUrgent?: boolean;
+  note?: string | null;
+};
+
+export type DiagnosticWalkInVisitVM = {
+  visitType: 'LAB' | 'RAD';
+  departmentId: number;
+  departmentName?: string;
+  appointmentId: number;
+  encounterId: number;
+  encounterNumber: string;
+  orderId: number;
+  orderNumber?: string;
+  testIds: number[];
+};
+
 export const appointmentFromTemplateService = createApi({
   reducerPath: 'appointmentFromTemplateApi',
   baseQuery: BaseQuery,
@@ -117,6 +139,15 @@ export const appointmentFromTemplateService = createApi({
     >({
       query: body => ({
         url: `${APPOINTMENT_BASE_URL}/quick-appointment`,
+        method: 'POST',
+        body
+      }),
+      invalidatesTags: ['AppointmentFromTemplate']
+    }),
+
+    createDiagnosticWalkIn: builder.mutation<DiagnosticWalkInVisitVM[], DiagnosticWalkInDTO>({
+      query: body => ({
+        url: `${APPOINTMENT_BASE_URL}/diagnostic-walk-in`,
         method: 'POST',
         body
       }),
@@ -549,6 +580,7 @@ export const appointmentFromTemplateService = createApi({
 export const {
   useBookPatientAppointmentMutation,
   useCreateQuickAppointmentMutation,
+  useCreateDiagnosticWalkInMutation,
   useRescheduleAppointmentMutation,
   useRescheduleDiagnosticTestAppointmentMutation,
   useGetAppointmentsByStatusBetweenDatesQuery,

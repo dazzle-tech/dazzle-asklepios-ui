@@ -1,5 +1,6 @@
 import React from 'react';
 import { LuScan, LuSparkle } from 'react-icons/lu';
+import AiBadge from '@/components/AiBadge/AiBadge';
 import MyButton from '@/components/MyButton/MyButton';
 import AiTooltip from '@/components/AiTooltip/AiTooltip';
 import './styles.less';
@@ -46,9 +47,7 @@ const ScanDocumentButton: React.FC<Props> = ({
       <MyButton disabled={disabled} prefixIcon={ScanSparkIcon} onClick={onClick}>
         {label}
       </MyButton>
-      <span className="scan-ai-btn__badge" aria-hidden="true">
-        AI
-      </span>
+      <AiBadge />
     </span>
   </AiTooltip>
 );
