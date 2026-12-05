@@ -24,6 +24,7 @@ import { useLocation } from 'react-router-dom';
 import {
   useAcceptPartialPreAuthorizationMutation,
   useCloneRejectedPreAuthorizationItemMutation,
+  useMoveReviewedRejectionToPatientMutation,
   usePayRejectedPreAuthorizationItemAsCashMutation,
   useRefreshEncounterPreAuthorizationMutation
 } from '@/services/waseel-integration/preAuthorizationService';
@@ -143,6 +144,8 @@ const Accounting: React.FC = () => {
     usePayRejectedPreAuthorizationItemAsCashMutation();
   const [cloneRejectedPreAuthorizationItem] =
     useCloneRejectedPreAuthorizationItemMutation();
+  const [moveReviewedRejectionToPatient] =
+    useMoveReviewedRejectionToPatientMutation();
   const [cancelServiceBeforeInvoice] = useCancelServiceBeforeInvoiceMutation();
 
   const authUser = useAppSelector(state => state.auth.user);
@@ -704,6 +707,43 @@ const Accounting: React.FC = () => {
     }
   };
 
+  /** Accounting review: the rejected amount of a line the patient already paid moves to the patient. */
+  const handleMoveRejectionToPatient = async (patientServiceProductId: number) => {
+    if (selectedEncounterId == null) {
+      return;
+    }
+
+    setPreAuthActionLoadingId(patientServiceProductId);
+
+    try {
+      await moveReviewedRejectionToPatient({
+        encounterId: selectedEncounterId,
+        patientServiceProductId
+      }).unwrap();
+
+      await refreshAll();
+
+      dispatch(
+        notify({
+          msg: 'The rejected amount moved to the patient.',
+          sev: 'success'
+        })
+      );
+    } catch (error: any) {
+      dispatch(
+        notify({
+          msg:
+            error?.data?.message ??
+            error?.message ??
+            'Unable to move the rejected amount to the patient.',
+          sev: 'error'
+        })
+      );
+    } finally {
+      setPreAuthActionLoadingId(null);
+    }
+  };
+
   const handleClonePreAuthorization = async (patientServiceProductId: number) => {
     if (selectedEncounterId == null) {
       return;
@@ -1089,6 +1129,7 @@ const Accounting: React.FC = () => {
                 onPayRejectedAsCash={handlePayRejectedAsCash}
                 onAcceptPartial={handleAcceptPartial}
                 onClonePreAuthorization={handleClonePreAuthorization}
+                onMoveRejectionToPatient={handleMoveRejectionToPatient}
                 canCancelServices={canCancelServicesBeforeInvoice}
                 cancelServiceLoadingId={cancelServiceLoadingId}
                 onCancelServiceBeforeInvoice={handleOpenCancelService}
@@ -1145,6 +1186,7 @@ const Accounting: React.FC = () => {
       facilityCurrency,
       facilityId,
       handleClonePreAuthorization,
+      handleMoveRejectionToPatient,
       handleConvertRejectedToCash,
       canCancelServicesBeforeInvoice,
       cancelServiceLoadingId,

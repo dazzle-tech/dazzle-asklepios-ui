@@ -294,6 +294,21 @@ export const preAuthorizationApi = createApi({
       }
     }),
 
+    /** Accounting review: a rejected line the patient already paid moves to the patient. */
+    moveReviewedRejectionToPatient: builder.mutation<
+      void,
+      { encounterId: number; patientServiceProductId: number }
+    >({
+      query: ({ encounterId, patientServiceProductId }) => ({
+        url: `/api/patient/internal/waseel/encounters/${encounterId}/pre-authorization/items/${patientServiceProductId}/move-to-patient`,
+        method: 'POST'
+      }),
+      invalidatesTags: ['EncounterPreAuthorization'],
+      async onQueryStarted(arg, api) {
+        await onQueryStarted(arg, api);
+      }
+    }),
+
     cloneRejectedPreAuthorizationItem: builder.mutation<
       void,
       { encounterId: number; patientServiceProductId: number }
@@ -364,6 +379,7 @@ export const {
   useSendPendingPreAuthorizationMutation,
   useAcceptPartialPreAuthorizationMutation,
   usePayRejectedPreAuthorizationItemAsCashMutation,
+  useMoveReviewedRejectionToPatientMutation,
   useCloneRejectedPreAuthorizationItemMutation,
   useResubmitPreAuthorizationMutation,
   useGetLocalPreAuthorizationCoverageQuery,

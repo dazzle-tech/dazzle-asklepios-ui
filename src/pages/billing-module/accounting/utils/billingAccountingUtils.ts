@@ -1575,6 +1575,15 @@ export const isAwaitingPatientChoice = (row: UnifiedBillingChargeRow): boolean =
   row.preAuthorizationRequired !== true &&
   isPreAuthRejected(row.preAuthorizationStatus);
 
+/**
+ * Rejected after the patient already paid the posted line: it keeps its split until the accounting
+ * review moves the rejection to the patient or sends the line again.
+ */
+export const isRejectionUnderReview = (row: UnifiedBillingChargeRow): boolean =>
+  row.chargeLineId != null &&
+  row.preAuthorizationRequired === true &&
+  isPreAuthRejected(row.preAuthorizationStatus);
+
 export const shouldShowPreAuthRowActions = (
   row: UnifiedBillingChargeRow,
   summary?: EncounterBillingSummary | null

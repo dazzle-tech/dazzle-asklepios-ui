@@ -45,6 +45,8 @@ import {
 
   shouldShowPreAuthRowActions,
 
+  isRejectionUnderReview,
+
   isRowAwaitingBilling,
 
   isRowCollectable,
@@ -137,6 +139,7 @@ type BillingChargesTableProps = {
   /** The patient accepts a partial approval and pays the difference. */
   onAcceptPartial?: (patientServiceProductId: number) => void;
   onClonePreAuthorization?: (patientServiceProductId: number) => void;
+  onMoveRejectionToPatient?: (patientServiceProductId: number) => void;
   canCancelServices?: boolean;
   cancelServiceLoadingId?: number | null;
   /** General cancel (before invoice), gated by the user's permission. */
@@ -176,6 +179,7 @@ const BillingChargesTable: React.FC<BillingChargesTableProps> = ({
   onAcceptPartial,
 
   onClonePreAuthorization,
+  onMoveRejectionToPatient,
 
   canCancelServices = false,
 
@@ -284,6 +288,7 @@ const BillingChargesTable: React.FC<BillingChargesTableProps> = ({
   /**
    * Pre-auth actions as icons (tooltip = action name), the patient's choice after the payer decision:
    * rejected → pay cash / cancel service (or clone the request);
+   * rejected after the patient paid → move to the patient (or clone the request);
    * partially approved → accept and pay the difference / cancel service.
    */
   const renderPreAuthActions = (row: UnifiedBillingChargeRow) => {
@@ -304,15 +309,27 @@ const BillingChargesTable: React.FC<BillingChargesTableProps> = ({
       ? [{ key: 'cancel-service', label: 'Cancel service', icon: faBan, onClick: onCancelService }]
       : [];
 
+    const cloneAction = { key: 'clone', label: 'Clone pre-auth', icon: faClone, onClick: onClonePreAuthorization };
+
     const actions = partial
       ? [
           { key: 'accept-partial', label: 'Accept – patient pays the difference', icon: faCheck, onClick: onAcceptPartial },
           ...cancelAction
         ]
+      : isRejectionUnderReview(row)
+      ? [
+          {
+            key: 'move-to-patient',
+            label: 'Move to patient – patient pays the rejected amount',
+            icon: faMoneyBillWave,
+            onClick: onMoveRejectionToPatient
+          },
+          cloneAction
+        ]
       : [
           { key: 'pay-cash', label: 'Pay cash', icon: faMoneyBillWave, onClick: onPayRejectedAsCash },
           ...(awaitingPatientChoice ? cancelAction : []),
-          { key: 'clone', label: 'Clone pre-auth', icon: faClone, onClick: onClonePreAuthorization }
+          cloneAction
         ];
 
     return (
