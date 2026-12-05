@@ -16,6 +16,7 @@ import { notify } from '@/utils/uiReducerActions';
 import {
   useCreatePatientDiagnosisMutation,
   useGetLatestPatientDiagnosisQuery,
+  useGetOnsetDateRequiredQuery,
   useGetPatientDiagnosesByPatientIdQuery,
   useHardDeletePatientDiagnosisMutation
 } from '@/services/medicalsheetsEncounter/clinicalVisit/patientDiagnosisService';
@@ -26,6 +27,7 @@ import { useGetUserFullNameByLoginQuery } from '@/services/userService';
 import type { PatientDiagnosis as PatientDiagnosisType } from '@/types/model-types-new';
 import './styles.less';
 import { formatDateWithoutSeconds, formatEnumString } from '@/utils';
+import dayjs from 'dayjs';
 
 type PatientDiagnosisProps = {
   patient: any;
@@ -117,6 +119,12 @@ const PatientDiagnosis: React.FC<PatientDiagnosisProps> = ({
     { skip: !encounterIdNumber }
   );
 
+  // Insurance visits: the primary diagnosis records when the patient's complaint started (the claim onset)
+  const { data: onsetDateRequired = false } = useGetOnsetDateRequiredQuery(
+    { encounterId: encounterIdNumber as any },
+    { skip: !encounterIdNumber }
+  );
+
   const [createPatientDiagnosis, { isLoading: isSaving }] = useCreatePatientDiagnosisMutation();
   const [hardDeletePatientDiagnosis, { isLoading: isDeleting }] =
     useHardDeletePatientDiagnosisMutation();
@@ -125,7 +133,8 @@ const PatientDiagnosis: React.FC<PatientDiagnosisProps> = ({
     diagnosisId: null,
     type: null,
     suspected: false,
-    major: false
+    major: false,
+    onsetDate: null
   });
 
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
@@ -137,7 +146,8 @@ const PatientDiagnosis: React.FC<PatientDiagnosisProps> = ({
       diagnosisId: null,
       type: null,
       suspected: false,
-      major: false
+      major: false,
+      onsetDate: null
     });
   };
 
@@ -154,6 +164,8 @@ const PatientDiagnosis: React.FC<PatientDiagnosisProps> = ({
       'fk.diagnosis': 'Invalid diagnosis_id (diagnosis does not exist).',
       duplicate: 'This diagnosis already exists for the same patient and encounter with the same attributes.',
       'primary.already.exists': 'Only one PRIMARY diagnosis is allowed per encounter.',
+      'onsetDate.required': "Enter the onset date of the primary diagnosis: the date the patient's complaint started.",
+      'onsetDate.afterVisit': 'The onset date cannot be after the visit date.',
       'required.fields': 'Required fields are missing.',
       'db.constraint': 'Database constraint violated while saving patient diagnosis.',
       'http.500': 'Internal server error.'
@@ -183,7 +195,8 @@ const PatientDiagnosis: React.FC<PatientDiagnosisProps> = ({
       diagnosisId: (diagnosis.diagnosisId as any) ?? null,
       type: (diagnosis.type as any) ?? null,
       suspected: diagnosis.suspected ?? false,
-      major: diagnosis.major ?? false
+      major: diagnosis.major ?? false,
+      onsetDate: diagnosis.onsetDate ?? null
     } as PatientDiagnosisType;
   }, [patientIdNumber, encounterIdNumber, diagnosis]);
 
@@ -329,6 +342,12 @@ const PatientDiagnosis: React.FC<PatientDiagnosisProps> = ({
         render: (row: any) => formatEnumString(row?.type ?? '')
       },
       {
+        key: 'onsetDate',
+        title: <Translate>Onset Date</Translate>,
+        flexGrow: 2,
+        render: (row: any) => (row?.onsetDate ? dayjs(row.onsetDate).format('DD-MM-YYYY') : '')
+      },
+      {
         key: 'suspected',
         title: <Translate>Suspected</Translate>,
         flexGrow: 2,
@@ -461,6 +480,11 @@ useEffect(() => {
       return;
     }
 
+    if (onsetDateRequired && payload.type === 'PRIMARY' && !payload.onsetDate) {
+      dispatch(notify({ msg: 'Onset date is required.', sev: 'warning' }));
+      return;
+    }
+
     try {
       await createPatientDiagnosis(payload as any).unwrap();
 
@@ -517,6 +541,20 @@ useEffect(() => {
                   fieldLabel="Type"
                   disabled={disabled}
                 />
+
+                {onsetDateRequired && (
+                  <MyInput
+                    width="12vw"
+                    required={diagnosis.type === 'PRIMARY'}
+                    fieldType="date"
+                    fieldName="onsetDate"
+                    fieldLabel="Onset Date"
+                    record={diagnosis}
+                    setRecord={setDiagnosis}
+                    disableFutureDates
+                    disabled={disabled}
+                  />
+                )}
 
                 <MyInput
                   width="100%"

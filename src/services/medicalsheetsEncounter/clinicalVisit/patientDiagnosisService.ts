@@ -115,6 +115,14 @@ export const patientDiagnosisService = createApi({
         'PatientDiagnosis'
       ]
     }),
+    // Whether the primary diagnosis of this visit must carry an onset date (insurance visits)
+    getOnsetDateRequired: builder.query<boolean, { encounterId: Id }>({
+      query: ({ encounterId }) => ({
+        url: `/api/patient/patient-diagnoses/onset-date-required/${encounterId}`,
+        method: 'GET'
+      })
+    }),
+
     existsPatientDiagnosisByEncounterId: builder.query<boolean, { encounterId: Id }>({
       query: ({ encounterId }) => ({
         url: `/api/patient/patient-diagnosis/exists/${encounterId}`,
@@ -164,5 +172,6 @@ export const {
   useLazyExistsPatientDiagnosisByEncounterIdQuery,
   useGetDiagnosisFlagsByEncounterIdsQuery,
   useLazyGetDiagnosisFlagsByEncounterIdsQuery,
-  useGetPrimaryByEncounterIdQuery
+  useGetPrimaryByEncounterIdQuery,
+  useGetOnsetDateRequiredQuery
 } = patientDiagnosisService;

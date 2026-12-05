@@ -24,8 +24,10 @@ import {
     useUpdateClaimEncounterDiagnosisMutation,
     useDeleteClaimEncounterDiagnosisMutation,
 } from '@/services/billing/claimEncounterDiagnosisService';
+import { useGetOnsetDateRequiredQuery } from '@/services/medicalsheetsEncounter/clinicalVisit/patientDiagnosisService';
 
 import { formatEnumString } from '@/utils';
+import dayjs from 'dayjs';
 import { ClaimEncounterDiagnosis } from '@/types/model-types-new';
 
 type ClaimEncounterDiagnosesProps = {
@@ -39,6 +41,7 @@ type DiagnosisForm = {
     type: string | null;
     suspected: boolean;
     major: boolean;
+    onsetDate: string | null;
 };
 
 const ClaimEncounterDiagnoses: React.FC<ClaimEncounterDiagnosesProps> = ({
@@ -51,6 +54,12 @@ const ClaimEncounterDiagnoses: React.FC<ClaimEncounterDiagnosesProps> = ({
     const encounterId = encounter?.id ? Number(encounter.id) : null;
 
     const diagnosisTypeOptions = useEnumOptions('DiagnosisType');
+
+    // Insurance visits: the primary diagnosis records when the patient's complaint started (the claim onset)
+    const { data: onsetDateRequired = false } = useGetOnsetDateRequiredQuery(
+        { encounterId: encounterId as number },
+        { skip: !encounterId }
+    );
 
     const {
         data: encounterDiagnoses = [],
@@ -87,7 +96,8 @@ const ClaimEncounterDiagnoses: React.FC<ClaimEncounterDiagnosesProps> = ({
         diagnosisId: null,
         type: null,
         suspected: false,
-        major: false
+        major: false,
+        onsetDate: null
     });
 
     const [editingDiagnosisId, setEditingDiagnosisId] = useState<number | null>(
@@ -163,7 +173,8 @@ const ClaimEncounterDiagnoses: React.FC<ClaimEncounterDiagnosesProps> = ({
             diagnosisId: null,
             type: null,
             suspected: false,
-            major: false
+            major: false,
+            onsetDate: null
         });
 
         setEditingDiagnosisId(null);
@@ -207,11 +218,22 @@ const ClaimEncounterDiagnoses: React.FC<ClaimEncounterDiagnosesProps> = ({
             return;
         }
 
+        if (onsetDateRequired && diagnosis.type === 'PRIMARY' && !diagnosis.onsetDate) {
+            dispatch(
+                notify({
+                    msg: 'Onset date is required.',
+                    sev: 'warning'
+                })
+            );
+            return;
+        }
+
         const payload = {
             diagnosisId: diagnosis.diagnosisId,
             type: diagnosis.type,
             suspected: diagnosis.suspected,
-            major: diagnosis.major
+            major: diagnosis.major,
+            onsetDate: diagnosis.onsetDate
         };
 
         try {
@@ -256,7 +278,8 @@ const ClaimEncounterDiagnoses: React.FC<ClaimEncounterDiagnosesProps> = ({
             diagnosisId: row.diagnosisId,
             type: row.type,
             suspected: row.suspected,
-            major: row.major
+            major: row.major,
+            onsetDate: row.onsetDate ?? null
         });
     };
 
@@ -328,6 +351,13 @@ const ClaimEncounterDiagnoses: React.FC<ClaimEncounterDiagnosesProps> = ({
                 flexGrow: 2,
                 render: (row: ClaimEncounterDiagnosis) =>
                     formatEnumString(row?.type ?? '')
+            },
+            {
+                key: 'onsetDate',
+                title: <Translate>Onset Date</Translate>,
+                flexGrow: 2,
+                render: (row: ClaimEncounterDiagnosis) =>
+                    row?.onsetDate ? dayjs(row.onsetDate).format('DD-MM-YYYY') : ''
             },
             {
                 key: 'suspected',
@@ -452,6 +482,20 @@ const ClaimEncounterDiagnoses: React.FC<ClaimEncounterDiagnosesProps> = ({
                                 fieldLabel="Type"
                                 disabled={disabled || isSaving}
                             />
+
+                            {onsetDateRequired && (
+                                <MyInput
+                                    width="12vw"
+                                    required={diagnosis.type === 'PRIMARY'}
+                                    fieldType="date"
+                                    fieldName="onsetDate"
+                                    fieldLabel="Onset Date"
+                                    record={diagnosis}
+                                    setRecord={setDiagnosis}
+                                    disableFutureDates
+                                    disabled={disabled || isSaving}
+                                />
+                            )}
 
                             <MyInput
                                 width="100%"
