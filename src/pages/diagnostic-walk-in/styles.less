@@ -277,3 +277,51 @@
   flex-direction: column;
   gap: 12px;
 }
+
+/* complete-encounter pop-up (rendered in a portal, so not nested under .diagnostic-walk-in) */
+.dwi-close-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
+  &__visit {
+    display: flex;
+    gap: 24px;
+    color: #475569;
+  }
+
+  &__label {
+    font-weight: 600;
+  }
+
+  &__required {
+    color: #dc2626;
+  }
+
+  &__hint {
+    margin-inline-start: 6px;
+    color: #64748b;
+    font-weight: 400;
+  }
+
+  &__selected {
+    padding: 8px 12px;
+    border: 1px dashed #cbd5e1;
+    border-radius: 8px;
+    background: #f8fafc;
+    min-height: 38px;
+  }
+
+  &__check {
+    color: #16a34a;
+  }
+
+  &__row {
+    cursor: pointer;
+  }
+
+  &__row--selected {
+    cursor: pointer;
+    background: #f0fdf4 !important;
+  }
+}

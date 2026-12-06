@@ -118,11 +118,21 @@ export const ICDTreeService = createApi({
       providesTags: (_res, _err, { id }) => [{ type: "ICD_TREE", id }, "ICD_TREE"],
     }),
 
-    searchIcdDiagnoses: builder.query<PagedResult<ICDDiagnosisDTO>, { keyword: string } & PagedParams>({
-      query: ({ keyword, page, size, sort = "icdCode,asc" }) => ({
+    // codeFrom / codeTo (e.g. "Z00" / "Z99") limit the result to that code range; with a range the keyword is optional.
+    searchIcdDiagnoses: builder.query<
+      PagedResult<ICDDiagnosisDTO>,
+      { keyword?: string; codeFrom?: string; codeTo?: string } & PagedParams
+    >({
+      query: ({ keyword, codeFrom, codeTo, page, size, sort = "icdCode,asc" }) => ({
         url: "/api/setup/icd/diagnoses/search",
         method: "GET",
-        params: { keyword, page, size, sort },
+        params: {
+          ...(keyword ? { keyword } : {}),
+          ...(codeFrom && codeTo ? { codeFrom, codeTo } : {}),
+          page,
+          size,
+          sort,
+        },
       }),
       transformResponse: (response: ICDDiagnosisDTO[], meta) => mapPaged<ICDDiagnosisDTO>(response, meta),
       providesTags: ["ICD_TREE"],
