@@ -49,8 +49,11 @@ const PAGE_CODE = 'DIAGNOSTIC_WALK_IN';
 const COMPLETABLE_STATUSES = new Set(['NEW', 'ONGOING', 'TRIAGE_STARTED']);
 const PRACTITIONER_PAGE_SIZE = 20;
 
-const todayISO = () => {
-  const d = new Date();
+/** Local date as YYYY-MM-DD; null when the value is empty or not a date. */
+const toISODate = (value: any): string | null => {
+  if (!value) return null;
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return null;
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
@@ -103,6 +106,10 @@ const DiagnosticWalkIn = () => {
   const [allPractitioners, setAllPractitioners] = useState<any[]>([]);
 
   const [listPage, setListPage] = useState(0);
+  const [listDates, setListDates] = useState<{ fromDate: Date | null; toDate: Date | null }>(() => ({
+    fromDate: new Date(),
+    toDate: new Date()
+  }));
   const [listSize, setListSize] = useState(15);
   const [encounterToClose, setEncounterToClose] = useState<any | null>(null);
   const [encounterForTests, setEncounterForTests] = useState<any | null>(null);
@@ -139,8 +146,16 @@ const DiagnosticWalkIn = () => {
     });
   }, [practitionersPage, practPage]);
 
-  /* ---------- today's walk-in lab / rad visits ---------- */
-  const today = todayISO();
+  /* ---------- walk-in lab / rad visits in the chosen date range (default: today) ---------- */
+  const today = toISODate(new Date()) as string;
+  let fromDate = toISODate(listDates.fromDate) ?? today;
+  let toDate = toISODate(listDates.toDate) ?? fromDate;
+  if (fromDate > toDate) [fromDate, toDate] = [toDate, fromDate];
+
+  useEffect(() => {
+    setListPage(0);
+  }, [fromDate, toDate]);
+
   const {
     data: encountersPaged,
     isFetching: encountersLoading,
@@ -151,8 +166,8 @@ const DiagnosticWalkIn = () => {
           departmentId: walkInDepartmentIds[0],
           departmentIds: walkInDepartmentIds,
           encounterReasons: ['DIAGNOSTIC_TEST'],
-          fromDate: today,
-          toDate: today,
+          fromDate,
+          toDate,
           page: listPage,
           size: listSize,
           sort: 'id,desc'
@@ -545,9 +560,9 @@ const DiagnosticWalkIn = () => {
         />
       </div>
 
-      {/* ---------- today's list ---------- */}
+      {/* ---------- walk-in list ---------- */}
       <SectionContainer
-        title={<Translate>Today's Lab & Rad Walk-in Patients</Translate>}
+        title={<Translate>Lab & Rad Walk-in Patients</Translate>}
         action={
           <MyButton
             appearance="ghost"
@@ -563,6 +578,26 @@ const DiagnosticWalkIn = () => {
             data={encountersPaged?.data ?? []}
             columns={tableColumns}
             loading={encountersLoading}
+            filters={
+              <Form layout="inline" fluid className="dwi-list-filters">
+                <MyInput
+                  column
+                  fieldLabel="From Date"
+                  fieldType="date"
+                  fieldName="fromDate"
+                  record={listDates}
+                  setRecord={setListDates}
+                />
+                <MyInput
+                  column
+                  fieldLabel="To Date"
+                  fieldType="date"
+                  fieldName="toDate"
+                  record={listDates}
+                  setRecord={setListDates}
+                />
+              </Form>
+            }
             page={listPage}
             rowsPerPage={listSize}
             totalCount={encountersPaged?.totalCount ?? 0}
