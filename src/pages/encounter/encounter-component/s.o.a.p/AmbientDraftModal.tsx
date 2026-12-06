@@ -36,7 +36,13 @@ import { useLazyGetActiveDiagnosticTestsByTypeQuery } from '@/services/setup/dia
 import { useCreateOrGetPatientPrescriptionMutation } from '@/services/patients/Prescription/patientPrescriptionService';
 import { useCreatePatientPrescriptionMedicationMutation } from '@/services/patients/Prescription/patientPrescriptionMedicationService';
 import { useCreateAppointmentRequestMutation } from '@/services/appointment/appointmentRequestService';
-import { useCreatePatientDiagnosisMutation } from '@/services/medicalsheetsEncounter/clinicalVisit/patientDiagnosisService';
+import {
+  useCreatePatientDiagnosisMutation,
+  useGetOnsetDateRequiredQuery
+} from '@/services/medicalsheetsEncounter/clinicalVisit/patientDiagnosisService';
+import DiagnosisOnsetInput, {
+  onsetDurationValue
+} from '@/pages/encounter/medical-notes-and-assessments/patient-diagnosis/DiagnosisOnsetInput';
 import { useCreateVitalSignsMutation } from '@/services/medicalsheetsEncounter/observations/vitalSignsService';
 import { useCreateBodyMeasurementsMutation } from '@/services/medicalsheetsEncounter/observations/bodyMeasurementsService';
 import { useCreatePainAssessmentMutation } from '@/services/medicalsheetsEncounter/observations/painAssessmentService';
@@ -516,6 +522,8 @@ type DiagnosisEdit = {
   type: string | null;
   suspected: boolean;
   major: boolean;
+  onsetDuration: number | string | null;
+  onsetDurationUnit: string | null;
 };
 
 const diagnosisTypeFromRank = (rank?: string | null) => {
@@ -570,6 +578,11 @@ const AmbientDraftModal = ({
   const [createPrescriptionMedication] = useCreatePatientPrescriptionMedicationMutation();
   const [createAppointmentRequest] = useCreateAppointmentRequestMutation();
   const [createPatientDiagnosis] = useCreatePatientDiagnosisMutation();
+  // Insurance visits: the primary diagnosis records when the patient's complaint started (the claim onset)
+  const { data: onsetDateRequired = false } = useGetOnsetDateRequiredQuery(
+    { encounterId },
+    { skip: !encounterId }
+  );
   const [createVitalSigns] = useCreateVitalSignsMutation();
   const [createBodyMeasurements] = useCreateBodyMeasurementsMutation();
   const [createPainAssessment] = useCreatePainAssessmentMutation();
@@ -1280,7 +1293,9 @@ const AmbientDraftModal = ({
       diagnosisId: null,
       type: diagnosisTypeFromRank(diagnosis.rank),
       suspected: Boolean(diagnosis.suspected),
-      major: Boolean(diagnosis.chronic)
+      major: Boolean(diagnosis.chronic),
+      onsetDuration: null,
+      onsetDurationUnit: null
     });
     try {
       const diagnosisId = await resolveCatalogDiagnosisId(diagnosis);
@@ -1311,6 +1326,14 @@ const AmbientDraftModal = ({
       dispatch(notify({ msg: 'Type is required.', sev: 'warning' }));
       return;
     }
+    if (
+      onsetDateRequired &&
+      diagnosisEdit.type === 'PRIMARY' &&
+      (onsetDurationValue(diagnosisEdit.onsetDuration) === null || !diagnosisEdit.onsetDurationUnit)
+    ) {
+      dispatch(notify({ msg: 'Onset is required.', sev: 'warning' }));
+      return;
+    }
     setAddingDiagnosisId(diagnosisEdit.suggestionId);
     try {
       await createPatientDiagnosis({
@@ -1319,7 +1342,9 @@ const AmbientDraftModal = ({
         diagnosisId: diagnosisEdit.diagnosisId,
         type: diagnosisEdit.type,
         suspected: Boolean(diagnosisEdit.suspected),
-        major: Boolean(diagnosisEdit.major)
+        major: Boolean(diagnosisEdit.major),
+        onsetDuration: onsetDurationValue(diagnosisEdit.onsetDuration),
+        onsetDurationUnit: diagnosisEdit.onsetDurationUnit
       } as any).unwrap();
       setAddedDiagnoses(current => ({ ...current, [diagnosisEdit.suggestionId]: true }));
       setDiagnosisEdit(null);
@@ -2003,6 +2028,15 @@ const AmbientDraftModal = ({
                 fieldLabel="Type"
                 disabled={locked}
               />
+              {onsetDateRequired && (
+                <DiagnosisOnsetInput
+                  encounterId={encounterId ? Number(encounterId) : null}
+                  record={diagnosisEdit}
+                  setRecord={setDiagnosisEdit}
+                  required={diagnosisEdit.type === 'PRIMARY'}
+                  disabled={locked}
+                />
+              )}
               <MyInput
                 width="100%"
                 fieldLabel="Suspected"

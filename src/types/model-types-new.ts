@@ -5227,6 +5227,11 @@ export interface PatientDiagnosis {
   type: string | null;
   suspected: boolean | null;
   major: boolean | null;
+  /** How long before the visit the complaint started (e.g. 3 DAYS); required for the primary diagnosis of an insurance visit */
+  onsetDuration?: number | null;
+  onsetDurationUnit?: string | null;
+  /** Visit date minus the onset duration (YYYY-MM-DD), counted by the server */
+  onsetDate?: string | null;
 
   createdBy?: string | null;
   createdDate?: Date | null;
@@ -9422,6 +9427,11 @@ export interface ClaimEncounterDiagnosis {
   type: string | null;
   suspected: boolean;
   major: boolean;
+  // How long before the visit the complaint started (e.g. 3 DAYS)
+  onsetDuration?: number | null;
+  onsetDurationUnit?: string | null;
+  // Visit date minus the onset duration (YYYY-MM-DD), sent as the emergency claim onset
+  onsetDate?: string | null;
   createdBy?: string | null;
   createdDate?: string | null;
   lastModifiedBy?: string | null;

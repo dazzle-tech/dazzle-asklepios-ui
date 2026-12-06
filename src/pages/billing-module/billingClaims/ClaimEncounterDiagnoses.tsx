@@ -24,8 +24,13 @@ import {
     useUpdateClaimEncounterDiagnosisMutation,
     useDeleteClaimEncounterDiagnosisMutation,
 } from '@/services/billing/claimEncounterDiagnosisService';
+import { useGetOnsetDateRequiredQuery } from '@/services/medicalsheetsEncounter/clinicalVisit/patientDiagnosisService';
 
 import { formatEnumString } from '@/utils';
+import dayjs from 'dayjs';
+import DiagnosisOnsetInput, {
+    onsetDurationValue
+} from '@/pages/encounter/medical-notes-and-assessments/patient-diagnosis/DiagnosisOnsetInput';
 import { ClaimEncounterDiagnosis } from '@/types/model-types-new';
 
 type ClaimEncounterDiagnosesProps = {
@@ -39,6 +44,8 @@ type DiagnosisForm = {
     type: string | null;
     suspected: boolean;
     major: boolean;
+    onsetDuration: number | string | null;
+    onsetDurationUnit: string | null;
 };
 
 const ClaimEncounterDiagnoses: React.FC<ClaimEncounterDiagnosesProps> = ({
@@ -51,6 +58,12 @@ const ClaimEncounterDiagnoses: React.FC<ClaimEncounterDiagnosesProps> = ({
     const encounterId = encounter?.id ? Number(encounter.id) : null;
 
     const diagnosisTypeOptions = useEnumOptions('DiagnosisType');
+
+    // Insurance visits: the primary diagnosis records when the patient's complaint started (the claim onset)
+    const { data: onsetDateRequired = false } = useGetOnsetDateRequiredQuery(
+        { encounterId: encounterId as number },
+        { skip: !encounterId }
+    );
 
     const {
         data: encounterDiagnoses = [],
@@ -87,7 +100,9 @@ const ClaimEncounterDiagnoses: React.FC<ClaimEncounterDiagnosesProps> = ({
         diagnosisId: null,
         type: null,
         suspected: false,
-        major: false
+        major: false,
+        onsetDuration: null,
+        onsetDurationUnit: null
     });
 
     const [editingDiagnosisId, setEditingDiagnosisId] = useState<number | null>(
@@ -163,7 +178,9 @@ const ClaimEncounterDiagnoses: React.FC<ClaimEncounterDiagnosesProps> = ({
             diagnosisId: null,
             type: null,
             suspected: false,
-            major: false
+            major: false,
+            onsetDuration: null,
+            onsetDurationUnit: null
         });
 
         setEditingDiagnosisId(null);
@@ -207,11 +224,27 @@ const ClaimEncounterDiagnoses: React.FC<ClaimEncounterDiagnosesProps> = ({
             return;
         }
 
+        if (
+            onsetDateRequired &&
+            diagnosis.type === 'PRIMARY' &&
+            (onsetDurationValue(diagnosis.onsetDuration) === null || !diagnosis.onsetDurationUnit)
+        ) {
+            dispatch(
+                notify({
+                    msg: 'Onset is required.',
+                    sev: 'warning'
+                })
+            );
+            return;
+        }
+
         const payload = {
             diagnosisId: diagnosis.diagnosisId,
             type: diagnosis.type,
             suspected: diagnosis.suspected,
-            major: diagnosis.major
+            major: diagnosis.major,
+            onsetDuration: onsetDurationValue(diagnosis.onsetDuration),
+            onsetDurationUnit: diagnosis.onsetDurationUnit
         };
 
         try {
@@ -256,7 +289,9 @@ const ClaimEncounterDiagnoses: React.FC<ClaimEncounterDiagnosesProps> = ({
             diagnosisId: row.diagnosisId,
             type: row.type,
             suspected: row.suspected,
-            major: row.major
+            major: row.major,
+            onsetDuration: row.onsetDuration ?? null,
+            onsetDurationUnit: row.onsetDurationUnit ?? null
         });
     };
 
@@ -328,6 +363,21 @@ const ClaimEncounterDiagnoses: React.FC<ClaimEncounterDiagnosesProps> = ({
                 flexGrow: 2,
                 render: (row: ClaimEncounterDiagnosis) =>
                     formatEnumString(row?.type ?? '')
+            },
+            {
+                key: 'onsetDate',
+                title: <Translate>Onset</Translate>,
+                flexGrow: 2,
+                render: (row: ClaimEncounterDiagnosis) =>
+                    row?.onsetDate ? (
+                        <>
+                            {row.onsetDuration ?? ''} {formatEnumString(row.onsetDurationUnit ?? '')}
+                            <br />
+                            {dayjs(row.onsetDate).format('DD-MM-YYYY')}
+                        </>
+                    ) : (
+                        ''
+                    )
             },
             {
                 key: 'suspected',
@@ -453,6 +503,7 @@ const ClaimEncounterDiagnoses: React.FC<ClaimEncounterDiagnosesProps> = ({
                                 disabled={disabled || isSaving}
                             />
 
+
                             <MyInput
                                 width="100%"
                                 fieldLabel="Suspected"
@@ -473,6 +524,18 @@ const ClaimEncounterDiagnoses: React.FC<ClaimEncounterDiagnosesProps> = ({
                                 disabled={disabled || isSaving}
                             />
                         </div>
+
+                        {onsetDateRequired && (
+                            <div style={{ marginTop: '12px' }}>
+                                <DiagnosisOnsetInput
+                                    encounterId={encounterId}
+                                    record={diagnosis}
+                                    setRecord={setDiagnosis}
+                                    required={diagnosis.type === 'PRIMARY'}
+                                    disabled={disabled || isSaving}
+                                />
+                            </div>
+                        )}
 
                         <div
                             style={{

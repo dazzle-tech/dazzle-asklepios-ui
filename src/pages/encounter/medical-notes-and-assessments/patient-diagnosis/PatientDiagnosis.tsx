@@ -16,6 +16,7 @@ import { notify } from '@/utils/uiReducerActions';
 import {
   useCreatePatientDiagnosisMutation,
   useGetLatestPatientDiagnosisQuery,
+  useGetOnsetDateRequiredQuery,
   useGetPatientDiagnosesByPatientIdQuery,
   useHardDeletePatientDiagnosisMutation
 } from '@/services/medicalsheetsEncounter/clinicalVisit/patientDiagnosisService';
@@ -26,6 +27,8 @@ import { useGetUserFullNameByLoginQuery } from '@/services/userService';
 import type { PatientDiagnosis as PatientDiagnosisType } from '@/types/model-types-new';
 import './styles.less';
 import { formatDateWithoutSeconds, formatEnumString } from '@/utils';
+import dayjs from 'dayjs';
+import DiagnosisOnsetInput, { onsetDurationValue } from './DiagnosisOnsetInput';
 
 type PatientDiagnosisProps = {
   patient: any;
@@ -117,6 +120,12 @@ const PatientDiagnosis: React.FC<PatientDiagnosisProps> = ({
     { skip: !encounterIdNumber }
   );
 
+  // Insurance visits: the primary diagnosis records when the patient's complaint started (the claim onset)
+  const { data: onsetDateRequired = false } = useGetOnsetDateRequiredQuery(
+    { encounterId: encounterIdNumber as any },
+    { skip: !encounterIdNumber }
+  );
+
   const [createPatientDiagnosis, { isLoading: isSaving }] = useCreatePatientDiagnosisMutation();
   const [hardDeletePatientDiagnosis, { isLoading: isDeleting }] =
     useHardDeletePatientDiagnosisMutation();
@@ -125,7 +134,9 @@ const PatientDiagnosis: React.FC<PatientDiagnosisProps> = ({
     diagnosisId: null,
     type: null,
     suspected: false,
-    major: false
+    major: false,
+    onsetDuration: null,
+    onsetDurationUnit: null
   });
 
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
@@ -137,7 +148,9 @@ const PatientDiagnosis: React.FC<PatientDiagnosisProps> = ({
       diagnosisId: null,
       type: null,
       suspected: false,
-      major: false
+      major: false,
+      onsetDuration: null,
+      onsetDurationUnit: null
     });
   };
 
@@ -154,6 +167,10 @@ const PatientDiagnosis: React.FC<PatientDiagnosisProps> = ({
       'fk.diagnosis': 'Invalid diagnosis_id (diagnosis does not exist).',
       duplicate: 'This diagnosis already exists for the same patient and encounter with the same attributes.',
       'primary.already.exists': 'Only one PRIMARY diagnosis is allowed per encounter.',
+      'onsetDuration.required': "Enter when the patient's complaint started for the primary diagnosis.",
+      'onsetDuration.incomplete': 'Enter both the onset duration and its unit.',
+      'onsetDuration.negative': 'The onset duration cannot be negative.',
+      'onsetDuration.beforeBirth': "The onset date cannot be before the patient's date of birth.",
       'required.fields': 'Required fields are missing.',
       'db.constraint': 'Database constraint violated while saving patient diagnosis.',
       'http.500': 'Internal server error.'
@@ -183,7 +200,9 @@ const PatientDiagnosis: React.FC<PatientDiagnosisProps> = ({
       diagnosisId: (diagnosis.diagnosisId as any) ?? null,
       type: (diagnosis.type as any) ?? null,
       suspected: diagnosis.suspected ?? false,
-      major: diagnosis.major ?? false
+      major: diagnosis.major ?? false,
+      onsetDuration: onsetDurationValue(diagnosis.onsetDuration),
+      onsetDurationUnit: diagnosis.onsetDurationUnit ?? null
     } as PatientDiagnosisType;
   }, [patientIdNumber, encounterIdNumber, diagnosis]);
 
@@ -329,6 +348,21 @@ const PatientDiagnosis: React.FC<PatientDiagnosisProps> = ({
         render: (row: any) => formatEnumString(row?.type ?? '')
       },
       {
+        key: 'onsetDate',
+        title: <Translate>Onset</Translate>,
+        flexGrow: 2,
+        render: (row: any) =>
+          row?.onsetDate ? (
+            <>
+              {row.onsetDuration} {formatEnumString(row.onsetDurationUnit ?? '')}
+              <br />
+              <span className="date-table-style">{dayjs(row.onsetDate).format('DD-MM-YYYY')}</span>
+            </>
+          ) : (
+            ''
+          )
+      },
+      {
         key: 'suspected',
         title: <Translate>Suspected</Translate>,
         flexGrow: 2,
@@ -461,6 +495,15 @@ useEffect(() => {
       return;
     }
 
+    if (
+      onsetDateRequired &&
+      payload.type === 'PRIMARY' &&
+      (payload.onsetDuration === null || !payload.onsetDurationUnit)
+    ) {
+      dispatch(notify({ msg: 'Onset is required.', sev: 'warning' }));
+      return;
+    }
+
     try {
       await createPatientDiagnosis(payload as any).unwrap();
 
@@ -538,6 +581,16 @@ useEffect(() => {
                   disabled={disabled}
                 />
             </div>
+
+            {onsetDateRequired && (
+              <DiagnosisOnsetInput
+                encounterId={encounterIdNumber}
+                record={diagnosis}
+                setRecord={setDiagnosis}
+                required={diagnosis.type === 'PRIMARY'}
+                disabled={disabled}
+              />
+            )}
 
             <div className="pd-footer">
               <MyButton onClick={handleSave} disabled={disabled || savingBusy}>
