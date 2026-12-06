@@ -1,5 +1,23 @@
 .diagnostic-walk-in {
   width: 100%;
+  .dwi-tests-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    background: #fff;
+    color: #2563eb;
+    cursor: pointer;
+
+    &:hover {
+      background: #eff6ff;
+      border-color: #93c5fd;
+    }
+  }
+
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -323,5 +341,18 @@
   &__row--selected {
     cursor: pointer;
     background: #f0fdf4 !important;
+  }
+}
+
+/* encounter tests pop-up (rendered in a portal) */
+.dwi-tests-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
+  &__visit {
+    display: flex;
+    gap: 24px;
+    color: #475569;
   }
 }
