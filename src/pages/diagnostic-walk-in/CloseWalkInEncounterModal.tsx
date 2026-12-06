@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Input, InputGroup } from 'rsuite';
+import { Checkbox, Input, InputGroup } from 'rsuite';
 import { skipToken } from '@reduxjs/toolkit/query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCircleCheck, faMagnifyingGlass } from '@fortawesome/free-solid-svg-icons';
+import { faMagnifyingGlass } from '@fortawesome/free-solid-svg-icons';
 import MyModal from '@/components/MyModal/MyModal';
 import MyTable from '@/components/MyTable';
 import Translate from '@/components/Translate';
@@ -143,9 +143,17 @@ const CloseWalkInEncounterModal: React.FC<Props> = ({ open, setOpen, encounter, 
     {
       key: 'select',
       title: '',
-      width: 50,
-      render: (row: ICDDiagnosisDTO) =>
-        row.id === selectedId ? <FontAwesomeIcon icon={faCircleCheck} className="dwi-close-modal__check" /> : null
+      width: 60,
+      align: 'center' as const,
+      exportable: false,
+      // Only one primary diagnosis: checking a row replaces the previous choice, unchecking clears it.
+      render: (row: ICDDiagnosisDTO) => (
+        <Checkbox
+          checked={row.id != null && row.id === selectedId}
+          onChange={(_, checked) => setSelectedId(checked && row.id != null ? Number(row.id) : null)}
+          onClick={e => e.stopPropagation()}
+        />
+      )
     },
     { key: 'icdCode', title: <Translate>Code</Translate>, width: 120, render: (row: ICDDiagnosisDTO) => row.icdCode },
     {
