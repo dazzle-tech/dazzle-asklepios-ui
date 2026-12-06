@@ -561,16 +561,6 @@ useEffect(() => {
                   disabled={disabled}
                 />
 
-                {onsetDateRequired && (
-                  <DiagnosisOnsetInput
-                    encounterId={encounterIdNumber}
-                    record={diagnosis}
-                    setRecord={setDiagnosis}
-                    required={diagnosis.type === 'PRIMARY'}
-                    disabled={disabled}
-                  />
-                )}
-
                 <MyInput
                   width="100%"
                   fieldLabel="Suspected"
@@ -591,6 +581,16 @@ useEffect(() => {
                   disabled={disabled}
                 />
             </div>
+
+            {onsetDateRequired && (
+              <DiagnosisOnsetInput
+                encounterId={encounterIdNumber}
+                record={diagnosis}
+                setRecord={setDiagnosis}
+                required={diagnosis.type === 'PRIMARY'}
+                disabled={disabled}
+              />
+            )}
 
             <div className="pd-footer">
               <MyButton onClick={handleSave} disabled={disabled || savingBusy}>

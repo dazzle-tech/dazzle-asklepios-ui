@@ -503,15 +503,6 @@ const ClaimEncounterDiagnoses: React.FC<ClaimEncounterDiagnosesProps> = ({
                                 disabled={disabled || isSaving}
                             />
 
-                            {onsetDateRequired && (
-                                <DiagnosisOnsetInput
-                                    encounterId={encounterId}
-                                    record={diagnosis}
-                                    setRecord={setDiagnosis}
-                                    required={diagnosis.type === 'PRIMARY'}
-                                    disabled={disabled || isSaving}
-                                />
-                            )}
 
                             <MyInput
                                 width="100%"
@@ -533,6 +524,18 @@ const ClaimEncounterDiagnoses: React.FC<ClaimEncounterDiagnosesProps> = ({
                                 disabled={disabled || isSaving}
                             />
                         </div>
+
+                        {onsetDateRequired && (
+                            <div style={{ marginTop: '12px' }}>
+                                <DiagnosisOnsetInput
+                                    encounterId={encounterId}
+                                    record={diagnosis}
+                                    setRecord={setDiagnosis}
+                                    required={diagnosis.type === 'PRIMARY'}
+                                    disabled={disabled || isSaving}
+                                />
+                            </div>
+                        )}
 
                         <div
                             style={{
