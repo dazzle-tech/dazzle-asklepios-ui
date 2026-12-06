@@ -28,6 +28,7 @@ import type { PatientDiagnosis as PatientDiagnosisType } from '@/types/model-typ
 import './styles.less';
 import { formatDateWithoutSeconds, formatEnumString } from '@/utils';
 import dayjs from 'dayjs';
+import DiagnosisOnsetInput, { onsetDurationValue } from './DiagnosisOnsetInput';
 
 type PatientDiagnosisProps = {
   patient: any;
@@ -134,7 +135,8 @@ const PatientDiagnosis: React.FC<PatientDiagnosisProps> = ({
     type: null,
     suspected: false,
     major: false,
-    onsetDate: null
+    onsetDuration: null,
+    onsetDurationUnit: null
   });
 
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
@@ -147,7 +149,8 @@ const PatientDiagnosis: React.FC<PatientDiagnosisProps> = ({
       type: null,
       suspected: false,
       major: false,
-      onsetDate: null
+      onsetDuration: null,
+      onsetDurationUnit: null
     });
   };
 
@@ -164,8 +167,9 @@ const PatientDiagnosis: React.FC<PatientDiagnosisProps> = ({
       'fk.diagnosis': 'Invalid diagnosis_id (diagnosis does not exist).',
       duplicate: 'This diagnosis already exists for the same patient and encounter with the same attributes.',
       'primary.already.exists': 'Only one PRIMARY diagnosis is allowed per encounter.',
-      'onsetDate.required': "Enter the onset date of the primary diagnosis: the date the patient's complaint started.",
-      'onsetDate.afterVisit': 'The onset date cannot be after the visit date.',
+      'onsetDuration.required': "Enter when the patient's complaint started for the primary diagnosis.",
+      'onsetDuration.incomplete': 'Enter both the onset duration and its unit.',
+      'onsetDuration.negative': 'The onset duration cannot be negative.',
       'required.fields': 'Required fields are missing.',
       'db.constraint': 'Database constraint violated while saving patient diagnosis.',
       'http.500': 'Internal server error.'
@@ -196,7 +200,8 @@ const PatientDiagnosis: React.FC<PatientDiagnosisProps> = ({
       type: (diagnosis.type as any) ?? null,
       suspected: diagnosis.suspected ?? false,
       major: diagnosis.major ?? false,
-      onsetDate: diagnosis.onsetDate ?? null
+      onsetDuration: onsetDurationValue(diagnosis.onsetDuration),
+      onsetDurationUnit: diagnosis.onsetDurationUnit ?? null
     } as PatientDiagnosisType;
   }, [patientIdNumber, encounterIdNumber, diagnosis]);
 
@@ -343,9 +348,18 @@ const PatientDiagnosis: React.FC<PatientDiagnosisProps> = ({
       },
       {
         key: 'onsetDate',
-        title: <Translate>Onset Date</Translate>,
+        title: <Translate>Onset</Translate>,
         flexGrow: 2,
-        render: (row: any) => (row?.onsetDate ? dayjs(row.onsetDate).format('DD-MM-YYYY') : '')
+        render: (row: any) =>
+          row?.onsetDate ? (
+            <>
+              {row.onsetDuration} {formatEnumString(row.onsetDurationUnit ?? '')}
+              <br />
+              <span className="date-table-style">{dayjs(row.onsetDate).format('DD-MM-YYYY')}</span>
+            </>
+          ) : (
+            ''
+          )
       },
       {
         key: 'suspected',
@@ -480,8 +494,12 @@ useEffect(() => {
       return;
     }
 
-    if (onsetDateRequired && payload.type === 'PRIMARY' && !payload.onsetDate) {
-      dispatch(notify({ msg: 'Onset date is required.', sev: 'warning' }));
+    if (
+      onsetDateRequired &&
+      payload.type === 'PRIMARY' &&
+      (payload.onsetDuration === null || !payload.onsetDurationUnit)
+    ) {
+      dispatch(notify({ msg: 'Onset is required.', sev: 'warning' }));
       return;
     }
 
@@ -543,15 +561,11 @@ useEffect(() => {
                 />
 
                 {onsetDateRequired && (
-                  <MyInput
-                    width="12vw"
-                    required={diagnosis.type === 'PRIMARY'}
-                    fieldType="date"
-                    fieldName="onsetDate"
-                    fieldLabel="Onset Date"
+                  <DiagnosisOnsetInput
+                    encounterId={encounterIdNumber}
                     record={diagnosis}
                     setRecord={setDiagnosis}
-                    disableFutureDates
+                    required={diagnosis.type === 'PRIMARY'}
                     disabled={disabled}
                   />
                 )}

@@ -40,6 +40,9 @@ import {
   useCreatePatientDiagnosisMutation,
   useGetOnsetDateRequiredQuery
 } from '@/services/medicalsheetsEncounter/clinicalVisit/patientDiagnosisService';
+import DiagnosisOnsetInput, {
+  onsetDurationValue
+} from '@/pages/encounter/medical-notes-and-assessments/patient-diagnosis/DiagnosisOnsetInput';
 import { useCreateVitalSignsMutation } from '@/services/medicalsheetsEncounter/observations/vitalSignsService';
 import { useCreateBodyMeasurementsMutation } from '@/services/medicalsheetsEncounter/observations/bodyMeasurementsService';
 import { useCreatePainAssessmentMutation } from '@/services/medicalsheetsEncounter/observations/painAssessmentService';
@@ -519,7 +522,8 @@ type DiagnosisEdit = {
   type: string | null;
   suspected: boolean;
   major: boolean;
-  onsetDate: string | null;
+  onsetDuration: number | string | null;
+  onsetDurationUnit: string | null;
 };
 
 const diagnosisTypeFromRank = (rank?: string | null) => {
@@ -1290,7 +1294,8 @@ const AmbientDraftModal = ({
       type: diagnosisTypeFromRank(diagnosis.rank),
       suspected: Boolean(diagnosis.suspected),
       major: Boolean(diagnosis.chronic),
-      onsetDate: null
+      onsetDuration: null,
+      onsetDurationUnit: null
     });
     try {
       const diagnosisId = await resolveCatalogDiagnosisId(diagnosis);
@@ -1321,8 +1326,12 @@ const AmbientDraftModal = ({
       dispatch(notify({ msg: 'Type is required.', sev: 'warning' }));
       return;
     }
-    if (onsetDateRequired && diagnosisEdit.type === 'PRIMARY' && !diagnosisEdit.onsetDate) {
-      dispatch(notify({ msg: 'Onset date is required.', sev: 'warning' }));
+    if (
+      onsetDateRequired &&
+      diagnosisEdit.type === 'PRIMARY' &&
+      (onsetDurationValue(diagnosisEdit.onsetDuration) === null || !diagnosisEdit.onsetDurationUnit)
+    ) {
+      dispatch(notify({ msg: 'Onset is required.', sev: 'warning' }));
       return;
     }
     setAddingDiagnosisId(diagnosisEdit.suggestionId);
@@ -1334,7 +1343,8 @@ const AmbientDraftModal = ({
         type: diagnosisEdit.type,
         suspected: Boolean(diagnosisEdit.suspected),
         major: Boolean(diagnosisEdit.major),
-        onsetDate: diagnosisEdit.onsetDate
+        onsetDuration: onsetDurationValue(diagnosisEdit.onsetDuration),
+        onsetDurationUnit: diagnosisEdit.onsetDurationUnit
       } as any).unwrap();
       setAddedDiagnoses(current => ({ ...current, [diagnosisEdit.suggestionId]: true }));
       setDiagnosisEdit(null);
@@ -2019,15 +2029,11 @@ const AmbientDraftModal = ({
                 disabled={locked}
               />
               {onsetDateRequired && (
-                <MyInput
-                  width="180px"
-                  required={diagnosisEdit.type === 'PRIMARY'}
-                  fieldType="date"
-                  fieldName="onsetDate"
-                  fieldLabel="Onset Date"
+                <DiagnosisOnsetInput
+                  encounterId={encounterId ? Number(encounterId) : null}
                   record={diagnosisEdit}
                   setRecord={setDiagnosisEdit}
-                  disableFutureDates
+                  required={diagnosisEdit.type === 'PRIMARY'}
                   disabled={locked}
                 />
               )}

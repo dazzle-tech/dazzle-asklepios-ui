@@ -8,7 +8,8 @@ type ClaimEncounterDiagnosisPayload = {
   type: string;
   suspected: boolean;
   major: boolean;
-  onsetDate: string | null;
+  onsetDuration: number | null;
+  onsetDurationUnit: string | null;
 };
 
 export const claimEncounterDiagnosisService = createApi({
