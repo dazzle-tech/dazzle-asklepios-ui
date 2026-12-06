@@ -4,6 +4,7 @@ import { skipToken } from '@reduxjs/toolkit/query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faBoltLightning,
+  faCircleCheck,
   faFlask,
   faFlaskVial,
   faMagnifyingGlass,
@@ -23,6 +24,7 @@ import { setDivContent, setPageCode } from '@/reducers/divSlice';
 import { notify } from '@/utils/uiReducerActions';
 import { extractPaginationFromLink } from '@/utils/paginationHelper';
 import { formatEnumString } from '@/utils';
+import { getEncounterTreatmentStatus } from '@/utils/encounterStatusHelpers';
 import type { Patient } from '@/types/model-types-new';
 import PatientSearch from '@/pages/patient/encounter-status-management/PatientSearch';
 import QuickPatient from '@/pages/patient/facility-patient-list/QuickPatient';
@@ -37,9 +39,12 @@ import {
   DiagnosticWalkInVisitVM,
   useCreateDiagnosticWalkInMutation
 } from '@/services/appointment/appointmentService';
+import CloseWalkInEncounterModal from './CloseWalkInEncounterModal';
 import './styles.less';
 
 const PAGE_CODE = 'DIAGNOSTIC_WALK_IN';
+/** Statuses the backend accepts for completing an encounter. */
+const COMPLETABLE_STATUSES = new Set(['NEW', 'ONGOING', 'TRIAGE_STARTED']);
 const PRACTITIONER_PAGE_SIZE = 20;
 
 const todayISO = () => {
@@ -97,6 +102,7 @@ const DiagnosticWalkIn = () => {
 
   const [listPage, setListPage] = useState(0);
   const [listSize, setListSize] = useState(15);
+  const [encounterToClose, setEncounterToClose] = useState<any | null>(null);
 
   useEffect(() => {
     dispatch(setPageCode(PAGE_CODE));
@@ -305,6 +311,24 @@ const DiagnosticWalkIn = () => {
       key: 'createdBy',
       title: <Translate>Created By</Translate>,
       render: (row: any) => row?.createdBy
+    },
+    {
+      key: 'actions',
+      title: <Translate>Actions</Translate>,
+      exportable: false,
+      render: (row: any) =>
+        COMPLETABLE_STATUSES.has(getEncounterTreatmentStatus(row)) ? (
+          <MyButton
+            size="sm"
+            appearance="ghost"
+            prefixIcon={() => <FontAwesomeIcon icon={faCircleCheck} />}
+            onClick={() => setEncounterToClose(row)}
+          >
+            <Translate>Complete</Translate>
+          </MyButton>
+        ) : (
+          <MyBadgeStatus color="#969fb0" contant={formatEnumString(getEncounterTreatmentStatus(row))} />
+        )
     }
   ];
 
@@ -569,6 +593,14 @@ const DiagnosticWalkIn = () => {
             />
           </div>
         }
+      />
+
+      <CloseWalkInEncounterModal
+        open={encounterToClose != null}
+        setOpen={open => !open && setEncounterToClose(null)}
+        encounter={encounterToClose}
+        patientName={fullName(encounterToClose?.patient)}
+        onCompleted={() => refetchEncounters?.()}
       />
 
       <QuickPatient open={quickPatientOpen} setOpen={setQuickPatientOpen} setPatient={p => selectPatient(p)} />
