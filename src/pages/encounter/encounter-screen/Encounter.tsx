@@ -36,7 +36,7 @@ import {
   faUserPlus
 } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { openInSomalus, prepareStory, PreparedStory, StoryError } from './storyWorkflow';
+import { openInSomalus, prepareStory, PreparedStory, StoryError, describeStage } from './storyWorkflow';
 import React, { useEffect, useMemo, useState } from 'react';
 import { FaSearch } from 'react-icons/fa';
 import { FaArrowLeft } from 'react-icons/fa6';
@@ -380,8 +380,9 @@ const handleGoBack = () => {
     setStoryStatus('idle');
   }, [encounterId]);
 
+  const storyRunning = React.useRef(false);
   const handleStory = async () => {
-    if (storyStatus === 'processing') return;
+    if (storyStatus === 'processing' || storyRunning.current) return;
 
     if (preparedStory) {
       if (openInSomalus(preparedStory)) {
@@ -404,11 +405,12 @@ const handleGoBack = () => {
     }
 
     setStoryStatus('processing');
+    storyRunning.current = true;
     try {
       const story = await prepareStory(Number(encounterId));
       if (openInSomalus(story)) {
         setStoryStatus('idle');
-        dispatch(notify({ msg: 'Story prepared and opened in SOMALUS.', sev: 'success' }));
+        dispatch(notify({ msg: 'Story prepared. Opening it in SOMALUS.', sev: 'success' }));
       } else {
         // Pop-up blocked after the wait: keep the result in memory only, and open it on the next click.
         setPreparedStory(story);
@@ -420,7 +422,9 @@ const handleGoBack = () => {
       setStoryStatus('idle');
       const stage = e instanceof StoryError ? e.stage : 'story';
       const msg = e instanceof Error ? e.message : 'Unknown error.';
-      dispatch(notify({ msg: `Story failed (${stage}): ${msg} You can try again.`, sev: 'error' }));
+      dispatch(notify({ msg: `${describeStage(stage)}: ${msg} You can try again.`, sev: 'error' }));
+    } finally {
+      storyRunning.current = false;
     }
   };
 
