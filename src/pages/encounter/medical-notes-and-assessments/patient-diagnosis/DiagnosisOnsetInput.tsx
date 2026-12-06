@@ -1,5 +1,7 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import MyInput from '@/components/MyInput';
+import { useAppDispatch } from '@/hooks';
+import { notify } from '@/utils/uiReducerActions';
 import { useEnumOptions } from '@/services/enumsApi';
 import { useGetOnsetDatePreviewQuery } from '@/services/medicalsheetsEncounter/clinicalVisit/patientDiagnosisService';
 
@@ -32,14 +34,22 @@ const DiagnosisOnsetInput = <T extends DiagnosisOnsetFields>({
   required = false,
   disabled = false
 }: DiagnosisOnsetInputProps<T>) => {
+  const dispatch = useAppDispatch();
   const unitOptions = useEnumOptions('OnsetDurationUnit');
   const duration = onsetDurationValue(record?.onsetDuration);
   const unit = record?.onsetDurationUnit || null;
 
-  const { data: onsetDate } = useGetOnsetDatePreviewQuery(
+  const { data: onsetDate, error } = useGetOnsetDatePreviewQuery(
     { encounterId: encounterId as number, duration: duration as number, unit: unit as string },
     { skip: !encounterId || duration === null || !unit }
   );
+
+  // The server rejects an onset it cannot accept, e.g. one before the patient's date of birth
+  useEffect(() => {
+    if (!error) return;
+    const data = (error as any)?.data ?? {};
+    dispatch(notify({ msg: data?.title || data?.detail || 'Invalid onset.', sev: 'warning' }));
+  }, [error, dispatch]);
 
   return (
     <>
@@ -72,7 +82,7 @@ const DiagnosisOnsetInput = <T extends DiagnosisOnsetFields>({
         fieldType="date"
         fieldName="onsetDate"
         fieldLabel="Onset Date"
-        record={{ onsetDate: duration !== null && unit ? onsetDate ?? null : null }}
+        record={{ onsetDate: duration !== null && unit && !error ? onsetDate ?? null : null }}
         disabled
       />
     </>

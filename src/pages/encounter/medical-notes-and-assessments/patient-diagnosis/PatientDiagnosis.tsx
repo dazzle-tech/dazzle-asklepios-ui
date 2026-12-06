@@ -170,6 +170,7 @@ const PatientDiagnosis: React.FC<PatientDiagnosisProps> = ({
       'onsetDuration.required': "Enter when the patient's complaint started for the primary diagnosis.",
       'onsetDuration.incomplete': 'Enter both the onset duration and its unit.',
       'onsetDuration.negative': 'The onset duration cannot be negative.',
+      'onsetDuration.beforeBirth': "The onset date cannot be before the patient's date of birth.",
       'required.fields': 'Required fields are missing.',
       'db.constraint': 'Database constraint violated while saving patient diagnosis.',
       'http.500': 'Internal server error.'
