@@ -5,6 +5,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faBoltLightning,
   faCircleCheck,
+  faListCheck,
   faFlask,
   faFlaskVial,
   faMagnifyingGlass,
@@ -40,6 +41,7 @@ import {
   useCreateDiagnosticWalkInMutation
 } from '@/services/appointment/appointmentService';
 import CloseWalkInEncounterModal from './CloseWalkInEncounterModal';
+import EncounterTestsModal from './EncounterTestsModal';
 import './styles.less';
 
 const PAGE_CODE = 'DIAGNOSTIC_WALK_IN';
@@ -103,6 +105,7 @@ const DiagnosticWalkIn = () => {
   const [listPage, setListPage] = useState(0);
   const [listSize, setListSize] = useState(15);
   const [encounterToClose, setEncounterToClose] = useState<any | null>(null);
+  const [encounterForTests, setEncounterForTests] = useState<any | null>(null);
 
   useEffect(() => {
     dispatch(setPageCode(PAGE_CODE));
@@ -311,6 +314,25 @@ const DiagnosticWalkIn = () => {
       key: 'createdBy',
       title: <Translate>Created By</Translate>,
       render: (row: any) => row?.createdBy
+    },
+    {
+      key: 'tests',
+      title: <Translate>Tests</Translate>,
+      exportable: false,
+      align: 'center' as const,
+      render: (row: any) => (
+        <button
+          type="button"
+          className="dwi-tests-icon"
+          title="Show tests"
+          onClick={e => {
+            e.stopPropagation();
+            setEncounterForTests(row);
+          }}
+        >
+          <FontAwesomeIcon icon={faListCheck} />
+        </button>
+      )
     },
     {
       key: 'actions',
@@ -593,6 +615,14 @@ const DiagnosticWalkIn = () => {
             />
           </div>
         }
+      />
+
+      <EncounterTestsModal
+        open={encounterForTests != null}
+        setOpen={open => !open && setEncounterForTests(null)}
+        encounter={encounterForTests}
+        patientName={fullName(encounterForTests?.patient)}
+        isRadiology={isRadDepartment(encounterForTests?.departmentId)}
       />
 
       <CloseWalkInEncounterModal

@@ -93,6 +93,7 @@ export const {
   useGetAllRadiologiesQuery,
   useGetRadiologyByIdQuery,
   useGetRadiologyByTestIdQuery,
+  useLazyGetRadiologyByTestIdQuery,
   useCreateRadiologyMutation,
   useUpdateRadiologyMutation,
   useDeleteRadiologyMutation,
