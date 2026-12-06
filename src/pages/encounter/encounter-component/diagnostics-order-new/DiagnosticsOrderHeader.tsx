@@ -11,6 +11,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import React, { useMemo, useState } from 'react';
 import { Checkbox, Divider, Form, Row } from 'rsuite';
 
+import AiBadge from '@/components/AiBadge/AiBadge';
 import MyButton from '@/components/MyButton/MyButton';
 import MyInput from '@/components/MyInput';
 import MyModal from '@/components/MyModal/MyModal';
@@ -51,11 +52,11 @@ type Props = {
   radCategoriesLovResponse: any;
 
   // actions
-  setOrders: (v: any) => void;
   handleClearSelection: () => void;
   handleSelectOrder: (item: any) => void;
   handleSaveOrders: () => void;
   handleSubmitPres: () => void;
+  handleToggleUrgent: () => void;
 
   setOpenTestsModal: (v: boolean) => void;
   setOpenValidationSummaryModal: (v: boolean) => void;
@@ -88,11 +89,11 @@ const DiagnosticsOrderHeader: React.FC<Props> = props => {
     labCategoriesLovResponse,
     radCategoriesLovResponse,
 
-    setOrders,
     handleClearSelection,
     handleSelectOrder,
     handleSaveOrders,
     handleSubmitPres,
+    handleToggleUrgent,
 
     setOpenTestsModal,
     setOpenValidationSummaryModal,
@@ -273,20 +274,13 @@ const DiagnosticsOrderHeader: React.FC<Props> = props => {
                   >
                     Sign &amp; Submit
                   </MyButton>
-                  <span className="mv-submit__badge" aria-hidden="true">
-                    AI
-                  </span>
+                  <AiBadge />
                 </span>
               </AiTooltip>
 
               <MyButton
                 prefixIcon={() => <FontAwesomeIcon icon={faLandMineOn} />}
-                onClick={() => {
-                  setOrders({
-                    ...orders,
-                    isUrgent: !(orders?.isUrgent ?? false)
-                  });
-                }}
+                onClick={handleToggleUrgent}
                 backgroundColor={orders?.isUrgent ? 'var(--primary-orange)' : 'var(--primary-blue)'}
                 disabled={
                   edit ||

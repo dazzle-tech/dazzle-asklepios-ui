@@ -8,6 +8,7 @@ import BlockIcon from '@rsuite/icons/Block';
 import CheckIcon from '@rsuite/icons/Check';
 import ReloadIcon from '@rsuite/icons/Reload';
 
+import AiBadge from '@/components/AiBadge/AiBadge';
 import MyButton from '@/components/MyButton/MyButton';
 import Translate from '@/components/Translate';
 import { formatDateWithoutSeconds } from '@/utils';
@@ -334,9 +335,7 @@ const PrescriptionToolbar = ({
                 >
                   Sign & Submit Order
                 </MyButton>
-                <span className="mv-submit__badge" aria-hidden="true">
-                  AI
-                </span>
+                <AiBadge />
               </span>
             </AiTooltip>
 
